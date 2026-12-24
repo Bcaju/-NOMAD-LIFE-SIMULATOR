@@ -138,7 +138,7 @@ func apply_graphics_settings() -> void:
     if quality != current_quality:
         current_quality = quality
 
-        var mesh_resolution: int = QUALITY_LEVELS[quality]
+        var mesh_resolution: int = resolution
         visual.mesh = build_mesh(mesh_resolution)
 
         print("Terrain quality: ", quality)

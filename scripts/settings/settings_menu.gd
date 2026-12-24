@@ -27,7 +27,7 @@ func _ready() -> void:
 
     fps_label = Label.new()
     add_child(fps_label)
-    fps_label.position = Vector2(10, 155)
+    fps_label.position = Vector2(10, 210)
     fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
     overlay = ColorRect.new()

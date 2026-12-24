@@ -104,17 +104,8 @@ func round_light(pos: Vector3) -> void:
 
     add_child(instance)
 
-func _unhandled_key_input(event: InputEvent) -> void:
-    if event is InputEventKey:
-        if event.pressed and not event.echo:
-            if event.physical_keycode == KEY_C:
-                cockpit = not cockpit
-
-                for child in get_children():
-                    if child is MeshInstance3D:
-                        child.visible = not cockpit
-
-                if cockpit:
-                    interior_camera.make_current()
-                else:
-                    get_parent().get_node("Camera").make_current()
+func set_cockpit(enabled: bool) -> void:
+    cockpit = enabled
+    for child in get_children():
+        if child is MeshInstance3D:
+            child.visible = not cockpit

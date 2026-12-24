@@ -6,6 +6,7 @@ const EngineModel = preload(
 
 var motor = EngineModel.new()
 var clutch_input: float = 1.0
+var keyboard_clutch: float = 1.0
 
 @onready var mobile_controls = $MobileControls
 
@@ -18,15 +19,15 @@ func _physics_process(delta: float) -> void:
     var braking := Input.is_physical_key_pressed(KEY_S)
     var clutch_pressed := Input.is_physical_key_pressed(KEY_SHIFT)
 
-    clutch_input = move_toward(
-        clutch_input,
+    keyboard_clutch = move_toward(
+        keyboard_clutch,
         1.0 if clutch_pressed else 0.0,
         delta * (4.0 if clutch_pressed else 0.8)
     )
 
     gas = maxf(gas, mobile_controls.gas)
     clutch_input = maxf(
-        clutch_input, mobile_controls.clutch
+        keyboard_clutch, mobile_controls.clutch
     )
 
     motor.throttle = gas

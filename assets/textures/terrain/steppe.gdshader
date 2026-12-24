@@ -28,6 +28,15 @@ void fragment() {
         variation * 0.5 + 0.5
     );
 
+    float field = sin(world_pos.x * 0.025) * cos(world_pos.z * 0.025);
+    if (field > 0.75) {
+        ground = vec3(0.42, 0.41, 0.38);
+    } else if (field < -0.75) {
+        ground = vec3(0.66, 0.54, 0.34);
+    } else if (sin(world_pos.x * 0.017 + world_pos.z * 0.023) > 0.93) {
+        ground = vec3(0.28, 0.20, 0.14);
+    }
+
     float road = 1.0 - smoothstep(
         2.8, 3.2, distance
     );

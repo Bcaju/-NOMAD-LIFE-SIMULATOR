@@ -1,6 +1,7 @@
 extends RefCounted
 
 const UI := {
+    "Steering":"Жолоодлого","Wheel":"Хүрд • Wheel","Arrow":"Сум • Arrow","Tilt":"Хазайлт • Tilt",
     "Offline":"Офлайн","Hosting":"Өрөө нээсэн","Joined":"Холбогдсон","Connecting":"Холбож байна","DIRT":"Шороо","ROCK":"Чулуу","MUD":"Шавар","GRASS":"Өвс","SAND":"Элс","AIR":"Агаарт",
     "Stop first":"Эхлээд зогсоно уу","Move within 18 m":"18 м дотор ойрт","Saved":"Хадгаллаа","GPS updated":"GPS шинэчлэгдлээ",
     "Collect water":"Ус авах","Water herd & load milk":"Мал усалж сүү ачих","Sell milk":"Сүү зарах","Return to ger":"Гэртээ харих","Rest at ger":"Гэртээ амар",

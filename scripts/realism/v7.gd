@@ -116,7 +116,7 @@ func use(key: String) -> void:
                 tell("Зогс • Stop")
                 return
             match key:
-                "Automatic": tx.automatic = not tx.automatic
+                "Automatic": tx.switch($UAZ,not tx.automatic)
                 "Lock": tx.locked = not tx.locked
                 "Pressure +": tx.pressure = minf(3,tx.pressure+0.2)
                 "Pressure -": tx.pressure = maxf(1.2,tx.pressure-0.2)

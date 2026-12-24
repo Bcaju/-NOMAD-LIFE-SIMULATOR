@@ -88,10 +88,15 @@ func vehicle_action(action: String) -> void:
         "START":
             if motor.running:
                 motor.stop_engine()
+            elif transmission.automatic and transmission.selector not in ["P","N"]:
+                return
             elif condition.can_run():
                 motor.start_engine()
         "PARK":
-            parking_brake = not parking_brake
+            if transmission.automatic:
+                transmission.select_range(self,"P")
+            else:
+                parking_brake = not parking_brake
         "LIGHT":
             headlights = not headlights
             for lamp in lamps:
@@ -131,6 +136,8 @@ func load_vehicle(path := "user://vehicle_save.cfg") -> void:
     parking_brake = bool(config.get_value("vehicle", "parking", false))
 
     loaded.emit(config)
+    if transmission.automatic: transmission.switch(self,true)
+    mobile_controls.layout_controls()
 
 var drive_modes := ["2H", "4H", "4L"]
 var low_range_ratio: float = 1.94
@@ -300,6 +307,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
     if not event.pressed or event.echo:
         return
 
+    if transmission.automatic:
+        var choices := {KEY_P:"P",KEY_R:"R",KEY_N:"N",KEY_1:"L-1",KEY_2:"L-2",KEY_3:"D",KEY_4:"D"}
+        if choices.has(event.physical_keycode):
+            transmission.select_range(self,choices[event.physical_keycode])
+            return
     match event.physical_keycode:
         KEY_1:
             motor.shift_gear(1)

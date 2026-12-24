@@ -23,6 +23,7 @@ const DEFAULTS = {
     "engine_volume": 100,
     "engine_sound": true,
     "mute": false,
+    "steering_mode": 0,
     "steering_sensitivity": 100,
     "control_opacity": 100,
     "mobile_controls": true,

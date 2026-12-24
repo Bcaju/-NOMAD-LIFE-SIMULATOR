@@ -179,6 +179,7 @@ func show_tab(tab: String) -> void:
                 [0, 1, 2])
 
         "Controls":
+            add_options("Steering", "steering_mode", ["Wheel", "Arrow", "Tilt"], [0,1,2])
             add_slider("Steering sensitivity",
                 "steering_sensitivity", 30, 150, 5)
 

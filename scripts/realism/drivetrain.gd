@@ -1,6 +1,46 @@
 extends RefCounted
 
+const RANGES := ["P","R","N","D","L-1","L-2"]
+var selector := "P"
 var automatic := false
+
+func switch(car, enabled: bool) -> bool:
+    if car.linear_velocity.length() > 0.45: return false
+    automatic = enabled
+    selector = "P"
+    car.motor.gear = 0
+    car.motor.clutch = 1
+    car.parking_brake = true
+    shift_delay = 0
+    car.mobile_controls.clear_controls()
+    car.mobile_controls.layout_controls()
+    return true
+
+func select_range(car, target: String) -> bool:
+    if not automatic or target not in RANGES: return false
+    if target == selector: return true
+    var speed: float = car.linear_velocity.length()
+    var forward: float = car.linear_velocity.dot(car.global_basis.z)
+    if speed > 0.45:
+        if target in ["P","R"] or (target != "N" and forward < -0.25): return false
+        if (target=="L-1" and speed>6) or (target=="L-2" and speed>10): return false
+    selector = target
+    car.parking_brake = target=="P"
+    car.motor.clutch = 1
+    car.motor.gear = range_gear(speed*3.6,car.motor.gear)
+    shift_delay = 0.18
+    return true
+
+func range_gear(speed: float, current: int) -> int:
+    match selector:
+        "R": return -1
+        "N","P": return 0
+        "L-1": return 1
+        "L-2": return mini(2,select_gear(speed,maxi(1,current)))
+    if current <= 0:
+        return 4 if speed>55 else (3 if speed>34 else (2 if speed>21 else 1))
+    return select_gear(speed,current)
+
 var locked := false
 var pressure := 2.2
 var wear := 0.0
@@ -21,9 +61,14 @@ func tick(car, dt: float, gas: float) -> void:
         damage = minf(100,damage+(last_speed-speed)*1.5)
     last_speed = speed
     wear = minf(100,wear+speed*dt*0.0007*(1+absf(pressure-2.2)))
-    if not automatic or not car.motor.running: return
+    if not automatic: return
+    if selector in ["P","N"] or not car.motor.running:
+        if selector=="P": car.parking_brake = true
+        car.motor.gear = 0
+        car.clutch_input = 1
+        return
     shift_delay = maxf(0,shift_delay-dt)
-    var gear := select_gear(speed*3.6,car.motor.gear)
+    var gear := range_gear(speed*3.6,car.motor.gear)
     if gear != car.motor.gear and shift_delay <= 0:
         car.motor.clutch = 1
         car.motor.shift_gear(gear)
@@ -52,3 +97,5 @@ func restore(config: ConfigFile) -> void:
         if (n is float or n is int) and is_finite(n):
             set(key,clampf(n,1.2,3.0) if key=="pressure" else clampf(n,0,100))
     last_speed = 0
+    selector = "P"
+    shift_delay = 0

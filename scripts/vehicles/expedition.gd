@@ -1,0 +1,415 @@
+extends Node3D
+
+# LC80, metres. +Z front, +X driver. UV.x is a material channel.
+const BODY := 1
+const WINDOW := 2
+const CHROME := 3
+const HEAD := 4
+const FOG := 5
+const BRAKE := 6
+const INK := Color("#15191e")
+const RUBBER := Color("#25282b")
+const STEEL := Color("#444b53")
+const EDGE := Color("#76808a")
+const SILVER := Color("#bdc5cc")
+const WARM := Color("#ffe2a5")
+const Z := Vector3.BACK
+const X := Vector3.RIGHT
+const Y := Vector3.UP
+var shader := ShaderMaterial.new()
+var st:SurfaceTool
+var wheels:Array[MeshInstance3D]=[]
+var panels := {}
+var car
+var home
+var last_light := -1
+var last_signal := -1
+var last_brake := false
+
+func begin() -> void:
+    st=SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+func finish(parent:Node3D,label:String,origin:=Vector3.ZERO) -> MeshInstance3D:
+    st.index()
+    var item:=MeshInstance3D.new()
+    item.name=label
+    item.mesh=st.commit()
+    item.material_override=shader
+    item.position=-origin
+    parent.add_child(item)
+    st=null
+    return item
+
+func face(a:Vector3,b:Vector3,c:Vector3,d:Vector3,out:Vector3,tint:Color,kind:=0) -> void:
+    var n:Vector3=(c-a).cross(b-a).normalized()
+    if n.is_zero_approx(): return
+    var flip:=n.dot(out)<0
+    st.set_normal(-n if flip else n)
+    st.set_color(tint)
+    st.set_uv(Vector2(kind,0))
+    for v in ([a,c,b,a,d,c] if flip else [a,b,c,a,c,d]):
+        st.add_vertex(v)
+
+func box(p:Vector3,size_:Vector3,col:Color,kind:=0,rot:=Basis.IDENTITY) -> void:
+    var half:=size_*0.5
+    for i in 3:
+        var j:=(i+1)%3
+        var k:=(i+2)%3
+        var u:=rot[j]*half[j]
+        var v:=rot[k]*half[k]
+        for side in [-1,1]:
+            var axis:Vector3=rot[i]*side
+            var q:=p+axis*half[i]
+            face(q-u-v,q+u-v,q+u+v,q-u+v,axis,col,kind)
+
+func frame(axis:Vector3) -> Basis:
+    var z:=axis.normalized()
+    var x:=(Y if absf(z.y)<0.98 else X).cross(z).normalized()
+    return Basis(x,z.cross(x),z)
+
+func tube(a:Vector3,b:Vector3,r:float,col:Color,kind:=0,steps:=10) -> void:
+    var f:=frame(b-a)
+    for i in steps:
+        var u:=f.x*cos(TAU*i/steps)+f.y*sin(TAU*i/steps)
+        var v:=f.x*cos(TAU*(i+1)/steps)+f.y*sin(TAU*(i+1)/steps)
+        face(a+u*r,a+v*r,b+v*r,b+u*r,u+v,col,kind)
+        face(a,a+u*r,a+v*r,a,-f.z,col,kind)
+        face(b,b+u*r,b+v*r,b,f.z,col,kind)
+
+func pipe(points:Array,r:float,col:Color,kind:=0) -> void:
+    for i in points.size()-1:
+        var dir:Vector3=(points[i+1]-points[i]).normalized()
+        tube(points[i]-dir*r*0.22,points[i+1]+dir*r*0.22,r,col,kind,8)
+
+func oval(p:Vector3,axis:Vector3,rx:float,ry:float,r:float,col:Color,kind:=0,steps:=24) -> void:
+    var f:=frame(axis)
+    for i in steps:
+        var u:=f.x*cos(TAU*i/steps)+f.y*sin(TAU*i/steps)
+        var v:=f.x*cos(TAU*(i+1)/steps)+f.y*sin(TAU*(i+1)/steps)
+        var a:=p+f.x*rx*cos(TAU*i/steps)+f.y*ry*sin(TAU*i/steps)
+        var b:=p+f.x*rx*cos(TAU*(i+1)/steps)+f.y*ry*sin(TAU*(i+1)/steps)
+        face(a-u*r,b-v*r,b+v*r,a+u*r,axis,col,kind)
+        face(a+u*r,b+v*r,b+v*r-axis*r*2,a+u*r-axis*r*2,u+v,col,kind)
+
+# Rounded rectangles with a rolled lip, used for lenses, mirrors and equipment.
+func soft(p:Vector3,size_:Vector3,r:float,col:Color,kind:=0,rot:=Basis.IDENTITY) -> void:
+    var prev:Array[Vector3]=[]
+    var depth:=minf(size_.z*0.32,r*0.47)
+    for layer in [Vector2(-0.5,depth),Vector2(-0.5+depth/size_.z,0),Vector2(0.5-depth/size_.z,0),Vector2(0.5,depth)]:
+        var row:Array[Vector3]=[]
+        for j in 4:
+            var corner:=Vector3((size_.x/2-r)*(1 if j in [0,3] else -1),(size_.y/2-r)*(1 if j<2 else -1),size_.z*layer.x)
+            for i in 4:
+                var angle:float=PI*0.5*(j+i/3.0)
+                row.append(p+rot*(corner+Vector3(cos(angle),sin(angle),0)*(r-layer.y)))
+        for i in 16:
+            var j:=(i+1)%16
+            if not prev.is_empty():
+                face(prev[i],prev[j],row[j],row[i],(row[i]+row[j])*0.5-p-rot.z*layer.x*size_.z,col,kind)
+            if absf(layer.x)==0.5:
+                var center:Vector3=p+rot.z*size_.z*layer.x
+                face(center,row[i],row[j],center,rot.z*layer.x,col,kind)
+        prev=row
+
+func build(vehicle,world) -> void:
+    car=vehicle
+    home=world
+    shader.shader=preload("res://scripts/vehicles/expedition.gdshader")
+    begin()
+    chassis()
+    nose()
+    rack()
+    rear()
+    finish(self,"Shell")
+    for key in ["Door","Boot","Hood"]:
+        var pivot:=Node3D.new()
+        pivot.name=key
+        pivot.position={"Door":Vector3(0.957,0.6,0.956),"Boot":Vector3(0,1.372,-2.115),"Hood":Vector3(0,0.803,1.09)}[key]
+        panels[key]=pivot
+        add_child(pivot)
+        begin()
+        match key:
+            "Door": door(1)
+            "Boot": hatch()
+            "Hood": bonnet()
+        finish(pivot,"Panel",pivot.position)
+    begin()
+    tire()
+    var first:=finish(car.get_node("FrontLeft"),"TrailWheel")
+    wheels.append(first)
+    for key in ["RearLeft","FrontRight","RearRight"]:
+        var copy:=MeshInstance3D.new()
+        copy.name="TrailWheel"
+        copy.mesh=first.mesh
+        copy.material_override=shader
+        car.get_node(key).add_child(copy)
+        if key.ends_with("Right"): copy.rotation.y=PI
+        wheels.append(copy)
+    var spare:=MeshInstance3D.new()
+    spare.mesh=first.mesh
+    spare.material_override=shader
+    spare.rotation.z=PI/2
+    spare.position=Vector3(-0.346,1.715,0.047)
+    add_child(spare)
+    visibility_changed.connect(sync_wheels)
+    sync_wheels()
+
+func sync_wheels() -> void:
+    for wheel in wheels:
+        if is_instance_valid(wheel): wheel.visible=is_visible_in_tree()
+
+func _process(_delta:float) -> void:
+    if not is_visible_in_tree(): return
+    for key in panels:
+        panels[key].rotation=home.garage.panels[key].rotation
+    var light:=int(car.headlights)+int(car.high_beam)
+    if last_light!=light:
+        shader.set_shader_parameter("lamps",[0.0,0.88,1.5][light])
+        last_light=light
+    var signal_state:int=car.indicator if Time.get_ticks_msec()%1000<500 else 0
+    if signal_state!=last_signal:
+        shader.set_shader_parameter("turn_left",float(signal_state in [1,3]))
+        shader.set_shader_parameter("turn_right",float(signal_state in [2,3]))
+        last_signal=signal_state
+    var braking:bool=car.brake>0.5
+    if last_brake!=braking:
+        shader.set_shader_parameter("braking",float(braking))
+        last_brake=braking
+
+func chassis() -> void:
+    box(Vector3(0,0.07,0),Vector3(1.54,0.48,4.34),INK)
+    box(Vector3(0,0.35,0),Vector3(1.76,0.27,4.35),RUBBER)
+    box(Vector3(0,0.699,-0.49),Vector3(1.78,0.091,3.23),INK)
+    # Sloping windshield, rain gutter and roof crown.
+    soft(Vector3(0,1.052,0.937),Vector3(1.746,0.726,0.057),0.074,INK,0,Basis(X,-0.586))
+    soft(Vector3(0,1.056,0.967),Vector3(1.651,0.649,0.042),0.055,INK,WINDOW,Basis(X,-0.586))
+    soft(Vector3(0,1.373,-0.702),Vector3(1.732,2.926,0.121),0.147,Color.WHITE,BODY,Basis(X,PI/2))
+    soft(Vector3(0,1.418,-0.682),Vector3(1.575,2.642,0.064),0.21,Color.WHITE,BODY,Basis(X,PI/2))
+    for i in [-1,1]:
+        var s:=float(i)
+        var side:=X*s
+        pipe([Vector3(s*0.862,1.336,-2.112),Vector3(s*0.862,1.336,0.709),Vector3(s*0.908,0.781,1.156)],0.024,STEEL)
+        tube(Vector3(s*0.834,1.339,0.74),Vector3(s*0.897,0.761,1.165),0.051,Color.WHITE,BODY)
+        tube(Vector3(s*0.922,0.75,-2.127),Vector3(s*0.838,1.343,-2.072),0.094,Color.WHITE,BODY)
+        # Three windows with distinct beltline and a narrow divider in the rear glass.
+        for pair in [[-2.07,-1.113],[-1.108,-0.126]]:
+            var a:float=pair[0]
+            var b:float=pair[1]
+            var slant:=Basis(Z,s*0.139)*Basis(Y,s*PI/2)
+            soft(Vector3(s*0.896,1.046,(a+b)/2),Vector3(b-a,0.611,0.062),0.058,INK,0,slant)
+            soft(Vector3(s*0.922,1.044,(a+b)/2),Vector3(b-a-0.075,0.535,0.034),0.047,INK,WINDOW,slant)
+        for z in [-1.112,-0.115]:
+            box(Vector3(s*0.906,1.048,z),Vector3(0.064,0.615,0.086),INK,0,Basis(Z,s*0.14))
+        box(Vector3(s*0.925,1.053,-1.788),Vector3(0.042,0.526,0.027),RUBBER,0,Basis(Z,s*0.14))
+        if i<0: door(i)
+        belt(i,-2.206,-1.117)
+        belt(i,-1.105,-0.123)
+        belt(i,0.862,2.177)
+        handle(i,-0.914)
+        box(Vector3(s*0.935,0.085,-0.478),Vector3(0.094,0.429,0.7),Color.WHITE,BODY)
+        box(Vector3(s*0.982,0.083,-0.478),Vector3(0.047,0.305,0.706),Color.WHITE,BODY)
+        for end in [-1,1]:
+            var z:float=end*1.35
+            var prev:Array[Vector3]=[]
+            for segment in 29:
+                var a:=PI*segment/28
+                var radial:=Vector3(0,sin(a),cos(a))
+                var center:=Vector3(0,-0.17,z)
+                var row:Array[Vector3]=[]
+                for profile in [Vector2(0.751,0.458),Vector2(1.049,0.458),Vector2(1.075,0.469),Vector2(1.082,0.501),Vector2(1.051,0.535),Vector2(0.978,0.557)]:
+                    row.append(center+side*profile.x+radial*profile.y)
+                row.append(Vector3(s*0.973,0.423,row[-1].z))
+                if segment:
+                    for k in 6:
+                        var out:=side if k in [2,5] else (-radial if k==0 else side+radial)
+                        face(prev[k],prev[k+1],row[k+1],row[k],out,INK if k<2 else Color.WHITE,0 if k<2 else BODY)
+                prev=row
+            box(Vector3(s*0.908,0.119,end*2.044),Vector3(0.155,0.457,0.335),Color.WHITE,BODY)
+            box(Vector3(s*0.929,-0.261,z-0.469),Vector3(0.272,0.326,0.052),RUBBER)
+            tube(Vector3(0,-0.161,z),Vector3(s*0.907,-0.161,z),0.085,INK)
+        box(Vector3(s*1.012,-0.152,0),Vector3(0.211,0.068,1.761),STEEL)
+        for j in 3: tube(Vector3(s*(0.966+0.051*j),-0.112,-0.84),Vector3(s*(0.966+0.051*j),-0.112,0.84),0.009,EDGE)
+        tube(Vector3(s*1.108,-0.134,-0.842),Vector3(s*1.108,-0.134,0.842),0.021,SILVER,CHROME)
+        for seat in [0.047,-0.936]:
+            soft(Vector3(s*0.428,0.702,seat),Vector3(0.629,0.642,0.146),0.095,RUBBER)
+            soft(Vector3(s*0.428,1.047,seat),Vector3(0.286,0.168,0.125),0.047,INK)
+    for x in [-0.374,0.393]:
+        pipe([Vector3(x-0.258,0.814,1.136),Vector3(x,0.843,1.118),Vector3(x+0.341,0.846,1.113)],0.012,INK)
+    # Raised intake on the passenger A pillar.
+    pipe([Vector3(-0.971,0.561,1.525),Vector3(-1.013,0.681,1.357),Vector3(-0.964,0.899,1.072),Vector3(-0.908,1.364,0.762),Vector3(-0.901,1.499,0.759)],0.061,RUBBER)
+    soft(Vector3(-0.906,1.521,0.786),Vector3(0.155,0.16,0.221),0.036,INK)
+    for j in 4: box(Vector3(-0.906,1.477+j*0.028,0.901),Vector3(0.131,0.011,0.012),EDGE)
+
+func belt(s:int,a:float,b:float) -> void:
+    var row:=[Vector2(0.973,0.298),Vector2(0.988,0.427),Vector2(0.985,0.636),Vector2(0.969,0.705),Vector2(0.94,0.753),Vector2(0.845,0.761)]
+    for j in row.size()-1:
+        var p:=Vector3(s*row[j].x,row[j].y,a)
+        var q:=Vector3(s*row[j+1].x,row[j+1].y,a)
+        face(p,q,q+Z*(b-a),p+Z*(b-a),X*s+Y*0.42,Color.WHITE,BODY)
+    box(Vector3(s*0.977,0.702,(a+b)/2),Vector3(0.012,0.012,b-a),STEEL)
+    box(Vector3(s*0.984,0.365,(a+b)/2),Vector3(0.022,0.044,b-a),RUBBER)
+    box(Vector3(s*0.997,0.379,(a+b)/2),Vector3(0.006,0.007,b-a),SILVER,CHROME)
+
+func handle(s:int,z:float) -> void:
+    soft(Vector3(s*0.993,0.591,z),Vector3(0.183,0.067,0.02),0.023,INK,0,Basis(Y,PI/2))
+    box(Vector3(s*1.009,0.605,z),Vector3(0.019,0.024,0.142),EDGE,CHROME)
+
+func door(s:int) -> void:
+    belt(s,-0.109,0.853)
+    box(Vector3(s*0.932,0.096,0.372),Vector3(0.108,0.426,0.952),Color.WHITE,BODY)
+    box(Vector3(s*0.981,0.103,0.372),Vector3(0.047,0.326,0.945),Color.WHITE,BODY)
+    for z in [-0.114,0.857]:
+        box(Vector3(s*0.974,0.301,z),Vector3(0.021,0.781,0.009),INK)
+    handle(s,0.037)
+    face(Vector3(s*0.943,0.748,-0.091),Vector3(s*0.852,1.348,-0.091),Vector3(s*0.851,1.348,0.73),Vector3(s*0.944,0.748,1.139),X*s,INK)
+    face(Vector3(s*0.954,0.78,-0.048),Vector3(s*0.868,1.301,-0.048),Vector3(s*0.868,1.301,0.693),Vector3(s*0.954,0.78,1.046),X*s,INK,WINDOW)
+    tube(Vector3(s*0.94,0.813,0.876),Vector3(s*1.134,0.894,0.853),0.037,INK)
+    soft(Vector3(s*1.142,0.966,0.851),Vector3(0.257,0.174,0.126),0.04,RUBBER)
+    soft(Vector3(s*1.142,0.968,0.785),Vector3(0.23,0.144,0.012),0.034,SILVER,CHROME)
+
+func bonnet() -> void:
+    for side in [-1,1]:
+        var s:=float(side)
+        var prev:Array[Vector3]=[]
+        for j in 9:
+            var t:=j/8.0
+            var h:=0.815-t*0.044-0.064*t*t
+            var row:Array[Vector3]=[]
+            for section in [Vector2(0,0.021),Vector2(0.46,0.017),Vector2(0.635,0.004),Vector2(0.717,0.019),Vector2(0.831,0.017),Vector2(0.929,-0.003),Vector2(0.963,-0.042)]:
+                row.append(Vector3(s*section.x,h+section.y,1.087+1.143*t))
+            if j:
+                for k in row.size()-1: face(prev[k],row[k],row[k+1],prev[k+1],Y,Color.WHITE,BODY)
+            prev=row
+        for k in prev.size()-1:
+            face(prev[k],prev[k+1],prev[k+1]-Y*0.045,prev[k]-Y*0.045,Z,Color.WHITE,BODY)
+
+func nose() -> void:
+    # Recessed grille, stacked glass optics and parking indicators.
+    soft(Vector3(0,0.426,2.153),Vector3(1.948,0.537,0.161),0.086,Color.WHITE,BODY)
+    soft(Vector3(0,0.491,2.243),Vector3(1.087,0.395,0.065),0.057,SILVER,CHROME)
+    soft(Vector3(0,0.491,2.273),Vector3(1.038,0.35,0.058),0.038,INK)
+    for i in 5:
+        var h:=0.362+i*0.064
+        box(Vector3(0,h,2.312),Vector3(0.974,0.023,0.031),STEEL)
+        box(Vector3(0,h+0.011,2.331),Vector3(0.963,0.006,0.004),SILVER,CHROME)
+    for i in 7: box(Vector3((i-3)*0.137,0.491,2.304),Vector3(0.012,0.328,0.013),INK)
+    var badge:=Vector3(0,0.495,2.345)
+    oval(badge,Z,0.105,0.069,0.008,SILVER,CHROME)
+    oval(badge+Z*0.004,Z,0.026,0.062,0.006,SILVER,CHROME)
+    oval(badge+Y*0.026+Z*0.006,Z,0.077,0.026,0.006,SILVER,CHROME)
+    box(Vector3(0,0.441,1.572),Vector3(1.49,0.334,1.02),INK)
+    soft(Vector3(0,0.111,2.27),Vector3(2.092,0.291,0.252),0.057,RUBBER)
+    soft(Vector3(0,0.09,2.4),Vector3(0.937,0.246,0.053),0.034,INK)
+    box(Vector3(0,-0.077,2.307),Vector3(1.13,0.122,0.106),STEEL)
+    for i in 6: box(Vector3((i-2.5)*0.151,-0.076,2.367),Vector3(0.094,0.054,0.014),INK)
+    for side in [-1,1]:
+        var s:=float(side)
+        var p:=Vector3(s*0.724,0.536,2.247)
+        soft(p,Vector3(0.374,0.252,0.082),0.038,INK)
+        soft(p+Z*0.035,Vector3(0.34,0.211,0.045),0.025,SILVER,CHROME)
+        soft(p+Z*0.063,Vector3(0.316,0.187,0.022),0.02,WARM,HEAD)
+        for j in 10: box(p+Vector3((j-4.5)*0.029,0,0.076),Vector3(0.004,0.168,0.005),Color("#fff1ce"),HEAD)
+        soft(p+Vector3(s*0.211,0,-0.013),Vector3(0.084,0.216,0.088),0.026,Color("#f7d19e"),HEAD)
+        soft(p+Vector3(0,-0.188,0.002),Vector3(0.34,0.092,0.066),0.019,INK)
+        soft(p+Vector3(s*0.049,-0.187,0.038),Vector3(0.213,0.069,0.018),0.014,Color("#dd6819"),7 if s<0 else 8)
+        box(p+Vector3(-s*0.105,-0.188,0.038),Vector3(0.092,0.062,0.019),SILVER,CHROME)
+        box(Vector3(s*0.995,0.593,1.401),Vector3(0.02,0.048,0.118),Color.DARK_ORANGE)
+        # Steel bumper wings and two caged, warm round driving lights.
+        pipe([Vector3(s*0.395,0.258,2.423),Vector3(s*0.884,0.258,2.417),Vector3(s*1.043,0.258,2.29),Vector3(s*1.043,0.258,1.904)],0.032,STEEL)
+        pipe([Vector3(s*0.439,0.011,2.443),Vector3(s*0.453,0.315,2.44),Vector3(s*0.395,0.416,2.421),Vector3(0,0.416,2.421)],0.029,RUBBER)
+        var lamp:=Vector3(s*0.308,0.308,2.477)
+        tube(lamp-Z*0.09,lamp,0.136,INK,0,32)
+        tube(lamp,lamp+Z*0.016,0.116,Color("#ffbb55"),FOG,32)
+        oval(lamp+Z*0.025,Z,0.123,0.123,0.008,EDGE,0,32)
+        for k in range(-2,3):
+            var offset:=k*0.043
+            var span:=sqrt(0.118*0.118-offset*offset)
+            box(lamp+Vector3(offset,0,0.029),Vector3(0.009,span*2,0.011),INK)
+            if k%2==0: box(lamp+Vector3(0,offset,0.032),Vector3(span*2,0.009,0.01),INK)
+        for k in 3:
+            var q:=Vector3(s*(0.57+0.153*k),0.124,2.405)
+            tube(q,q+Z*0.009,0.016,SILVER,CHROME,6)
+    soft(Vector3(0,0.071,2.449),Vector3(0.388,0.094,0.042),0.023,EDGE)
+    box(Vector3(0,0.073,2.479),Vector3(0.276,0.035,0.024),INK)
+    oval(Vector3(0.104,0.046,2.505),Z,0.028,0.051,0.012,Color.FIREBRICK)
+
+func rack() -> void:
+    for s in [-1,1]:
+        for z in [-1.743,-0.791,0.386]:
+            box(Vector3(s*0.783,1.46,z),Vector3(0.087,0.158,0.11),INK)
+        for y in [1.526,1.694]:
+            pipe([Vector3(s*0.781,y,-1.926),Vector3(s*0.781,y,0.462),Vector3(s*0.713,y,0.539),Vector3(0,y,0.539)],0.022,INK)
+        for i in 9:
+            var z:float=-1.916+i*0.293
+            box(Vector3(s*0.781,1.61,z),Vector3(0.032,0.168,0.026),STEEL)
+        box(Vector3(s*0.795,1.496,0.228),Vector3(0.054,0.106,0.084),RUBBER)
+    for i in 11: box(Vector3(0,1.52,-1.913+0.239*i),Vector3(1.574,0.037,0.07),STEEL)
+    for y in [1.53,1.69]: tube(Vector3(-0.786,y,-1.925),Vector3(0.786,y,-1.925),0.022,INK)
+    for j in 5: box(Vector3((j-2)*0.3,1.611,0.537),Vector3(0.025,0.159,0.03),INK)
+    # Two cases, rolled tent, canvas duffel and webbing. Spare fits in the front bay.
+    for i in 2:
+        var p:=Vector3(0.408,1.703,0.055-i*0.865)
+        soft(p,Vector3(0.571,0.295,0.719),0.043,Color("#888679") if i==0 else Color("#69533b"))
+        soft(p+Y*0.143,Vector3(0.589,0.055,0.733),0.019,STEEL)
+        for side in [-1,1]:
+            box(p+X*side*0.194+Z*0.369,Vector3(0.043,0.086,0.016),INK)
+            box(p+X*side*0.21+Y*0.176,Vector3(0.028,0.013,0.727),RUBBER)
+    soft(Vector3(-0.319,1.726,-0.921),Vector3(0.798,0.355,0.907),0.151,Color("#52634f"))
+    tube(Vector3(-0.587,1.73,-1.728),Vector3(0.634,1.73,-1.728),0.172,Color("#8a6336"),0,20)
+    for z in [-0.696,-1.178]:
+        pipe([Vector3(-0.734,1.54,z),Vector3(-0.727,1.79,z),Vector3(-0.622,1.909,z),Vector3(-0.035,1.909,z),Vector3(0.092,1.781,z),Vector3(0.095,1.55,z)],0.023,Color("#cb7637"))
+        box(Vector3(-0.736,1.765,z),Vector3(0.035,0.072,0.064),INK)
+    for x in [-0.424,0.394]: oval(Vector3(x,1.73,-1.728),X,0.18,0.18,0.022,INK)
+
+func rear() -> void:
+    soft(Vector3(0,0.041,-2.207),Vector3(2.055,0.208,0.235),0.05,RUBBER)
+    for s in [-1,1]:
+        var p:=Vector3(s*0.84,0.496,-2.219)
+        soft(p,Vector3(0.269,0.482,0.083),0.044,INK)
+        for i in 4:
+            box(p+Vector3(0,0.164-i*0.109,-0.047),Vector3(0.238,0.095,0.032),[Color.DARK_ORANGE,Color.FIREBRICK,SILVER,Color.MAROON][i],[7 if s<0 else 8,BRAKE,0,0][i])
+        box(Vector3(s*0.978,0.537,-2.087),Vector3(0.033,0.274,0.259),Color.MAROON,BRAKE)
+    tube(Vector3(-0.694,-0.116,-2.121),Vector3(-0.694,-0.137,-2.374),0.047,STEEL)
+    box(Vector3(0,-0.114,-2.308),Vector3(0.126,0.128,0.207),INK)
+
+func hatch() -> void:
+    soft(Vector3(0,0.449,-2.208),Vector3(1.437,0.655,0.105),0.047,Color.WHITE,BODY)
+    soft(Vector3(0,1.042,-2.143),Vector3(1.577,0.645,0.084),0.061,INK,0,Basis(X,0.174))
+    soft(Vector3(0,1.055,-2.176),Vector3(1.498,0.554,0.059),0.055,INK,WINDOW,Basis(X,0.174))
+    for i in 6: box(Vector3(0,0.861+i*0.069,-2.247+i*0.012),Vector3(1.393,0.004,0.005),STEEL)
+    tube(Vector3(0,0.784,-2.299),Vector3(0.586,0.869,-2.287),0.012,INK)
+    box(Vector3(0,0.639,-2.273),Vector3(1.377,0.109,0.042),RUBBER)
+    box(Vector3(0,0.697,-2.29),Vector3(1.351,0.01,0.025),SILVER,CHROME)
+    box(Vector3(0,0.45,-2.269),Vector3(0.532,0.163,0.037),INK)
+    box(Vector3(0,1.327,-2.2),Vector3(0.449,0.049,0.061),Color.MAROON,BRAKE)
+
+func tire() -> void:
+    # Axial section of one tire. All four wheel nodes and spare share its mesh.
+    var profile:=[Vector2(-0.144,0.211),Vector2(-0.161,0.279),Vector2(-0.152,0.356),Vector2(-0.135,0.384),Vector2(-0.101,0.393),Vector2(0.103,0.393),Vector2(0.141,0.377),Vector2(0.158,0.309),Vector2(0.139,0.211)]
+    for i in 48:
+        var a:=TAU*i/48
+        var u:=Vector3(0,cos(a),sin(a))
+        var v:=Vector3(0,cos(a+TAU/48),sin(a+TAU/48))
+        for j in profile.size()-1:
+            var l:Vector2=profile[j]
+            var h:Vector2=profile[j+1]
+            face(l.x*X+u*l.y,l.x*X+v*l.y,h.x*X+v*h.y,h.x*X+u*h.y,u*(h.x-l.x)-X*(h.y-l.y),RUBBER)
+        for s in [-1,1]:
+            box(X*s*0.089+u*0.389,Vector3(0.118,0.037,0.036),INK,0,Basis(X,a)*Basis(Y,s*0.28))
+        if i%2==0:
+            box(u*0.397,Vector3(0.084,0.028,0.067),INK,0,Basis(X,a)*Basis(Y,-0.41))
+            box(-X*0.155+u*0.336,Vector3(0.027,0.07,0.044),INK,0,Basis(X,a-0.04))
+    tube(-X*0.115,X*0.127,0.223,INK,0,36)
+    oval(-X*0.156,-X,0.213,0.213,0.013,EDGE,0,40)
+    oval(-X*0.164,-X,0.282,0.282,0.004,STEEL,0,40)
+    for j in 8:
+        var a:=TAU*j/8
+        var u:=Vector3(0,cos(a),sin(a))
+        box(-X*0.14+u*0.137,Vector3(0.037,0.139,0.047),STEEL,0,Basis(X,a))
+        tube(-X*0.164+u*0.196,-X*0.17+u*0.196,0.008,SILVER,CHROME,6)
+    tube(-X*0.17,-X*0.104,0.099,STEEL,0,24)
+    tube(-X*0.192,-X*0.168,0.05,INK,0,16)
+    for i in 6:
+        var u:=Vector3(0,cos(i*PI/3),sin(i*PI/3))
+        tube(-X*0.169+u*0.074,-X*0.19+u*0.074,0.012,SILVER,CHROME,6)

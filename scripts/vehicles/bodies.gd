@@ -16,13 +16,14 @@ func setup(scene) -> void:
 
 func build_model(model:int) -> void:
     if model in [1,2,3,4,6] and not models.has(model):
-        var body:Node3D = preload("res://scripts/vehicles/pearl.gd").new() if model in [3,4] else Node3D.new()
+        var body:Node3D = preload("res://scripts/vehicles/expedition.gd").new() if model==1 else preload("res://scripts/vehicles/pearl.gd").new() if model in [3,4] else Node3D.new()
         models[model] = body
         body.hide()
         add_child(body)
         if model==6: truck(body)
         elif model in [3,4]: body.build(car,model==3)
-        elif model in [1,2]: cruiser(body,model==2)
+        elif model==1: body.build(car,world)
+        elif model==2: cruiser(body,true)
 
 func part(body: Node3D,p: Vector3,size_: Vector3,tint: Color,angle:=0.0) -> void:
     world.block(body,p,size_,tint)
@@ -66,7 +67,7 @@ var last_dirt := -1
 var details := Node3D.new()
 var stop_lights: Array[Node3D] = []
 var mud_marks: Array[Node3D] = []
-const COLORS := [0x596344ff,0xb3a07fff,0xc4ccd0ff,0x5997b4ff,0xe3e5e6ff,0xaa2831ff,0xf1f3f5ff]
+const COLORS := [0x596344ff,0xd2bf9fff,0xc4ccd0ff,0x5997b4ff,0xe3e5e6ff,0xaa2831ff,0xf1f3f5ff]
 
 func cruiser(b:Node3D,luxury:bool) -> void:
     var tint := Color.hex(COLORS[2 if luxury else 1])
@@ -117,6 +118,7 @@ func configure_trim(idx:int) -> void:
         car.lamps[i].position=Vector3((-1 if i==0 else 1)*(0.09 if idx==5 else 0.69),h,front)
     for i in car.signal_lamps.size():
         car.signal_lamps[i].position=Vector3((-1 if i%2==0 else 1)*(0.19 if idx==5 else 0.825),h,front if i>=2 else -rear)
+        car.signal_lamps[i].scale=Vector3.ONE*0.001 if idx==1 else Vector3.ONE
     for s in [-1,1]:
         part(details,Vector3(s*(0.1 if idx==5 else 0.736),[0.45,0.5,0.5,0.16,0.16,0.85,0.39][idx],-rear),Vector3(0.148,0.099,0.048),Color.RED)
         var lamp:MeshInstance3D=details.get_child(-1)
@@ -124,6 +126,7 @@ func configure_trim(idx:int) -> void:
         lamp.mesh.material.emission=Color.RED
         lamp.mesh.material.emission_energy_multiplier=2.4
         stop_lights.append(lamp)
+        if idx==1: lamp.position=Vector3(s*0.836,0.55,-2.268)
         if idx==5: continue
         for i in 8:
             part(details,Vector3(s*1.025,0.016+(i*7%5)*0.026,-0.81+i*0.222),Vector3(0.023,0.05+i%3*0.035,0.19),Color("#64452c"))
@@ -157,6 +160,10 @@ func update_trim(idx:int) -> void:
     if idx==5: return
     var shade:Color=Color.hex(COLORS[idx])
     if world.household.s.paint: shade=[Color.WHITE,Color.FIREBRICK,Color.STEEL_BLUE,Color.BLACK][world.household.s.paint-1]
+    if idx==1:
+        models[1].shader.set_shader_parameter("paint",shade)
+        models[1].shader.set_shader_parameter("dirt",world.career.data.dirt*0.01)
+        return
     if models.has(idx):
         for mesh in models[idx].get_children():
             if not mesh is MeshInstance3D: continue

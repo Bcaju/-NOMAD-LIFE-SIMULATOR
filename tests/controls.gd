@@ -246,6 +246,16 @@ func _ready() -> void:
     var nav = w.map
     for idx in [0,1,2,3,4,6]:
         ui.perform(w.career.FLEET[idx])
+        if idx==1:
+            var lc=ui.models.models[1]
+            check(lc.wheels.size()==4 and lc.wheels.all(func(wheel):return wheel.visible and wheel.mesh==lc.wheels[0].mesh),"LC80 linked axle meshes")
+            check(lc.get_node("Shell").mesh.get_aabb().size.y>2.1 and lc.get_node("Shell").mesh.get_surface_count()==1,"LC80 batched body and rack")
+            check(lc.panels.size()==3,"LC80 three panel pivots")
+            ui.perform("Light")
+            lc._process(0.01)
+            check(lc.shader.get_shader_parameter("lamps")>0.5,"LC80 illuminated lamps")
+        elif idx==2:
+            check(ui.models.models[1].wheels.all(func(wheel):return not wheel.visible),"LC100 excludes LC80 wheels")
         w.career.data.dirt=50
         v.brake=8
         ui.models.update()
@@ -257,6 +267,9 @@ func _ready() -> void:
         for key in ["Door","Hood","Boot"]:
             ui.perform(key)
             w.garage.update(0.5,w.household.s)
+            if idx==1:
+                ui.models.models[1]._process(0.01)
+                check(ui.models.models[1].panels[key].rotation.length()>1,"LC80 animated "+key)
             check(w.garage.panels[key].visible and w.garage.panels[key].rotation.length()>1,"panel "+key+" "+str(idx))
             ui.perform(key)
             w.garage.update(0.5,w.household.s)
@@ -271,6 +284,18 @@ func _ready() -> void:
             var layers:=get_viewport().canvas_cull_mask
             get_viewport().canvas_cull_mask=0
             await capture("13-detail"+str(idx))
+            if idx==1:
+                var views := [Vector3(-4.95,1.44,7.93),Vector3(-8.94,1.02,0.28),Vector3(5.2,1.96,-7.2),Vector3(-2.91,0.88,6.05)]
+                for n in views.size():
+                    lens.position=views[n]
+                    lens.fov=[20.5,23,21.5,23][n]
+                    lens.look_at(v.to_global(Vector3.UP*0.61))
+                    if n==3:
+                        w.career.data.dirt=80
+                        ui.models.update()
+                    await capture("15-lc80-"+str(n))
+                w.career.data.dirt=0
+                ui.models.update()
             if idx==6:
                 lens.position=Vector3(35,22,35)
                 lens.fov=58
@@ -279,6 +304,7 @@ func _ready() -> void:
             get_viewport().canvas_cull_mask=layers
             cam.make_current()
             lens.queue_free()
+        if idx==1: ui.perform("Light")
     ui.perform("Porter")
     ui.perform("Prius 30")
     var pearl = ui.models.models[4]

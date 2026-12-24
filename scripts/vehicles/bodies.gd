@@ -13,12 +13,13 @@ func setup(scene) -> void:
     car = scene.vehicle
     car.add_child(self)
     for model in [3,4,6]:
-        var body := Node3D.new()
+        var body:Node3D = preload("res://scripts/vehicles/pearl.gd").new() if model==4 else Node3D.new()
         models[model] = body
         body.hide()
         add_child(body)
         if model==6: truck(body)
-        else: hybrid(body,model==4)
+        elif model==4: body.build(car)
+        else: hybrid(body)
     update()
 
 func part(body: Node3D,p: Vector3,size_: Vector3,tint: Color,angle:=0.0) -> void:
@@ -47,9 +48,9 @@ func truck(b: Node3D) -> void:
         part(b,Vector3(side*0.79,0.75,2.39),Vector3(0.32,0.22,0.06),Color.LIGHT_YELLOW)
         part(b,Vector3(side*0.7,0.39,-2.5),Vector3(0.41,0.18,0.06),Color.CRIMSON)
 
-func hybrid(b: Node3D,newer: bool) -> void:
-    var paint := Color("#e1e7eb") if newer else Color("#5997b4")
-    var roof := 1.35 if newer else 1.41
+func hybrid(b: Node3D) -> void:
+    var paint := Color("#5997b4")
+    var roof := 1.41
     part(b,Vector3(0,0.47,0),Vector3(1.92,0.65,4.46),paint)
     part(b,Vector3(0,0.84,1.49),Vector3(1.89,0.12,1.34),paint,10)
     part(b,Vector3(0,1,-0.27),Vector3(1.75,0.58,1.74),GLASS)

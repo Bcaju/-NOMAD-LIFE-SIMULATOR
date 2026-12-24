@@ -33,7 +33,7 @@ func setup(parent) -> void:
         line.custom_minimum_size.x = 560
     for item in [endpoint, room, status, log_line, message, players]:
         add_child(item)
-    for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"],["List car","Buy ₵50","Co-op wool","Rank"]]:
+    for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"],["List car","Buy ₵50","Co-op wool","Rank"],["Feed ₵5","Sheep ₵25","Produce","Copy code"]]:
         var row := HBoxContainer.new()
         add_child(row)
         for title in titles:
@@ -65,6 +65,10 @@ func action(title: String) -> void:
         return
     if account.is_empty(): return
     match title:
+        "Feed ₵5": send({"op":"feed"})
+        "Sheep ₵25": send({"op":"expand"})
+        "Produce": send({"op":"produce"})
+        "Copy code": DisplayServer.clipboard_set(room.text)
         "Rank": send({"op":"rank"})
         "Co-op wool": send({"op":"coop"})
         "Send":
@@ -124,6 +128,8 @@ func receive(msg: Dictionary) -> void:
         if identity.save("user://online.cfg") != OK: log_line.text = "Account storage failed"
     if msg.has("revision"): revision = int(msg.revision)
     if msg.has("coins"): status.text = "%s • ₵%d • Wool %d • Trucks %d • Friends %s" % [account,msg.coins,msg.wool,msg.get("trucks",0),str(friends)]
+    if msg.has("ranch"):
+        log_line.text = "Team • Sheep %d • Feed %d • Sales ₵%d" % [msg.ranch.herd,msg.ranch.feed,msg.ranch.revenue]
     if msg.has("rank"): log_line.text = str(msg.rank)
     if msg.has("listing"): log_line.text = "Truck offered by " + str(msg.listing)
     if msg.has("members"):
@@ -163,7 +169,7 @@ func receive(msg: Dictionary) -> void:
         var id = msg.player
         if not msg.p is Array or msg.p.size() != 4 or not msg.p.all(func(v): return v is float and absf(v) <= 10100): return
         if not remote.has(id):
-            if remote.size() >= 15: return
+            if remote.size() >= 31: return
             var proxy := Node3D.new()
             world.add_child(proxy)
             world.block(proxy, Vector3.UP * 0.6, Vector3(1.9, 1, 4), Color.ROYAL_BLUE)

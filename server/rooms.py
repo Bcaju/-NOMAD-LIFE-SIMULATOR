@@ -14,6 +14,8 @@ db.executescript("""
 CREATE TABLE IF NOT EXISTS players(
  id TEXT PRIMARY KEY, secret TEXT UNIQUE, coins INTEGER DEFAULT 100,
  wool INTEGER DEFAULT 2, save TEXT DEFAULT '{}', revision INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS ranch(code TEXT PRIMARY KEY, herd INTEGER DEFAULT 3,
+ feed INTEGER DEFAULT 0, revenue INTEGER DEFAULT 0, last_sale INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS friends(owner TEXT, friend TEXT, PRIMARY KEY(owner,friend));
 """)
 db.execute("CREATE TABLE IF NOT EXISTS trucks(owner TEXT PRIMARY KEY, amount INTEGER DEFAULT 1)")
@@ -52,6 +54,11 @@ def trade(buyer, seller):
     return True
 
 
+def ranch(code):
+    result = db.execute("SELECT herd,feed,revenue FROM ranch WHERE code=?", (code,)).fetchone()
+    return dict(zip(("herd","feed","revenue"), result))
+
+
 async def send(ws, **message):
     await ws.send(json.dumps(message, allow_nan=False))
 
@@ -74,9 +81,11 @@ async def session(ws):
         token = hello.get("token", "")
         if not isinstance(token, str) or not isinstance(code, str):
             return
-        if code == "":
+        creating = code == ""
+        if creating:
             code = secrets.token_hex(6)
-        elif code not in rooms or len(rooms[code]) >= 16:
+        elif len(rooms.get(code, {})) >= 32 or not db.execute(
+                "SELECT 1 FROM ranch WHERE code=?", (code,)).fetchone():
             await send(ws, error="Room missing or full")
             return
         uid, token = account(token)
@@ -84,6 +93,8 @@ async def session(ws):
             await send(ws, error="Invalid or active account")
             return
         with db:
+            if creating:
+                db.execute("INSERT INTO ranch(code) VALUES(?)", (code,))
             db.execute("INSERT OR IGNORE INTO trucks(owner) VALUES(?)", (uid,))
         room = rooms.setdefault(code, {})
         coop = coops.setdefault(code, set())
@@ -92,10 +103,11 @@ async def session(ws):
         active[uid] = offers
         friends = [r[0] for r in db.execute("SELECT friend FROM friends WHERE owner=?", (uid,))]
         rev = db.execute("SELECT revision FROM players WHERE id=?", (uid,)).fetchone()[0]
-        await send(ws, me=uid, token=token, room=code, friends=friends, revision=rev, **wallet(uid))
+        await send(ws, me=uid, token=token, room=code, friends=friends, revision=rev, ranch=ranch(code), **wallet(uid))
         await broadcast(room, members=list(room))
         start = time.monotonic()
         count = 0
+        previous = None
         async for raw in ws:
             if time.monotonic() - start >= 1:
                 start, count = time.monotonic(), 0
@@ -111,7 +123,32 @@ async def session(ws):
                 p = msg.get("p")
                 if isinstance(p, list) and len(p) == 4 and all(
                     type(x) in (float, int) and abs(x) <= 10100 and math.isfinite(x) for x in p):
+                    now = time.monotonic()
+                    if previous and math.dist(previous[0], p[:3]) > 25 + 90*(now-previous[1]):
+                        await send(ws, error="Movement rejected")
+                        continue
+                    previous = (p[:3], now)
                     await broadcast(room, player=uid, p=p)
+            elif op in ("feed", "expand", "produce"):
+                cost = {"feed": 5, "expand": 25, "produce": 0}[op]
+                if wallet(uid)["coins"] < cost:
+                    await send(ws,error="Insufficient funds")
+                    continue
+                with db:
+                    if op == "produce":
+                        now = int(time.time())
+                        done = db.execute("""UPDATE ranch SET revenue=revenue+herd*5, feed=feed-2, last_sale=?
+                            WHERE code=? AND feed>=2 AND last_sale<=?""", (now,code,now-60))
+                    elif op == "feed":
+                        db.execute("UPDATE ranch SET feed=feed+1 WHERE code=?", (code,))
+                    elif op == "expand":
+                        db.execute("UPDATE ranch SET herd=herd+1 WHERE code=?", (code,))
+                    db.execute("UPDATE players SET coins=coins-? WHERE id=?", (cost,uid))
+                if op == "produce" and not done.rowcount:
+                    await send(ws,error="Need two feed and 60s cooldown")
+                    continue
+                await broadcast(room, ranch=ranch(code))
+                await send(ws, **wallet(uid))
             elif op == "chat":
                 text = msg.get("text")
                 if isinstance(text, str) and 0 < len(text) <= 120 and text.isprintable():

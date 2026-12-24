@@ -15,7 +15,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="NOMAD LIFE SIMULATOR"
-run/main_scene="res://scenes/world/open_world_v3.tscn"
+run/main_scene="res://scenes/world/open_world_v4.tscn"
 config/features=PackedStringArray("4.9", "GL Compatibility")
 
 [autoload]
@@ -27,3 +27,10 @@ SettingsMenu="*res://scripts/settings/settings_menu.gd"
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+
+[display]
+
+window/size/viewport_width=1152
+window/size/viewport_height=648
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"

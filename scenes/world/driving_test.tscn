@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/world/main.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/vehicles/uaz.tscn" id="2"]
+
+[node name="DrivingTest" type="Node3D"]
+
+[node name="World" parent="." instance=ExtResource("1")]
+
+[node name="UAZ" parent="." instance=ExtResource("2")]
+position = Vector3(0, 1.5, 0)

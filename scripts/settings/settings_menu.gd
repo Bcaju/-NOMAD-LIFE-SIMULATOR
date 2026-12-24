@@ -146,12 +146,30 @@ func show_tab(tab: String) -> void:
                 ["640x360", "960x540", "1280x720", "1920x1080"],
                 [0, 1, 2, 3])
 
+            add_options("Terrain quality", "terrain_quality",
+                ["Very Low", "Low", "Medium", "High", "Ultra"],
+                [0, 1, 2, 3, 4])
+
+            add_slider("Render scale (%)", "render_scale",
+                25, 100, 5)
+
             add_options("FPS limit", "fps_limit",
-                ["20 FPS", "30 FPS", "60 FPS", "120 FPS"],
-                [20, 30, 60, 120])
+                ["15 FPS", "20 FPS", "30 FPS", "45 FPS",
+                 "60 FPS", "90 FPS", "120 FPS", "Unlimited"],
+                [15, 20, 30, 45, 60, 90, 120, 0])
+
+            add_slider("Shadow distance", "shadow_distance",
+                25, 200, 25)
+
+            add_options("Texture filtering", "texture_filter",
+                ["Low", "Medium", "High"],
+                [0, 1, 2])
+
+            add_toggle("VSync", "vsync")
+            add_toggle("Performance mode", "performance_mode")
 
             add_slider("Render distance", "render_distance",
-                150, 1000, 50)
+                100, 1000, 50)
 
             add_toggle("Shadows", "shadows")
             add_toggle("Fog", "fog")

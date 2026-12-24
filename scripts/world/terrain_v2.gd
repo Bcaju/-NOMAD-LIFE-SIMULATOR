@@ -95,37 +95,91 @@ func terrain_color(x: float, z: float) -> Color:
         smoothstep(3.0, 7.0, distance)
     )
 
+var visual: MeshInstance3D
+var terrain_material: StandardMaterial3D
+var current_quality: int = -1
+
+const QUALITY_LEVELS = [40, 60, 100, 150, 200]
+
 func generate_terrain() -> void:
     var started := Time.get_ticks_msec()
 
+    var collision_mesh := build_mesh(resolution)
+
+    var collision := CollisionShape3D.new()
+    collision.shape = collision_mesh.create_trimesh_shape()
+    add_child(collision)
+
+    terrain_material = StandardMaterial3D.new()
+    terrain_material.vertex_color_use_as_albedo = true
+    terrain_material.roughness = 1.0
+
+    visual = MeshInstance3D.new()
+    visual.material_override = terrain_material
+    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(visual)
+
+    apply_graphics_settings()
+    Settings.changed.connect(apply_graphics_settings)
+
+    print("TERRAIN V2 READY")
+    print("Map: ", terrain_size, " x ", terrain_size)
+    print("Collision triangles: ", resolution * resolution * 2)
+    print("Generation time: ", Time.get_ticks_msec() - started, " ms")
+
+func apply_graphics_settings() -> void:
+    var quality := clampi(
+        int(Settings.values["terrain_quality"]), 0, 4
+    )
+
+    if Settings.values["performance_mode"]:
+        quality = 0
+
+    if quality != current_quality:
+        current_quality = quality
+
+        var mesh_resolution: int = QUALITY_LEVELS[quality]
+        visual.mesh = build_mesh(mesh_resolution)
+
+        print("Terrain quality: ", quality)
+        print("Visual triangles: ",
+            mesh_resolution * mesh_resolution * 2)
+
+    var filters = [
+        BaseMaterial3D.TEXTURE_FILTER_NEAREST,
+        BaseMaterial3D.TEXTURE_FILTER_LINEAR,
+        BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    ]
+
+    terrain_material.texture_filter = filters[
+        clampi(int(Settings.values["texture_filter"]), 0, 2)
+    ]
+
+func build_mesh(mesh_resolution: int) -> ArrayMesh:
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-    var step := terrain_size / float(resolution)
+    var step := terrain_size / float(mesh_resolution)
     var half := terrain_size * 0.5
 
-    for z in range(resolution + 1):
-        for x in range(resolution + 1):
+    for z in range(mesh_resolution + 1):
+        for x in range(mesh_resolution + 1):
             var px := x * step - half
             var pz := z * step - half
 
-            surface.set_color(
-                terrain_color(px, pz)
-            )
+            surface.set_color(terrain_color(px, pz))
 
-            surface.add_vertex(
-                Vector3(
-                    px,
-                    terrain_height(px, pz),
-                    pz
-                )
-            )
+            surface.add_vertex(Vector3(
+                px,
+                terrain_height(px, pz),
+                pz
+            ))
 
-    for z in range(resolution):
-        for x in range(resolution):
-            var a := z * (resolution + 1) + x
+    for z in range(mesh_resolution):
+        for x in range(mesh_resolution):
+            var a := z * (mesh_resolution + 1) + x
             var b := a + 1
-            var c := a + resolution + 1
+            var c := a + mesh_resolution + 1
             var d := c + 1
 
             surface.add_index(a)
@@ -138,24 +192,4 @@ func generate_terrain() -> void:
 
     surface.generate_normals()
 
-    var mesh := surface.commit()
-
-    var material := StandardMaterial3D.new()
-    material.vertex_color_use_as_albedo = true
-    material.roughness = 1.0
-
-    var visual := MeshInstance3D.new()
-    visual.mesh = mesh
-    visual.material_override = material
-    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    add_child(visual)
-
-    var collision := CollisionShape3D.new()
-    collision.shape = mesh.create_trimesh_shape()
-    add_child(collision)
-
-    print("TERRAIN V2 READY")
-    print("Map: ", terrain_size, " x ", terrain_size)
-    print("Vertices: ", (resolution + 1) * (resolution + 1))
-    print("Triangles: ", resolution * resolution * 2)
-    print("Generation time: ", Time.get_ticks_msec() - started, " ms")
+    return surface.commit()

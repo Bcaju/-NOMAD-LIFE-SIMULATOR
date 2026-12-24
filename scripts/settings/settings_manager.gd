@@ -4,9 +4,15 @@ const SAVE_PATH = "user://settings.cfg"
 
 const DEFAULTS = {
     "quality": 0,
+    "terrain_quality": 1,
+    "render_scale": 50,
+    "shadow_distance": 50,
+    "texture_filter": 0,
+    "vsync": false,
+    "performance_mode": false,
     "resolution": 0,
     "fps_limit": 30,
-    "render_distance": 300,
+    "render_distance": 150,
     "shadows": false,
     "fog": false,
     "msaa": 0,
@@ -47,9 +53,9 @@ func set_value(key: String, value: Variant) -> void:
 
 func set_quality(index: int) -> void:
     var presets = [
-        [0, 30, 300, false, false, 0],
-        [1, 30, 450, false, true, 0],
-        [2, 60, 700, true, true, 1],
+        [0, 30, 150, false, false, 0],
+        [1, 30, 300, false, true, 0],
+        [2, 60, 600, true, true, 1],
         [3, 120, 1000, true, true, 2]
     ]
 
@@ -57,6 +63,11 @@ func set_quality(index: int) -> void:
     var preset: Array = presets[index]
 
     values["quality"] = index
+    values["terrain_quality"] = index + 1
+    values["render_scale"] = [50, 75, 100, 100][index]
+    values["shadow_distance"] = [50, 75, 150, 200][index]
+    values["texture_filter"] = mini(index, 2)
+    values["performance_mode"] = false
     values["resolution"] = preset[0]
     values["fps_limit"] = preset[1]
     values["render_distance"] = preset[2]
@@ -96,6 +107,21 @@ func apply_settings() -> void:
 
     window.msaa_3d = int(values["msaa"])
 
+    window.scaling_3d_scale = (
+        float(values["render_scale"]) / 100.0
+    )
+
+    if DisplayServer.get_name() != "headless":
+        DisplayServer.window_set_vsync_mode(
+            DisplayServer.VSYNC_ENABLED
+            if values["vsync"]
+            else DisplayServer.VSYNC_DISABLED
+        )
+
+    if values["performance_mode"]:
+        window.scaling_3d_scale = 0.5
+        window.msaa_3d = Viewport.MSAA_DISABLED
+
     var bus := AudioServer.get_bus_index("Master")
     var volume := float(values["master_volume"]) / 100.0
 
@@ -114,14 +140,27 @@ func apply_settings() -> void:
 
 func apply_to_node(node: Node) -> void:
     if node is Camera3D:
-        node.far = float(values["render_distance"])
+        node.far = (
+            150.0 if values["performance_mode"]
+            else float(values["render_distance"])
+        )
 
     if node is DirectionalLight3D:
-        node.shadow_enabled = values["shadows"]
+        node.shadow_enabled = (
+            values["shadows"]
+            and not values["performance_mode"]
+        )
+
+        node.directional_shadow_max_distance = float(
+            values["shadow_distance"]
+        )
 
     if node is WorldEnvironment:
         if node.environment != null:
-            node.environment.fog_enabled = values["fog"]
+            node.environment.fog_enabled = (
+                values["fog"]
+                and not values["performance_mode"]
+            )
 
     for child in node.get_children():
         apply_to_node(child)

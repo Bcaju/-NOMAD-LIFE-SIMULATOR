@@ -20,6 +20,7 @@ var previous := Vector2.ZERO
 var blocked := false
 var tilt_unavailable := false
 var last_auto := false
+var last_hybrid := false
 var mode := 0
 var plates := {}
 const MINT := Color("#65efc9")
@@ -75,13 +76,14 @@ func layout_controls() -> void:
     )
 
     last_auto = vehicle.transmission.automatic
+    last_hybrid = vehicle.transmission.hybrid
     if last_auto:
         clutch_area = Rect2()
         gear_area = Rect2(Vector2(w-338*unit,h-197*unit),Vector2(316,57)*unit)
-    else:
-        clutch_area.position.x -= 9*unit
         if vehicle.transmission.hybrid:
             gear_area = Rect2(Vector2(w-88*unit,h-417*unit),Vector2(65,278)*unit)
+    else:
+        clutch_area.position.x -= 9*unit
     var p := gear_area.position
     var s := gear_area.size
 
@@ -95,7 +97,7 @@ func layout_controls() -> void:
     }
 
 func _process(delta: float) -> void:
-    if last_auto!=vehicle.transmission.automatic or mode!=Settings.values.steering_mode:
+    if last_hybrid!=vehicle.transmission.hybrid or last_auto!=vehicle.transmission.automatic or mode!=Settings.values.steering_mode:
         clear_controls()
         mode = Settings.values.steering_mode
         layout_controls()

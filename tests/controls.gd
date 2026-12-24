@@ -30,6 +30,10 @@ func _ready() -> void:
     gallery = "--gallery" in OS.get_cmdline_user_args()
     w = preload("res://scenes/world/open_world_v7.tscn").instantiate()
     add_child(w)
+    if gallery:
+        Settings.values.resolution = 2
+        Settings.values.render_scale = 100
+        Settings.apply_settings()
     v = w.vehicle
     ui = w.drive_hud
     pad = v.mobile_controls
@@ -101,6 +105,7 @@ func _ready() -> void:
     check(v.get_node("Visual").cockpit and not v.get_node("Cockpit").gear_lever.visible,"AT cabin")
     check(ui.prius.active and not v.get_node("Cockpit").visible,"Prius cabin replaces generic cockpit")
     check(tx.hybrid and tx.ranges()==["P","R","N","D","B"] and not tx.select_range(v,"B"),"hybrid shift gate")
+    check(pad.gear_area.size.y > 4*pad.gear_area.size.x,"vertical Prius automatic touch targets")
     for i in [3,4]:
         var p: Vector2 = pad.gear_area.position+pad.gear_area.size*Vector2(0.5,(i+0.5)/5.0)
         touch(7,p,true)
@@ -113,6 +118,29 @@ func _ready() -> void:
     touch(8,screen,false)
     check(ui.prius.page==1,"touch console GPS")
     await capture("05-gps")
+    touch(8,screen,true)
+    touch(8,screen,false)
+    check(ui.prius.page==2,"touch console energy")
+    var power: Vector2 = ui.prius.project(ui.prius.power_pos)
+    touch(9,power,true)
+    touch(9,power,false)
+    check(not v.motor.running,"POWER stops engine")
+    touch(9,power,true)
+    touch(9,power,false)
+    check(v.motor.running,"POWER restarts in P")
+    v.linear_velocity = Vector3.BACK*5
+    touch(9,power,true)
+    touch(9,power,false)
+    check(v.motor.running,"POWER blocked in motion")
+    v.linear_velocity = Vector3.ZERO
+    v.steering = 0.2
+    ui.prius._process(0.06)
+    check(ui.prius.wheel.rotation.z>0 and absf(ui.prius.tree.rotation.z)<0.45,"wheel and damped ornament")
+    v.steering = 0
+    ui.perform("UAZ-469")
+    await get_tree().process_frame
+    await get_tree().process_frame
+    check(not ui.prius.visible and v.get_node("Cockpit").visible and not tx.hybrid and tx.ranges().size()==6,"other vehicles retain original cabin and ranges")
     ui.perform("Mode")
     check(not tx.automatic and pad.clutch_area.size.x>0,"manual restores clutch")
     ui.perform("Exit")

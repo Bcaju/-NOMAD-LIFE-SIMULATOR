@@ -8,9 +8,9 @@ const SILVER := Color("#99a9b4")
 const CHROME := Color("#d9e4e5")
 const BLUE := Color("#145cbe")
 const CYAN := Color("#8af4ce")
-var wheel := Node3D.new()
-var lever := Node3D.new()
-var tree := Node3D.new()
+var wheel: Node3D
+var lever: Node3D
+var tree: Node3D
 var car
 var world
 var view: Camera3D
@@ -152,12 +152,14 @@ func assemble() -> void:
     box(self,power_pos+Vector3(0,0.014,0.022),Vector3(0.004,0.023,0.004),CYAN)
     shell(self,Vector3(0.259,-0.546,-0.77),Vector3(0.37,0.174,0.23),GUN,0.08)
     ring(self,Vector3(0.217,-0.499,-0.665),0.068,0.007,CHROME,0.62)
+    lever = Node3D.new()
     add_child(lever)
     lever.position = Vector3(0.217,-0.5,-0.665)
     box(lever,Vector3(0,0.035,0.017),Vector3(0.03,0.083,0.034),SILVER)
     oval(lever,Vector3(0,0.07,0.035),Vector3(0.067,0.081,0.06),BLUE)
     oval(self,Vector3(0.356,-0.489,-0.65),Vector3(0.054,0.04,0.024),Color("#da3644"))
     # Wheel, spokes, thumb controls and three oval badge
+    wheel = Node3D.new()
     add_child(wheel)
     wheel.position = Vector3(-0.195,-0.285,-0.636)
     wheel.rotation.x = -0.21
@@ -175,6 +177,7 @@ func assemble() -> void:
     ring(wheel,Vector3(0,0.018,0.044),0.033,0.0026,CHROME,0.65)
     ring(wheel,Vector3(0,0.018,0.045),0.007,0.002,CHROME,2.8)
     ring(wheel,Vector3(0,0.025,0.046),0.022,0.002,CHROME,0.38)
+    tree = Node3D.new()
     add_child(tree)
     tree.position = Vector3(0.27,0.31,-0.85)
     box(tree,Vector3(0,-0.062,0),Vector3(0.002,0.124,0.002),BLACK)
@@ -183,6 +186,37 @@ func assemble() -> void:
         leaf.size = Vector3(0.047+i*0.015,0.064,0.005)
         mesh_part(tree,leaf,Vector3(0,-0.137-i*0.023,0),Color("#173e43"))
     box(tree,Vector3(0,-0.24,0),Vector3(0.019,0.022,0.005),GUN)
+
+    for parent in [self,wheel,lever,tree]:
+        batch(parent)
+
+# Combine like materials under each independently animated pivot.
+func batch(parent: Node3D) -> void:
+    var surfaces := {}
+    for child in parent.get_children():
+        if not child is MeshInstance3D: continue
+        var mat: Material = child.material_override
+        if not surfaces.has(mat):
+            var builder := SurfaceTool.new()
+            builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+            surfaces[mat] = builder
+        var arrays: Array = child.mesh.surface_get_arrays(0)
+        var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+        var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+        var order = arrays[Mesh.ARRAY_INDEX]
+        var normal_matrix: Basis = child.transform.basis.inverse().transposed()
+        var st: SurfaceTool = surfaces[mat]
+        for idx in (range(points.size()) if order==null or order.is_empty() else order):
+            st.set_normal((normal_matrix*normals[idx]).normalized())
+            st.add_vertex(child.transform*points[idx])
+        child.free()
+    for mat in surfaces:
+        var item := MeshInstance3D.new()
+        surfaces[mat].index()
+        item.mesh = surfaces[mat].commit()
+        item.material_override = mat
+        item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        parent.add_child(item)
 
 func project(p:Vector3) -> Vector2:
     return view.unproject_position(to_global(p))
@@ -227,7 +261,7 @@ func _process(delta:float) -> void:
     var enabled: bool = world.career.data.model==4 and view.current and view.mode==1
     if enabled!=active:
         active = enabled
-        if enabled and not wheel.is_inside_tree(): assemble()
+        if enabled and wheel==null: assemble()
         visible = enabled
         overlay.visible = enabled
         last_velocity = car.linear_velocity

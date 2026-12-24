@@ -18,11 +18,17 @@ jobs:
           unzip /tmp/godot.zip -d /tmp
           sudo install /tmp/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
       - run: bash tests/run.sh
-      - name: Prepare Android debug templates
+      - name: Test rooms and cloud saves
+        run: |
+          python3 -m venv /tmp/nomad
+          source /tmp/nomad/bin/activate
+          pip install -r server/requirements.txt
+          bash tests/online.sh
+      - name: Prepare export templates
         run: |
           curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz -o /tmp/templates.zip
           mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
-          unzip -j /tmp/templates.zip templates/android_debug.apk templates/android_release.apk -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+          unzip -j /tmp/templates.zip templates/android_debug.apk templates/android_release.apk templates/windows_debug_x86_64.exe templates/linux_debug.x86_64 -d "$HOME/.local/share/godot/export_templates/4.8.stable"
           mkdir -p "$HOME/.config/godot" build
           keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 365 -dname "CN=Android Debug"
           cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<SETTINGS
@@ -42,8 +48,27 @@ jobs:
           "$tools" verify build/nomad.apk
           "${tools%/*}/aapt" dump badging build/nomad.apk | grep "package: name='mn.bcaju.nomadlife'"
           sha256sum build/nomad.apk > build/nomad.sha256
+      - name: Export desktop builds and smoke test Linux
+        run: |
+          godot --headless --export-debug Windows build/nomad.exe
+          godot --headless --export-debug Linux build/nomad.x86_64
+          file build/nomad.exe | grep PE32
+          chmod +x build/nomad.x86_64
+          (cd /tmp && "$GITHUB_WORKSPACE/build/nomad.x86_64" --headless --quit-after 45) 2>&1 | tee /tmp/linux.log
+          if grep -q 'ERROR:' /tmp/linux.log; then exit 1; fi
+          sha256sum build/nomad.exe build/nomad.x86_64 > build/desktop.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nomad-desktop
+          path: |
+            build/nomad.exe
+            build/nomad.x86_64
+            build/desktop.sha256
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: nomad-debug
-          path: build/nomad.*
+          path: |
+            build/nomad.apk
+            build/nomad.sha256
           retention-days: 7

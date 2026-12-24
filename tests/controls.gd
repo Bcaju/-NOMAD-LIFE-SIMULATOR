@@ -250,6 +250,10 @@ func _ready() -> void:
             ui.perform("Start")
             check(v.motor.running,"Prius 30 display powered")
         await capture("09-model"+str(idx))
+        if idx==4:
+            v.motor.stop_engine()
+            for frame in 3: await get_tree().process_frame
+            check(not audio.playing,"release engine audio before changing model")
     check(streams.size()==7,"unique fleet recordings")
     ui.perform("Controls")
     check(SettingsMenu.opened and SettingsMenu.active_tab=="Controls","controls shortcut")

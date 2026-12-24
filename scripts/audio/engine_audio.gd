@@ -30,3 +30,8 @@ func _process(delta:float) -> void:
     pitch_scale = clampf(PITCH[model]*pow(maxf(revs,650)/1550,0.61),0.45,3.5)
     volume_db = LEVEL[model]+linear_to_db(gain*(0.48+0.52*absf(motor.throttle)))
     if not playing and DisplayServer.get_name()!="headless": play()
+
+func _exit_tree() -> void:
+    stop()
+    stream = null
+    model = -1

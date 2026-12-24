@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource path="res://tests/convoy.gd" type="Script" id="1"]
+
+[node name="Test" type="Node3D"]
+script = ExtResource("1")
+
+[node name="UAZ" type="Node3D" parent="."]

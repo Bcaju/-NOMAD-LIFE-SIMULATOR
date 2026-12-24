@@ -1,23 +1,29 @@
 extends "res://scripts/world/offroad_test.gd"
 
 var life = preload("res://scripts/world/herder.gd").new()
-var convoy = preload("res://scripts/world/convoy.gd").new()
-var info := Label.new()
-var address := LineEdit.new()
+var convoy
+var info: Label
+var address: LineEdit
 var notice := ""
 var notice_time := 0.0
 var refresh := 0.0
 var sheep: Array[Node3D] = []
 var markers: Array[Label3D] = []
-var precipitation := CPUParticles3D.new()
+var precipitation: CPUParticles3D
 var last_weather := -1
 
 func _ready() -> void:
     super()
+    precipitation = CPUParticles3D.new()
+    address = LineEdit.new()
+    info = Label.new()
+    convoy = preload("res://scripts/world/convoy.gd").new()
     convoy.name = "Convoy"
     add_child(convoy)
     $UAZ.saving.connect(life.save)
     $UAZ.loaded.connect(life.restore)
+    $UAZ.saving.connect(save_location)
+    $UAZ.loaded.connect(load_location)
     build_places()
     build_menu()
     add_child(precipitation)
@@ -26,7 +32,6 @@ func _ready() -> void:
     precipitation.lifetime = 1.5
     precipitation.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
     precipitation.emission_box_extents = Vector3(12, 1, 12)
-    set_physics_process(true)
 
 func ground(point: Vector2) -> Vector3:
     return Vector3(point.x, terrain.terrain_height(point.x, point.y), point.y)
@@ -154,3 +159,24 @@ func _process(delta: float) -> void:
     info.text = "%s • %s • %s (%d)\n₮%d • Sheep %d • Energy %d • Lv %d\n%s" % [
         life.SEASONS[life.season()], life.WEATHER[life.weather()], convoy.status, convoy.peers.size(),
         life.cash, life.herd, life.energy, 1 + mini(life.deliveries, 10), notice if notice_time > 0 else route]
+
+func save_location(config: ConfigFile) -> void:
+    var p := vehicle.global_position
+    config.set_value("steppe", "position", Vector2(p.x, p.z))
+    config.set_value("steppe", "yaw", vehicle.rotation.y)
+
+func load_location(config: ConfigFile) -> void:
+    var point = config.get_value("steppe", "position", null)
+    var yaw = config.get_value("steppe", "yaw", 0.0)
+    if not point is Vector2 or not point.is_finite():
+        return
+    if absf(point.x) > 494 or absf(point.y) > 494 or not yaw is float or not is_finite(yaw):
+        return
+    var spawn := ground(point) + Vector3.UP * 1.5
+    terrain.update_chunks(spawn)
+    vehicle.global_position = spawn
+    vehicle.rotation = Vector3(0, yaw, 0)
+    vehicle.linear_velocity = Vector3.ZERO
+    vehicle.angular_velocity = Vector3.ZERO
+    vehicle.sleeping = false
+    refresh = 0

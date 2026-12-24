@@ -133,15 +133,17 @@ func update_chunks(pos: Vector3) -> void:
             var key := Vector2i(x, z)
             required[key] = true
 
-            if not chunks.has(key):
-                chunks[key] = create_chunk(key)
             var ring := maxi(absi(x - center.x), absi(z - center.y))
+            var resolution := RESOLUTION if ring <= 1 else (5 if quality <= 1 else 25)
+            if not chunks.has(key):
+                chunks[key] = create_chunk(key, resolution)
             var body: StaticBody3D = chunks[key]
             var visual := body.get_node("TerrainVisual") as MeshInstance3D
-            var resolution := RESOLUTION if ring <= 1 else (5 if quality <= 1 else 25)
             if int(visual.get_meta("resolution", 0)) != resolution:
                 visual.mesh = build_mesh(key, resolution)
                 visual.set_meta("resolution", resolution)
+                # Promote the collision surface before the player reaches this tile.
+                body.get_node("Ground").shape = visual.mesh.create_trimesh_shape()
 
     for key in chunks.keys():
         if not required.has(key):
@@ -155,7 +157,7 @@ func update_chunks(pos: Vector3) -> void:
         triangles += n * n * 2
     print("Active visual triangles: ", triangles)
 
-func create_chunk(key: Vector2i) -> StaticBody3D:
+func create_chunk(key: Vector2i, resolution: int) -> StaticBody3D:
     var body := StaticBody3D.new()
 
     body.name = "Chunk_%d_%d" % [key.x, key.y]
@@ -165,11 +167,11 @@ func create_chunk(key: Vector2i) -> StaticBody3D:
 
     body.position = Vector3(origin_x, 0.0, origin_z)
 
-    var mesh := build_mesh(key, RESOLUTION)
+    var mesh := build_mesh(key, resolution)
 
     var visual := MeshInstance3D.new()
     visual.name = "TerrainVisual"
-    visual.set_meta("resolution", RESOLUTION)
+    visual.set_meta("resolution", resolution)
     visual.mesh = mesh
     visual.material_override = material
     visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -177,6 +179,7 @@ func create_chunk(key: Vector2i) -> StaticBody3D:
     body.add_child(visual)
 
     var collision := CollisionShape3D.new()
+    collision.name = "Ground"
     collision.shape = mesh.create_trimesh_shape()
     body.add_child(collision)
 

@@ -1,0 +1,51 @@
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled;
+
+varying vec3 world_pos;
+
+void vertex() {
+    world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+    float center =
+        sin(world_pos.z * 0.005) * 40.0
+        + sin(world_pos.z * 0.012) * 12.0;
+
+    float distance = abs(world_pos.x - center);
+
+    vec3 grass = vec3(0.34, 0.44, 0.19);
+    vec3 dry_grass = vec3(0.49, 0.47, 0.26);
+    vec3 dirt = vec3(0.48, 0.36, 0.23);
+    vec3 track = vec3(0.36, 0.27, 0.17);
+
+    float variation =
+        sin(world_pos.x * 0.08)
+        * cos(world_pos.z * 0.07);
+
+    vec3 ground = mix(
+        grass, dry_grass,
+        variation * 0.5 + 0.5
+    );
+
+    float road = 1.0 - smoothstep(
+        2.8, 3.2, distance
+    );
+
+    float wheel_track = 1.0 - smoothstep(
+        0.35, 0.65, abs(distance - 1.05)
+    );
+
+    float middle_grass = 1.0 - smoothstep(
+        0.2, 0.65, distance
+    );
+
+    vec3 road_color = mix(dirt, track, wheel_track);
+    road_color = mix(
+        road_color, ground, middle_grass * 0.8
+    );
+
+    ALBEDO = mix(ground, road_color, road);
+    ROUGHNESS = 1.0;
+    SPECULAR = 0.0;
+}

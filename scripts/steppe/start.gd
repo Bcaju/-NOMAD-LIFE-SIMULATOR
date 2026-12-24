@@ -28,7 +28,7 @@ func _ready() -> void:
     icon.custom_minimum_size.y = 132
     column.add_child(icon)
     var title := Label.new()
-    title.text = "NOMAD LIFE   /   DRIVE  0.41"
+    title.text = "NOMAD LIFE   /   DRIVE  0.42"
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     title.add_theme_font_size_override("font_size",38)
     title.modulate = Color("#ffd082")

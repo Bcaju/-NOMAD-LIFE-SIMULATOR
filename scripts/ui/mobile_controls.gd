@@ -20,6 +20,7 @@ var previous := Vector2.ZERO
 var blocked := false
 var tilt_unavailable := false
 var last_auto := false
+var last_hybrid := false
 var mode := 0
 var plates := {}
 const MINT := Color("#65efc9")
@@ -75,9 +76,12 @@ func layout_controls() -> void:
     )
 
     last_auto = vehicle.transmission.automatic
+    last_hybrid = vehicle.transmission.hybrid
     if last_auto:
         clutch_area = Rect2()
         gear_area = Rect2(Vector2(w-338*unit,h-197*unit),Vector2(316,57)*unit)
+        if vehicle.transmission.hybrid:
+            gear_area = Rect2(Vector2(w-88*unit,h-417*unit),Vector2(65,278)*unit)
     else:
         clutch_area.position.x -= 9*unit
     var p := gear_area.position
@@ -93,7 +97,7 @@ func layout_controls() -> void:
     }
 
 func _process(delta: float) -> void:
-    if last_auto!=vehicle.transmission.automatic or mode!=Settings.values.steering_mode:
+    if last_hybrid!=vehicle.transmission.hybrid or last_auto!=vehicle.transmission.automatic or mode!=Settings.values.steering_mode:
         clear_controls()
         mode = Settings.values.steering_mode
         layout_controls()
@@ -212,8 +216,10 @@ func end_touch(id: int, pos: Vector2) -> void:
 
     if fingers[id]=="gear" and vehicle.transmission.automatic:
         if gear_area.has_point(pos):
-            var index := clampi(floori((pos.x-gear_area.position.x)*6/gear_area.size.x),0,5)
-            vehicle.transmission.select_range(vehicle,vehicle.transmission.RANGES[index])
+            var options: Array = vehicle.transmission.ranges()
+            var axis := 1 if vehicle.transmission.hybrid else 0
+            var index := clampi(floori((pos[axis]-gear_area.position[axis])*options.size()/gear_area.size[axis]),0,options.size()-1)
+            vehicle.transmission.select_range(vehicle,options[index])
     elif fingers[id] == "gear":
         var nearest: int = 0
         var distance: float = INF
@@ -282,9 +288,13 @@ func draw_controls() -> void:
     draw_pedal(gas_area,"GAS",gas,MINT)
     plate(gear_area,BASE,EDGE)
     if vehicle.transmission.automatic:
-        for i in 6:
-            var cell := Rect2(gear_area.position+Vector2(i*gear_area.size.x/6,0),Vector2(gear_area.size.x/6,gear_area.size.y))
-            var name_: String = vehicle.transmission.RANGES[i]
+        var options: Array = vehicle.transmission.ranges()
+        var axis := 1 if vehicle.transmission.hybrid else 0
+        for i in options.size():
+            var cell := gear_area
+            cell.size[axis] /= options.size()
+            cell.position[axis] += i*cell.size[axis]
+            var name_: String = options[i]
             var selected: bool = name_==vehicle.transmission.selector
             if selected: plate(cell.grow(-5),MINT,MINT,10)
             label(cell,name_,BASE if selected else Color.WHITE,21)

@@ -109,10 +109,10 @@ func _ready() -> void:
     hide()
 
 func _process(delta: float) -> void:
-    visible = visual.cockpit
+    visible = visual.cockpit and not vehicle.transmission.hybrid
 
-    if not visible: return
     gear_lever.visible = not vehicle.transmission.automatic
+    if not visible: return
     var gear_angles := {
         -1: Vector2(-18, -18),
         0: Vector2(0, 0),

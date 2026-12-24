@@ -2,6 +2,18 @@ extends RefCounted
 
 const RANGES := ["P","R","N","D","L-1","L-2"]
 var selector := "P"
+var hybrid := false
+
+func ranges() -> Array:
+    return ["P","R","N","D","B"] if hybrid else RANGES
+
+func set_hybrid(car,value:bool) -> void:
+    if hybrid==value: return
+    hybrid = value
+    if selector not in ranges(): selector = "D"
+    car.mobile_controls.clear_controls()
+    car.mobile_controls.layout_controls()
+
 var automatic := false
 
 func switch(car, enabled: bool) -> bool:
@@ -17,7 +29,8 @@ func switch(car, enabled: bool) -> bool:
     return true
 
 func select_range(car, target: String) -> bool:
-    if not automatic or target not in RANGES: return false
+    if not automatic or target not in ranges(): return false
+    if target=="B" and selector not in ["D","B"]: return false
     if target == selector: return true
     var speed: float = car.linear_velocity.length()
     var forward: float = car.linear_velocity.dot(car.global_basis.z)

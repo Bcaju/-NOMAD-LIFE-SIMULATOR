@@ -7,6 +7,8 @@ const EngineModel = preload(
 var motor = EngineModel.new()
 var clutch_input: float = 1.0
 
+@onready var mobile_controls = $MobileControls
+
 @onready var rear_left: VehicleWheel3D = $RearLeft
 @onready var rear_right: VehicleWheel3D = $RearRight
 @onready var hud: Label = $HUD/Stats
@@ -22,6 +24,11 @@ func _physics_process(delta: float) -> void:
         delta * (4.0 if clutch_pressed else 0.8)
     )
 
+    gas = maxf(gas, mobile_controls.gas)
+    clutch_input = maxf(
+        clutch_input, mobile_controls.clutch
+    )
+
     motor.throttle = gas
     motor.clutch = clutch_input
 
@@ -33,7 +40,10 @@ func _physics_process(delta: float) -> void:
 
     engine_force = motor.wheel_torque / 0.38 / 2.0
 
-    brake = 45.0 if braking else 0.0
+    brake = maxf(
+        45.0 if braking else 0.0,
+        mobile_controls.braking * 45.0
+    )
 
     if Input.is_physical_key_pressed(KEY_SPACE):
         brake = 100.0
@@ -45,6 +55,11 @@ func _physics_process(delta: float) -> void:
 
     if Input.is_physical_key_pressed(KEY_D):
         steer_input -= 1.0
+
+    steer_input = clampf(
+        steer_input + mobile_controls.steering_input,
+        -1.0, 1.0
+    )
 
     steering = move_toward(
         steering,

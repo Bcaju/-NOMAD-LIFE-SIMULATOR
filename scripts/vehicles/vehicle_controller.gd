@@ -143,6 +143,10 @@ var keyboard_clutch: float = 1.0
 @onready var hud: Label = $HUD/Stats
 
 func _physics_process(delta: float) -> void:
+    if get_viewport().gui_get_focus_owner() is LineEdit:
+        engine_force = 0
+        brake = 45
+        return
     var gas := 1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0
     var braking := Input.is_physical_key_pressed(KEY_S)
     var clutch_pressed := Input.is_physical_key_pressed(KEY_SHIFT)

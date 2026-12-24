@@ -1,0 +1,166 @@
+extends VBoxContainer
+
+var world
+var socket := WebSocketPeer.new()
+var endpoint := LineEdit.new()
+var room := LineEdit.new()
+var message := LineEdit.new()
+var status := Label.new()
+var log_line := Label.new()
+var players := OptionButton.new()
+var remote := {}
+var account := ""
+var revision := 0
+var connected := false
+var authenticating := false
+var timer := 0.0
+var identity := ConfigFile.new()
+var friends := []
+var server := ""
+var syncing := false
+
+func setup(parent) -> void:
+    world = parent
+    identity.load("user://online.cfg")
+    endpoint.placeholder_text = "Trusted wss:// server or ws://127.0.0.1:18765"
+    room.placeholder_text = "Room code • blank creates room"
+    room.max_length = 12
+    message.placeholder_text = "Chat"
+    message.max_length = 120
+    status.text = "Offline • private rooms"
+    for item in [endpoint, room, status, log_line, message, players]:
+        add_child(item)
+    for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"]]:
+        var row := HBoxContainer.new()
+        add_child(row)
+        for title in titles:
+            var button := Button.new()
+            button.text = title
+            row.add_child(button)
+            button.pressed.connect(action.bind(title))
+
+func send(data: Dictionary) -> void:
+    if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
+        socket.send_text(JSON.stringify(data))
+
+func action(title: String) -> void:
+    if title == "Connect":
+        if connected: return
+        server = endpoint.text.strip_edges()
+        if not (server.begins_with("wss://") or server.begins_with("ws://127.0.0.1:")):
+            status.text = "Use WSS"
+            return
+        socket = WebSocketPeer.new()
+        if socket.connect_to_url(server) == OK:
+            connected = true
+            authenticating = true
+            status.text = "Connecting…"
+        return
+    if title == "Leave":
+        socket.close()
+        disconnect_room()
+        return
+    if account.is_empty(): return
+    match title:
+        "Send":
+            send({"op":"chat","text":message.text})
+            message.clear()
+        "Cloud save":
+            var config := ConfigFile.new()
+            world.life.save(config)
+            world.career.save(config)
+            var snapshot := {"career":world.career.data}
+            for key in config.get_section_keys("steppe"):
+                snapshot[key] = config.get_value("steppe", key)
+            send({"op":"save","revision":revision,"data":JSON.stringify(snapshot)})
+        "Cloud load":
+            syncing = true
+            send({"op":"load"})
+        _:
+            if players.selected < 0: return
+            var op = {"Add friend":"friend","Offer wool":"offer","Buy ₵10":"buy"}[title]
+            send({"op":op,"to":players.get_item_text(players.selected)})
+
+func disconnect_room() -> void:
+    connected = false
+    syncing = false
+    account = ""
+    players.clear()
+    for car in remote.values(): car.queue_free()
+    remote.clear()
+    status.text = "Offline"
+
+func _process(delta: float) -> void:
+    if not connected: return
+    socket.poll()
+    if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+        disconnect_room()
+        return
+    if socket.get_ready_state() != WebSocketPeer.STATE_OPEN: return
+    if authenticating:
+        authenticating = false
+        send({"room":room.text,"token":identity.get_value(server.sha256_text(), "token", "")})
+    while socket.get_available_packet_count() > 0:
+        var msg = JSON.parse_string(socket.get_packet().get_string_from_utf8())
+        if msg is Dictionary: receive(msg)
+    timer -= delta
+    if timer <= 0 and not account.is_empty():
+        timer = 0.15
+        var actor: Node3D = world.actor()
+        var p := actor.position
+        send({"op":"pose","p":[p.x,p.y,p.z,actor.rotation.y]})
+
+func receive(msg: Dictionary) -> void:
+    if msg.has("me"):
+        account = msg.me
+        friends = msg.friends
+        room.text = msg.room
+        identity.set_value(server.sha256_text(), "token", msg.token)
+        if identity.save("user://online.cfg") != OK: log_line.text = "Account storage failed"
+    if msg.has("revision"): revision = int(msg.revision)
+    if msg.has("coins"): status.text = "%s • ₵%d • Wool %d • Friends %s" % [account,msg.coins,msg.wool,str(friends)]
+    if msg.has("members"):
+        players.clear()
+        for id in msg.members:
+            if id != account: players.add_item(id)
+        for id in remote.keys():
+            if id not in msg.members:
+                remote[id].queue_free()
+                remote.erase(id)
+    if msg.has("chat"): log_line.text = msg.chat
+    if msg.has("error"): log_line.text = msg.error
+    if msg.has("saved"): log_line.text = "Career saved"
+    if msg.has("offer"): log_line.text = "Wool offered by " + msg.offer
+    if msg.has("friend"):
+        if msg.friend not in friends: friends.append(msg.friend)
+        log_line.text = "Added " + msg.friend
+    if syncing and msg.has("data"):
+        syncing = false
+        var config := ConfigFile.new()
+        var snapshot = JSON.parse_string(msg.data) if msg.data is String and msg.data.length() <= 8000 else null
+        if snapshot is Dictionary and snapshot.get("career") is Dictionary and snapshot.has("stage"):
+            for key in ["stage","cash","clock","deliveries","herd","energy"]:
+                if snapshot.get(key) is float: config.set_value("steppe",key,snapshot[key])
+            var saved: Dictionary = snapshot.career
+            for key in world.career.data:
+                if world.career.data[key] is int and saved.get(key) is float:
+                    saved[key] = int(clampf(saved[key], -1, 10000000))
+            if saved.get("animals") is Array:
+                saved.animals = saved.animals.map(func(n): return int(n) if n is float else -1)
+            config.set_value("frontier","career",saved)
+            world.life.restore(config)
+            world.career.restore(config)
+            log_line.text = "Career restored"
+        else: log_line.text = "No career"
+    if msg.has("player") and msg.player != account:
+        var id = msg.player
+        if not msg.p is Array or msg.p.size() != 4 or not msg.p.all(func(v): return v is float and absf(v) <= 2600): return
+        if not remote.has(id):
+            if remote.size() >= 15: return
+            var proxy := Node3D.new()
+            world.add_child(proxy)
+            world.block(proxy, Vector3.UP * 0.6, Vector3(1.9, 1, 4), Color.ROYAL_BLUE)
+            world.block(proxy, Vector3.UP * 1.4, Vector3(1.7, 0.7, 2.8), Color.SLATE_GRAY)
+            remote[id] = proxy
+        remote[id].position = Vector3(msg.p[0],msg.p[1],msg.p[2])
+        remote[id].rotation.y = msg.p[3]

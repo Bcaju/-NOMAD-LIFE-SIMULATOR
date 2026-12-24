@@ -1,0 +1,58 @@
+import asyncio
+import json
+import os
+from websockets.asyncio.client import connect
+
+
+async def send(ws, **values):
+    await ws.send(json.dumps(values))
+
+
+async def receive(ws, key):
+    while True:
+        msg = json.loads(await asyncio.wait_for(ws.recv(), 3))
+        if key in msg:
+            return msg
+
+
+async def join(code="", token=""):
+    ws = await connect("ws://127.0.0.1:" + os.getenv("PORT", "8765"), max_queue=128)
+    await send(ws, room=code, token=token)
+    return ws, json.loads(await ws.recv())
+
+
+async def test():
+    a, first = await join()
+    room = first["room"]
+    b, second = await join(room)
+    others = [await join(room) for _ in range(14)]
+    extra, refused = await join(room)
+    assert "error" in refused
+    await extra.close()
+    await send(a, op="chat", text="Сайн уу")
+    assert "Сайн уу" in (await receive(b, "chat"))["chat"]
+    await send(a, op="pose", p=[10, 20, 30, 0])
+    assert (await receive(b, "p"))["p"][0] == 10
+    await send(a, op="friend", to=second["me"])
+    assert (await receive(a, "friend"))["friend"] == second["me"]
+    await send(a, op="offer", to=second["me"])
+    await receive(b, "offer")
+    for _ in range(2):
+        await send(b, op="buy", to=first["me"])
+    assert (await receive(b, "coins"))["coins"] == 90
+    assert (await receive(a, "coins"))["coins"] == 110
+    await send(a, op="save", data="snapshot", revision=0)
+    assert (await receive(a, "saved"))["revision"] == 1
+    await send(a, op="save", data="stale", revision=0)
+    assert (await receive(a, "error"))["error"] == "Save conflict"
+    await a.close()
+    await asyncio.sleep(0.15)
+    a, again = await join(room, first["token"])
+    assert again["friends"] == [second["me"]] and again["coins"] == 110
+    await send(a, op="load")
+    assert (await receive(a, "data"))["data"] == "snapshot"
+    await asyncio.gather(*(w.close() for w in [a, b] + [x[0] for x in others]))
+    print("PASS 16 clients, capacity, chat, poses, friends, trade, cloud conflict and reconnect")
+
+
+asyncio.run(test())

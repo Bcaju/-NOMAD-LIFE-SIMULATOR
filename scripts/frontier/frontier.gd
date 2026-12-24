@@ -135,10 +135,15 @@ func build_panel() -> void:
             if label in career.FLEET:
                 title += " ₮%s" % career.PRICE[career.FLEET.find(label)]
             control(grid, title, ("@" if group == "GPS" else "") + label)
+    online = preload("res://scripts/frontier/online.gd").new()
+    online.name = "Online"
+    tabs.add_child(online)
+    online.setup(self)
     control(box, "Close", "Menu")
     menu.hide()
 
 func _unhandled_key_input(event: InputEvent) -> void:
+    if get_viewport().gui_get_focus_owner() is LineEdit: return
     if event is InputEventKey and event.pressed and not event.echo:
         match event.physical_keycode:
             KEY_E: choose("Exit / Enter")

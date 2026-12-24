@@ -13,6 +13,7 @@ run --editor --quit
 for test in tests/test_*.gd; do run --script "$test"; done
 run --quit-after 60
 run tests/world.tscn
+run tests/frontier.tscn
 run tests/convoy.tscn -- host &
 server=$!
 sleep 1

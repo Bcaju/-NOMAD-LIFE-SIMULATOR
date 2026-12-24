@@ -137,6 +137,6 @@ func _physics_process(delta: float) -> void:
     stride += delta * absf(speed) * 2
     legs[0].rotation.x = sin(stride) * 0.42 if speed else 0.0
     legs[1].rotation.x = -legs[0].rotation.x
-    if position.y < -80 or maxf(absf(position.x), absf(position.z)) > 4990:
+    if position.y < -80 or maxf(absf(position.x), absf(position.z)) > 9990:
         position = car.position + Vector3.UP * 3
         velocity = Vector3.ZERO

@@ -19,6 +19,7 @@ var material: ShaderMaterial
 var vehicle: Node3D
 var previous_chunk := Vector2i(-999, -999)
 var previous_radius := -1
+var previous_quality := -1
 
 func _ready() -> void:
     mountains.seed = 2026
@@ -103,11 +104,15 @@ func update_chunks(pos: Vector3) -> void:
         ceili(distance / CHUNK_SIZE), 1, 9
     )
 
-    if center == previous_chunk and radius == previous_radius:
+    var quality := int(Settings.values["terrain_quality"])
+    if Settings.values["performance_mode"]:
+        quality = 0
+    if center == previous_chunk and radius == previous_radius and quality == previous_quality:
         return
 
     previous_chunk = center
     previous_radius = radius
+    previous_quality = quality
 
     var required: Dictionary = {}
 
@@ -124,6 +129,13 @@ func update_chunks(pos: Vector3) -> void:
 
             if not chunks.has(key):
                 chunks[key] = create_chunk(key)
+            var ring := maxi(absi(x - center.x), absi(z - center.y))
+            var body: StaticBody3D = chunks[key]
+            var visual := body.get_node("TerrainVisual") as MeshInstance3D
+            var resolution := RESOLUTION if ring <= 1 else (5 if quality <= 1 else 25)
+            if int(visual.get_meta("resolution", 0)) != resolution:
+                visual.mesh = build_mesh(key, resolution)
+                visual.set_meta("resolution", resolution)
 
     for key in chunks.keys():
         if not required.has(key):
@@ -131,8 +143,11 @@ func update_chunks(pos: Vector3) -> void:
             chunks.erase(key)
 
     print("Active chunks: ", chunks.size())
-    print("Active triangles: ",
-        chunks.size() * RESOLUTION * RESOLUTION * 2)
+    var triangles := 0
+    for body in chunks.values():
+        var n: int = body.get_node("TerrainVisual").get_meta("resolution")
+        triangles += n * n * 2
+    print("Active visual triangles: ", triangles)
 
 func create_chunk(key: Vector2i) -> StaticBody3D:
     var body := StaticBody3D.new()
@@ -144,13 +159,35 @@ func create_chunk(key: Vector2i) -> StaticBody3D:
 
     body.position = Vector3(origin_x, 0.0, origin_z)
 
+    var mesh := build_mesh(key, RESOLUTION)
+
+    var visual := MeshInstance3D.new()
+    visual.name = "TerrainVisual"
+    visual.set_meta("resolution", RESOLUTION)
+    visual.mesh = mesh
+    visual.material_override = material
+    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+    body.add_child(visual)
+
+    var collision := CollisionShape3D.new()
+    collision.shape = mesh.create_trimesh_shape()
+    body.add_child(collision)
+
+    add_child(body)
+
+    return body
+
+func build_mesh(key: Vector2i, resolution: int) -> ArrayMesh:
+    var origin_x := key.x * CHUNK_SIZE - MAP_SIZE * 0.5
+    var origin_z := key.y * CHUNK_SIZE - MAP_SIZE * 0.5
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-    var step := CHUNK_SIZE / float(RESOLUTION)
+    var step := CHUNK_SIZE / float(resolution)
 
-    for z in range(RESOLUTION + 1):
-        for x in range(RESOLUTION + 1):
+    for z in range(resolution + 1):
+        for x in range(resolution + 1):
             var lx := x * step
             var lz := z * step
 
@@ -173,11 +210,11 @@ func create_chunk(key: Vector2i) -> StaticBody3D:
                 Vector3(lx, height, lz)
             )
 
-    for z in range(RESOLUTION):
-        for x in range(RESOLUTION):
-            var a := z * (RESOLUTION + 1) + x
+    for z in range(resolution):
+        for x in range(resolution):
+            var a := z * (resolution + 1) + x
             var b := a + 1
-            var c := a + RESOLUTION + 1
+            var c := a + resolution + 1
             var d := c + 1
 
             surface.add_index(a)
@@ -188,19 +225,5 @@ func create_chunk(key: Vector2i) -> StaticBody3D:
             surface.add_index(d)
             surface.add_index(c)
 
-    var mesh := surface.commit()
+    return surface.commit()
 
-    var visual := MeshInstance3D.new()
-    visual.mesh = mesh
-    visual.material_override = material
-    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-    body.add_child(visual)
-
-    var collision := CollisionShape3D.new()
-    collision.shape = mesh.create_trimesh_shape()
-    body.add_child(collision)
-
-    add_child(body)
-
-    return body

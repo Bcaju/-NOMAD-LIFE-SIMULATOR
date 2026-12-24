@@ -157,3 +157,40 @@ func update_engine(
             * 3.0
             * (1.0 - throttle / 0.1)
         )
+
+
+func try_bump_start(
+    wheel_rpm: float,
+    forward_speed: float
+) -> bool:
+
+    if running or gear == 0:
+        return false
+
+    if clutch > 0.45:
+        return false
+
+    if gear > 0 and forward_speed < 1.0:
+        return false
+
+    if gear < 0 and forward_speed > -1.0:
+        return false
+
+    var ratio: float = GEAR_RATIOS[gear]
+
+    var cranking_rpm := absf(
+        wheel_rpm * ratio * FINAL_DRIVE
+    )
+
+    if cranking_rpm < 650.0:
+        return false
+
+    if cranking_rpm > MAX_RPM:
+        return false
+
+    running = true
+    rpm = maxf(IDLE_RPM, cranking_rpm)
+
+    print("BUMP START SUCCESS")
+
+    return true

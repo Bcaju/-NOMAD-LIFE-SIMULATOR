@@ -56,6 +56,15 @@ func _physics_process(delta: float) -> void:
             + front_right.get_rpm()
         ) / 4.0
 
+    var forward_speed := linear_velocity.dot(
+        global_transform.basis.z.normalized()
+    )
+
+    motor.try_bump_start(
+        wheel_rpm * range_ratio,
+        forward_speed
+    )
+
     motor.update_engine(
         delta, wheel_rpm * range_ratio
     )

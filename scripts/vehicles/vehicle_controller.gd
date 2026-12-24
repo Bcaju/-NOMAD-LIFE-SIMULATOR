@@ -9,6 +9,10 @@ var surface_name := "AIR"
 var motor = EngineModel.new()
 var condition = preload("res://scripts/vehicles/vehicle_condition.gd").new()
 
+signal saving(config: ConfigFile)
+signal loaded(config: ConfigFile)
+var weather_grip := 1.0
+var hud_timer := 0.0
 var parking_brake := false
 var headlights := false
 var indicator := 0
@@ -62,6 +66,7 @@ func _ready() -> void:
     var bar := HBoxContainer.new()
     layer.add_child(bar)
     bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+    bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
     bar.offset_left = -140
     bar.offset_right = 140
     for title in ["START", "PARK", "LIGHT", "HORN", "SIGNAL", "SERVICE", "SAVE", "LOAD"]:
@@ -102,6 +107,7 @@ func save_vehicle() -> void:
     config.set_value("vehicle", "health", condition.health)
     config.set_value("vehicle", "temperature", condition.temperature)
     config.set_value("vehicle", "parking", parking_brake)
+    saving.emit(config)
     if config.save("user://vehicle_save.cfg") != OK:
         push_warning("Vehicle save failed")
 
@@ -115,6 +121,8 @@ func load_vehicle() -> void:
     condition.health = clampf(float(config.get_value("vehicle", "health", 100.0)), 0.0, 100.0)
     condition.temperature = clampf(float(config.get_value("vehicle", "temperature", 20.0)), 0.0, 150.0)
     parking_brake = bool(config.get_value("vehicle", "parking", false))
+
+    loaded.emit(config)
 
 var drive_modes := ["2H", "4H", "4L"]
 var low_range_ratio: float = 1.94
@@ -185,7 +193,7 @@ func _physics_process(delta: float) -> void:
     var driven_wheels := 2.0 if drive_mode == 0 else 4.0
 
     engine_force = (
-        motor.wheel_torque * range_ratio
+        motor.wheel_torque * range_ratio * condition.power_factor()
         / 0.38 / driven_wheels
     )
 
@@ -262,7 +270,10 @@ func _physics_process(delta: float) -> void:
         signal_lamps[i].visible = (indicator == 3 or indicator == i % 2 + 1) and Time.get_ticks_msec() % 1000 < 500
     update_surface_physics()
     apply_anti_roll()
-    update_hud()
+    hud_timer -= delta
+    if hud_timer <= 0.0:
+        hud_timer = 0.1
+        update_hud()
 
 func _unhandled_key_input(event: InputEvent) -> void:
     if not event.pressed or event.echo:
@@ -374,7 +385,7 @@ func update_surface_physics() -> void:
             continue
         var point := wheel.get_contact_point()
         var kind: int = terrain.surface_at(point.x, point.z)
-        wheel.wheel_friction_slip = 10.5 * SurfaceProfile.GRIP[kind]
+        wheel.wheel_friction_slip = 10.5 * SurfaceProfile.GRIP[kind] * weather_grip
         resistance += SurfaceProfile.RESISTANCE[kind]
         counts[kind] += 1
         grounded += 1

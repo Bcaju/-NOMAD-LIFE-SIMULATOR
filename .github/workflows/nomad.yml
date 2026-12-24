@@ -36,7 +36,8 @@ jobs:
           SETTINGS
       - name: Export and verify APK
         run: |
-          godot --headless --export-debug Android build/nomad.apk
+          godot --headless --export-debug Android build/nomad.apk 2>&1 | tee /tmp/export.log
+          if grep -q "ERROR:" /tmp/export.log; then exit 1; fi
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$tools" verify build/nomad.apk
           "${tools%/*}/aapt" dump badging build/nomad.apk | grep "package: name='mn.bcaju.nomadlife'"

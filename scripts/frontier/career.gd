@@ -10,7 +10,8 @@ const SITES := {
     "Ger": Vector2(150, 50), "Market": Vector2(48, 330),
     "Forest": Vector2(-460, 20), "Bridge": Vector2(-360, 0),
     "Plot": Vector2(85, -160), "North": Vector2(-28, -1850),
-    "South": Vector2(15, 1900)}
+    "South": Vector2(15, 1900), "Aimag": Vector2(-42, -1250),
+    "Pass":Vector2(20,-3600), "Gobi":Vector2(20,3800), "Khangai":Vector2(150,-3100)}
 var data := {"fleet":1,"model":0,"debt":0,"food":0,"animals":[0,0,0,0],
     "business":false,"land":false,"camp":false,"trip":"","birth":-1,"fish":-1,
     "hunt":-1,"paid":-1,"flat":false,"dirt":0.0,"graze":-1,"fed":-1}

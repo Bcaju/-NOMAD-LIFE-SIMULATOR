@@ -105,21 +105,21 @@ func vehicle_action(action: String) -> void:
         "LOAD":
             load_vehicle()
 
-func save_vehicle() -> void:
+func save_vehicle(path := "user://vehicle_save.cfg") -> void:
     var config := ConfigFile.new()
     config.set_value("vehicle", "fuel", condition.fuel)
     config.set_value("vehicle", "health", condition.health)
     config.set_value("vehicle", "temperature", condition.temperature)
     config.set_value("vehicle", "parking", parking_brake)
     saving.emit(config)
-    if config.save("user://vehicle_save.cfg") != OK:
+    if config.save(path) != OK:
         push_warning("Vehicle save failed")
 
-func load_vehicle() -> void:
+func load_vehicle(path := "user://vehicle_save.cfg") -> void:
     if linear_velocity.length() > 0.5 or motor.running:
         return
     var config := ConfigFile.new()
-    if config.load("user://vehicle_save.cfg") != OK:
+    if config.load(path) != OK:
         return
     condition.fuel = clampf(float(config.get_value("vehicle", "fuel", condition.CAPACITY)), 0.0, condition.CAPACITY)
     condition.health = clampf(float(config.get_value("vehicle", "health", 100.0)), 0.0, 100.0)

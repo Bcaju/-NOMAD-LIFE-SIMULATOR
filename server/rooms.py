@@ -102,7 +102,7 @@ async def session(ws):
             if op == "pose":
                 p = msg.get("p")
                 if isinstance(p, list) and len(p) == 4 and all(
-                    type(x) in (float, int) and abs(x) <= 2600 and math.isfinite(x) for x in p):
+                    type(x) in (float, int) and abs(x) <= 5100 and math.isfinite(x) for x in p):
                     await broadcast(room, player=uid, p=p)
             elif op == "chat":
                 text = msg.get("text")

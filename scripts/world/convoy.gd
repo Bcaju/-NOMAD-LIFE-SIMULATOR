@@ -71,7 +71,7 @@ func pose(pos: Vector3, rot: Quaternion) -> void:
     var id := multiplayer.get_remote_sender_id()
     if not active or not multiplayer.get_peers().has(id):
         return
-    if not pos.is_finite() or pos.length() > 3600 or not rot.is_finite() or not rot.is_normalized():
+    if not pos.is_finite() or pos.length() > 7200 or not rot.is_finite() or not rot.is_normalized():
         return
     targets[id] = Transform3D(Basis(rot), pos)
     if peers.has(id):

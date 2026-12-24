@@ -58,6 +58,12 @@ void fragment() {
         road_color, ground, middle_grass * 0.8
     );
 
+    ground = mix(ground, vec3(0.69,0.49,0.24), smoothstep(1600.0,3000.0,world_pos.z));
+    ground = mix(ground, vec3(0.13,0.31,0.16), smoothstep(1600.0,3000.0,-world_pos.z));
+    if (abs(world_pos.x - center) < 3.1 && world_pos.z < -100.0) {
+        road_color = vec3(0.16,0.17,0.18);
+        if (distance < 0.09 && mod(world_pos.z,8.0) < 4.0) road_color = vec3(0.93,0.84,0.38);
+    }
     float detail = sin(world_pos.x * 4.7 + world_pos.z * 2.1) * cos(world_pos.z * 5.3);
     float fade = 1.0 - smoothstep(35.0, 100.0, length(VERTEX));
     ALBEDO = mix(ground, road_color, road) * (1.0 + detail * 0.08 * fade);

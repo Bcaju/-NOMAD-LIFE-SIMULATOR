@@ -157,7 +157,7 @@ func receive(msg: Dictionary) -> void:
         else: log_line.text = "No career"
     if msg.has("player") and msg.player != account:
         var id = msg.player
-        if not msg.p is Array or msg.p.size() != 4 or not msg.p.all(func(v): return v is float and absf(v) <= 2600): return
+        if not msg.p is Array or msg.p.size() != 4 or not msg.p.all(func(v): return v is float and absf(v) <= 5100): return
         if not remote.has(id):
             if remote.size() >= 15: return
             var proxy := Node3D.new()

@@ -22,6 +22,7 @@ var cluster := HBoxContainer.new()
 var lan := false
 var old_lan
 var elapsed := 0.0
+var prius = preload("res://scripts/vehicles/prius_cabin.gd").new()
 var models = preload("res://scripts/vehicles/bodies.gd").new()
 var testing := -1
 var last_open := false
@@ -90,6 +91,7 @@ func setup(world) -> void:
     add_child(compact)
     compact.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     compact.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    prius.setup(w,compact)
     var right := HBoxContainer.new()
     compact.add_child(right)
     anchor(right,Control.PRESET_TOP_RIGHT,-330,18,310,52)
@@ -199,6 +201,7 @@ func perform(action:String) -> void:
             w.career.apply_car()
             if idx==5: w.household.s.trailer = false
             car.transmission.switch(car,true if idx in [3,4] else car.transmission.automatic)
+            car.transmission.set_hybrid(car,w.career.data.model==4)
             models.update()
             w.tell(action+" • "+title("Trial"))
     else:
@@ -238,7 +241,7 @@ func perform(action:String) -> void:
 func _process(delta: float) -> void:
     var view: Camera3D = car.get_node("Camera")
     var here: Vector3 = car.get_node("Cockpit").dashboard.global_position
-    instruments.visible = view.current and view.mode==1 and not view.is_position_behind(here)
+    instruments.visible = w.career.data.model!=4 and view.current and view.mode==1 and not view.is_position_behind(here)
     if instruments.visible:
         instruments.position = view.unproject_position(here)-instruments.size/2
     elapsed -= delta
@@ -265,6 +268,7 @@ func refresh() -> void:
     cabin.text = title("Ger" if w.household.inside or (w.career.data.camp and w.household.near("Plot") and not w.rider.mounted) else "Horse")
     cluster.visible = not walking
     engine.text = title("Stop" if car.motor.running else "Start")
+    if w.career.data.model==4: engine.text = "POWER"
     mode.text = "AT" if car.transmission.automatic else "MT"
     var gear := str(car.motor.gear)
     if car.motor.gear==0: gear="N"
@@ -278,6 +282,7 @@ func refresh() -> void:
     route.text = w.notice if w.notice_time>0 else "%s   •   ₮%d" % [w.career.FLEET[w.career.data.model] if not walking else title("World"),w.life.cash]
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
     if w.career.data.fleet & (1<<w.career.data.model): testing = -1
+    car.transmission.set_hybrid(car,w.career.data.model==4)
     models.update()
 
 func _exit_tree() -> void:

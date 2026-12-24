@@ -122,6 +122,8 @@ func _physics_process(delta: float) -> void:
         pitch = lerpf(pitch, 0.0, minf(delta * 2.0, 1.0))
     if mode >= 1 and mode <= 3:
         var offsets := [Vector3.ZERO, Vector3(0.43, 1.46, 0.53), Vector3(0, 1.85, 1.7), Vector3(0, 0.45, 2.35)]
+        if mode==1 and vehicle.transmission.hybrid:
+            offsets[1] = Vector3(0.20,1.46,0.53)
         global_position = vehicle.to_global(offsets[mode])
         global_basis = vehicle.global_basis.orthonormalized() * Basis.from_euler(Vector3(pitch - (0.12 if mode==1 else 0.0), PI + yaw, 0))
         return

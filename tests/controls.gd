@@ -99,7 +99,20 @@ func _ready() -> void:
     await get_tree().process_frame
     await get_tree().process_frame
     check(v.get_node("Visual").cockpit and not v.get_node("Cockpit").gear_lever.visible,"AT cabin")
+    check(ui.prius.active and not v.get_node("Cockpit").visible,"Prius cabin replaces generic cockpit")
+    check(tx.hybrid and tx.ranges()==["P","R","N","D","B"] and not tx.select_range(v,"B"),"hybrid shift gate")
+    for i in [3,4]:
+        var p: Vector2 = pad.gear_area.position+pad.gear_area.size*Vector2(0.5,(i+0.5)/5.0)
+        touch(7,p,true)
+        touch(7,p,false)
+        check(tx.selector==tx.ranges()[i],"select hybrid "+tx.ranges()[i])
+    tx.select_range(v,"P")
     await capture("05-cabin")
+    var screen: Vector2 = ui.prius.project(ui.prius.screen_pos)
+    touch(8,screen,true)
+    touch(8,screen,false)
+    check(ui.prius.page==1,"touch console GPS")
+    await capture("05-gps")
     ui.perform("Mode")
     check(not tx.automatic and pad.clutch_area.size.x>0,"manual restores clutch")
     ui.perform("Exit")

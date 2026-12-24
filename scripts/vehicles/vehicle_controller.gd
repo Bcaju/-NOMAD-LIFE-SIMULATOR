@@ -230,6 +230,8 @@ func _physics_process(delta: float) -> void:
     )
 
     brake += motor.engine_brake
+    if transmission.automatic and transmission.selector=="B" and gas<0.05 and motor.running:
+        brake += minf(8.0,linear_velocity.length()*1.5)
 
     # Resistance from a stopped engine in gear.
     if not motor.running and motor.gear != 0:

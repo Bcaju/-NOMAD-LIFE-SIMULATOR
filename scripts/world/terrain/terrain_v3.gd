@@ -21,6 +21,8 @@ var previous_chunk := Vector2i(-999, -999)
 var previous_radius := -1
 var previous_quality := -1
 var grass_material := ShaderMaterial.new()
+var shared_rock := SphereMesh.new()
+var shared_blade := PrismMesh.new()
 
 func _ready() -> void:
     var sway := Shader.new()
@@ -31,6 +33,12 @@ func _ready() -> void:
     }
     void fragment(){ ALBEDO=vec3(0.35,0.43,0.19); }"""
     grass_material.shader = sway
+    shared_rock.radial_segments=6
+    shared_rock.rings=3
+    shared_rock.material=StandardMaterial3D.new()
+    shared_rock.material.albedo_color=Color(0.42,0.40,0.36)
+    shared_blade.size=Vector3(0.22,0.35,0.18)
+    shared_blade.material=grass_material
     mountains.seed = 2026
     mountains.frequency = 0.0025
     mountains.fractal_octaves = 2
@@ -95,6 +103,9 @@ func terrain_height(x: float, z: float) -> float:
     if edge < 25:
         var grade := mountains.get_noise_2d(20,-80)*35.0 + hills.get_noise_2d(20,-80)*4.0
         height = lerpf(grade,height,smoothstep(0,25,edge))
+    if x<0 and x> -34 and absf(z+76)<12:
+        var grade := mountains.get_noise_2d(20,-80)*35.0 + hills.get_noise_2d(20,-80)*4.0
+        height=lerpf(height,grade,smoothstep(-26,0,x)*(1-smoothstep(3,12,absf(z+76))))
     # Ease the spawn into a level stopping area without moving old saves.
     var start_distance := Vector2(x+13.5,z+40).length()
     if start_distance<30:
@@ -173,6 +184,7 @@ func update_chunks(pos: Vector3) -> void:
             chunks[key].queue_free()
             chunks.erase(key)
 
+    if not OS.is_debug_build(): return
     print("Active chunks: ", chunks.size())
     var triangles := 0
     for body in chunks.values():
@@ -278,20 +290,14 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     var origin := body.position
     var rocks := MultiMesh.new()
     rocks.transform_format = MultiMesh.TRANSFORM_3D
-    var rock_mesh := SphereMesh.new()
-    rock_mesh.radial_segments = 6
-    rock_mesh.rings = 3
-    var stone := StandardMaterial3D.new()
-    stone.albedo_color = Color(0.42, 0.40, 0.36)
-    rock_mesh.material = stone
-    rocks.mesh = rock_mesh
+    rocks.mesh=shared_rock
     var transforms: Array[Transform3D] = []
     for i in range(12):
         var x := rng.randf_range(5.0, 95.0)
         var z := rng.randf_range(5.0, 95.0)
         var wx := origin.x + x
         var wz := origin.z + z
-        if SurfaceProfile.road_distance(wx, wz) < 8.0 or SurfaceProfile.yard(wx,wz):
+        if SurfaceProfile.road_distance(wx, wz) < 8.0 or SurfaceProfile.paved(wx,wz):
             continue
         var size := rng.randf_range(0.3, 1.1)
         transforms.append(Transform3D(Basis.from_scale(Vector3(size, size * 0.6, size)), Vector3(x, terrain_height(wx, wz), z)))
@@ -305,12 +311,9 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     body.add_child(scatter)
     var grass := MultiMesh.new()
     grass.transform_format = MultiMesh.TRANSFORM_3D
-    var blade := PrismMesh.new()
-    blade.size = Vector3(0.22, 0.35, 0.18)
-    blade.material = grass_material
-    grass.mesh = blade
+    grass.mesh=shared_blade
     var plants: Array[Transform3D] = []
-    for i in range(12 if OS.has_feature("mobile") else 36):
+    for i in range(12 if OS.has_feature("mobile") or Settings.values.performance_mode else 36):
         var x := rng.randf_range(4.0, 96.0)
         var z := rng.randf_range(4.0, 96.0)
         if surface_at(origin.x + x, origin.z + z) != 1:

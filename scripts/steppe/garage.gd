@@ -7,11 +7,18 @@ var world
 var car
 var paint := StandardMaterial3D.new()
 var pivot := Vector3.ZERO
+var last_model := -1
+var entry_time := 0.0
+
+func swing_door() -> void:
+    entry_time=0.85
+    panels.Door.set_meta("open",true)
 
 func setup(scene) -> void:
     world = scene
     car = scene.vehicle
-    car.get_node("Visual").add_child(self)
+    last_model=world.career.data.model
+    car.add_child(self)
     for key in ["Door","Hood","Boot"]:
         var hinge := Node3D.new()
         add_child(hinge)
@@ -64,16 +71,40 @@ func toggle(key: String) -> void:
     item.set_meta("open",not item.get_meta("open",false))
 
 func update(delta: float, state: Dictionary) -> void:
+    var idx:int=world.career.data.model
+    # Model changes reset hinges before the first command on a new body.
+    if idx!=last_model:
+        last_model=idx
+        for item in panels.values():
+            item.rotation=Vector3.ZERO
+            item.set_meta("open",false)
+        entry_time=0
+        panels.Door.position=Vector3(1.01,0.86,1.62)
+        panels.Hood.position=Vector3(0,0.85,1.51)
+        panels.Boot.position=Vector3(0,1.62,-2.17)
+        if idx in [3,4,6]:
+            panels.Door.position=Vector3(1.01,0.49 if idx!=6 else 0.98,1.02 if idx!=6 else 2.18)
+            panels.Hood.position=Vector3(0,0.51 if idx!=6 else 0.91,1.36 if idx!=6 else 2.13)
+            panels.Boot.position=Vector3(0,0.81 if idx!=6 else 1.19,-2.28 if idx!=6 else -2.52)
+    if entry_time>0:
+        entry_time-=delta
+        if entry_time<=0: panels.Door.set_meta("open",false)
     var moving: bool = car.linear_velocity.length() > 0.6
     for key in panels:
         var hinge: Node3D = panels[key]
         if moving: hinge.set_meta("open",false)
         var angle := 1.25 if hinge.get_meta("open",false) else 0.0
-        var target := Vector3(0,-angle,0) if key == "Door" else Vector3(-angle if key == "Hood" else angle,0,0)
+        var target := Vector3(0,-angle,0) if key == "Door" else Vector3(angle if key=="Boot" else -angle,0,0)
+        hinge.visible=idx==0 or angle>0 or hinge.rotation.length()>0.01
+        var shutting := angle==0 and not hinge.rotation.is_zero_approx()
         hinge.rotation = hinge.rotation.move_toward(target,delta*3)
-    visible = not car.get_node("Visual").cockpit
+        if shutting and hinge.rotation.is_zero_approx(): car.road_audio.closed()
+    visible = idx!=5 and not car.get_node("Visual").cockpit
+    for child in get_children():
+        if child is MeshInstance3D: child.visible=idx==0
     plate.text = "%04d УБА" % state.plate
     paint.albedo_color = car.get_node("Visual/LowerBody").material_override.albedo_color
+    if idx!=0 and "drive_hud" in world: paint.albedo_color=Color.hex(world.drive_hud.models.COLORS[idx])
     if state.paint:
         paint.albedo_color = [Color.WHITE,Color.FIREBRICK,Color.STEEL_BLUE,Color.BLACK][state.paint-1]
         for part in ["Roof","LowerBody","Cabin"]:

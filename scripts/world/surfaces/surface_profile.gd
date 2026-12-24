@@ -12,8 +12,11 @@ static func road_distance(x: float, z: float) -> float:
 static func yard(x:float,z:float) -> bool:
     return absf(x-20)<=19 and z>=-114 and z<=-58
 
+static func paved(x:float,z:float) -> bool:
+    return yard(x,z) or (z< -100 and absf(x-sin(z*0.005)*40-sin(z*0.012)*12)<3.1) or (x>=-26 and x<=1 and absf(z+76)<3)
+
 static func classify(x: float, z: float) -> int:
-    if road_distance(x, z) <= 3.0 or yard(x,z):
+    if road_distance(x, z) <= 3.0 or paved(x,z):
         return 0
     var field := sin(x * 0.025) * cos(z * 0.025)
     if field > 0.75:

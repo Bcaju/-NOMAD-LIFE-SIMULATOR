@@ -12,15 +12,18 @@ func setup(scene) -> void:
     world = scene
     car = scene.vehicle
     car.add_child(self)
-    for model in [3,4,6]:
+    update()
+
+func build_model(model:int) -> void:
+    if model in [1,2,3,4,6] and not models.has(model):
         var body:Node3D = preload("res://scripts/vehicles/pearl.gd").new() if model==4 else Node3D.new()
         models[model] = body
         body.hide()
         add_child(body)
         if model==6: truck(body)
         elif model==4: body.build(car)
+        elif model in [1,2]: cruiser(body,model==2)
         else: hybrid(body)
-    update()
 
 func part(body: Node3D,p: Vector3,size_: Vector3,tint: Color,angle:=0.0) -> void:
     world.block(body,p,size_,tint)
@@ -68,7 +71,115 @@ func hybrid(b: Node3D) -> void:
 func update() -> void:
     var model: int = world.career.data.model
     if active!=model:
+        build_model(model)
         for key in models: models[key].visible = key==model
         active = model
+        configure_trim(model)
     visible = not car.get_node("Visual").cockpit
+    update_trim(model)
     car.get_node("Visual").visible = not models.has(model) and model!=5
+
+var last_paint := -1
+var last_dirt := -1
+var details := Node3D.new()
+var stop_lights: Array[Node3D] = []
+var mud_marks: Array[Node3D] = []
+const COLORS := [0x596344ff,0xb3a07fff,0xc4ccd0ff,0x5997b4ff,0xe3e5e6ff,0xaa2831ff,0xf1f3f5ff]
+
+func cruiser(b:Node3D,luxury:bool) -> void:
+    var tint := Color.hex(COLORS[2 if luxury else 1])
+    var z := 2.36 if luxury else 2.27
+    var roof := 1.54 if luxury else 1.48
+    part(b,Vector3(0,0.32,0),Vector3(2.02,0.91,z*2),tint)
+    part(b,Vector3(0,0.785,1.55),Vector3(1.94,0.15,1.4),tint,4)
+    part(b,Vector3(0,1.09,-0.61),Vector3(1.87,0.79,3.19),GLASS)
+    part(b,Vector3(0,1.14,0.995),Vector3(1.86,0.81,0.16),GLASS,30 if luxury else 21)
+    part(b,Vector3(0,roof,-0.715),Vector3(1.94,0.135,3.15),tint)
+    for s in [-1,1]:
+        for pillar in [-2.15,-1.13,-0.22,0.89]:
+            part(b,Vector3(s*0.943,1.124,pillar),Vector3(0.068,0.77,0.115),tint if pillar< -2 or pillar>0 else DARK)
+        part(b,Vector3(s*0.923,1.13,1.053),Vector3(0.095,0.813,0.1),tint,26)
+        part(b,Vector3(s*0.765,roof+0.11,-0.67),Vector3(0.064,0.07,2.69),DARK)
+        part(b,Vector3(s*1.06,0.953,0.846),Vector3(0.236,0.19,0.156),tint)
+        part(b,Vector3(s*1.031,-0.136,0),Vector3(0.155,0.076,1.88),CHROME)
+        part(b,Vector3(s*1.011,0.23,0),Vector3(0.035,0.104,4.4),CHROME if luxury else DARK)
+        part(b,Vector3(s*0.747,0.535,z+0.036),Vector3(0.458,0.208,0.094),Color.ALICE_BLUE)
+        part(b,Vector3(s*0.854,0.512,-z-0.015),Vector3(0.231,0.442,0.081),Color.MAROON)
+    for end in [-1,1]:
+        part(b,Vector3(0,0.102,end*(z+0.024)),Vector3(2.056,0.22,0.174),CHROME if luxury else DARK)
+    for s in [-1,1]:
+        for axle in [-1.35,1.35]:
+            for i in 9:
+                var a := i*PI/8
+                part(b,Vector3(s*1.046,-0.15+0.47*sin(a),axle+0.47*cos(a)),Vector3(0.12,0.194,0.083),tint if luxury else DARK,-a*180/PI)
+    part(b,Vector3(0,0.524,z+0.034),Vector3(1.017,0.393,0.077),DARK)
+    for i in (5 if luxury else 3):
+        part(b,Vector3(0,0.391+i*(0.067 if luxury else 0.123),z+0.08),Vector3(0.982,0.024,0.025),CHROME)
+    if not luxury:
+        var spare := MeshInstance3D.new()
+        spare.mesh=car.get_node("RearLeft/Mesh").mesh
+        spare.rotation.x=PI/2
+        spare.position=Vector3(0.34,0.7,-2.4)
+        b.add_child(spare)
+
+func configure_trim(idx:int) -> void:
+    if not details.get_parent(): add_child(details)
+    for item in details.get_children(): item.free()
+    last_paint=-1
+    stop_lights.clear()
+    mud_marks.clear()
+    var front:float=[2.23,2.39,2.48,2.29,2.34,1.13,2.46][idx]
+    var rear:float=[2.24,2.36,2.45,2.31,2.34,1.18,2.59][idx]
+    var h:float=[0.49,0.54,0.54,0.65,0.18,0.96,0.75][idx]
+    for i in car.lamps.size():
+        car.lamps[i].position=Vector3((-1 if i==0 else 1)*(0.09 if idx==5 else 0.69),h,front)
+    for i in car.signal_lamps.size():
+        car.signal_lamps[i].position=Vector3((-1 if i%2==0 else 1)*(0.19 if idx==5 else 0.825),h,front if i>=2 else -rear)
+    for s in [-1,1]:
+        part(details,Vector3(s*(0.1 if idx==5 else 0.736),[0.45,0.5,0.5,0.61,0.16,0.85,0.39][idx],-rear),Vector3(0.148,0.099,0.048),Color.RED)
+        var lamp:MeshInstance3D=details.get_child(-1)
+        lamp.mesh.material.emission_enabled=true
+        lamp.mesh.material.emission=Color.RED
+        lamp.mesh.material.emission_energy_multiplier=2.4
+        stop_lights.append(lamp)
+        if idx==5: continue
+        for i in 8:
+            part(details,Vector3(s*1.025,0.016+(i*7%5)*0.026,-0.81+i*0.222),Vector3(0.023,0.05+i%3*0.035,0.19),Color("#64452c"))
+            mud_marks.append(details.get_child(-1))
+        if idx==6:
+            for i in 3: part(details,Vector3(s*0.956,0.75+i*0.116,-0.93),Vector3(0.065,0.027,3.01),DARK)
+            part(details,Vector3(s*0.918,1.512,1.39),Vector3(0.068,0.904,0.085),Color.WHITE)
+        if idx==3:
+            part(details,Vector3(s*0.906,0.94,-1.802),Vector3(0.105,0.55,0.12),COLOR_BLUE,-27)
+            part(details,Vector3(s*0.93,0.49,-2.215),Vector3(0.124,0.69,0.084),Color.CRIMSON)
+        if idx==0:
+            part(details,Vector3(s*1.08,1.27,1.77),Vector3(0.148,0.263,0.074),DARK)
+            part(details,Vector3(s*0.89,1.865,0),Vector3(0.057,0.092,3.56),DARK)
+    if idx==3:
+        part(details,Vector3(0,0.993,-2.08),Vector3(1.91,0.064,0.264),COLOR_BLUE)
+        part(details,Vector3(0,0.739,2.21),Vector3(1.49,0.064,0.053),CHROME)
+    if idx==6:
+        for i in 4: part(details,Vector3(0,0.39+i*0.088,2.443),Vector3(1.15,0.025,0.033),CHROME)
+        part(details,Vector3(0,0.21,2.409),Vector3(1.96,0.187,0.16),DARK)
+    if idx==0:
+        for i in 7: part(details,Vector3((i-3)*0.093,0.45,2.191),Vector3(0.033,0.296,0.028),CHROME)
+
+const COLOR_BLUE := Color("#5997b4")
+
+func update_trim(idx:int) -> void:
+    for light in stop_lights: light.visible=car.brake>0.5
+    if last_paint==world.household.s.paint and last_dirt==int(world.career.data.dirt): return
+    last_paint=world.household.s.paint
+    last_dirt=int(world.career.data.dirt)
+    for i in mud_marks.size(): mud_marks[i].visible=world.career.data.dirt>(i%8)*12
+    if idx==5: return
+    var shade:Color=Color.hex(COLORS[idx])
+    if world.household.s.paint: shade=[Color.WHITE,Color.FIREBRICK,Color.STEEL_BLUE,Color.BLACK][world.household.s.paint-1]
+    if models.has(idx):
+        for mesh in models[idx].get_children():
+            if not mesh is MeshInstance3D: continue
+            for slot in mesh.mesh.get_surface_count():
+                var mat=mesh.mesh.surface_get_material(slot)
+                if mat and mat.albedo_color in [Color.hex(COLORS[idx]),Color.WHITE,COLOR_BLUE]:
+                    if not mesh.get_surface_override_material(slot): mesh.set_surface_override_material(slot,mat.duplicate())
+                    mesh.get_surface_override_material(slot).albedo_color=shade.lerp(Color.SADDLE_BROWN,world.career.data.dirt*0.006)

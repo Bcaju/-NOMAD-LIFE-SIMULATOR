@@ -48,7 +48,7 @@ func actor_basis() -> Basis:
 
 func build_town() -> void:
     for site in career.SITES:
-        if site in ["Lake","Ger","Market"]: continue
+        if site in ["Lake","Ger","Market","Wash"]: continue
         var point := ground(career.SITES[site])
         if site in ["Garage","Fuel","Town"]:
             build_service(site,point)
@@ -173,7 +173,9 @@ func choose(action: String) -> void:
             rider.locked = menu.visible
             notice_time = 0
         "Exit / Enter":
+            var before:bool=rider.walking
             notice = rider.toggle()
+            if before!=rider.walking and "garage" in self and career.data.model!=5: get("garage").swing_door()
             if not rider.walking: following = false
             terrain.vehicle = actor()
             $VehicleRecovery.process_mode = PROCESS_MODE_DISABLED if rider.walking else PROCESS_MODE_INHERIT

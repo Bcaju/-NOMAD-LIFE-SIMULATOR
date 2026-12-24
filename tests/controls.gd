@@ -47,6 +47,35 @@ func _ready() -> void:
     check(is_equal_approx(garage_height,w.terrain.terrain_height(8,-65)) and w.terrain.surface_at(20,-80)==0,"flat service area")
     check(not v.actions.visible and not v.get_node("HUD").visible and not w.get_node("ContractHUD").visible,"collapsed HUD")
     await capture("01-manual")
+    check(ui.models.models.is_empty(),"defer unselected bodies")
+    check(w.get_node("District").people.size()==4 and w.career.SITES.has("Wash"),"district pedestrians and wash bay")
+    check(v.road_audio.PAVED.loop and v.road_audio.GRAVEL.loop and v.road_audio.PAVED!=v.road_audio.GRAVEL,"separate rolling loops")
+    check(v.road_audio.Surface.paved(20,-84) and not v.road_audio.Surface.paved(0,0),"yard and dirt surface audio")
+    check(v.road_audio.START.get_length()>1 and v.road_audio.STOP.get_length()>1 and v.road_audio.DOOR.get_length()>1 and v.horn.stream.get_length()>0.5,"sound effects imported")
+    var default_rect:Rect2=pad.wheel_area
+    Settings.values.touch_size=80
+    Settings.values.wheel_inset=40
+    Settings.values.pedal_lift=30
+    pad.layout_controls()
+    check(pad.wheel_area.size.x<default_rect.size.x and pad.wheel_area.get_center().x>default_rect.get_center().x,"adjustable control size and position")
+    check(not pad.hand_area.intersects(pad.clutch_area) and not pad.hand_area.intersects(pad.gear_area),"handbrake clearance")
+    Settings.values.touch_size=100
+    Settings.values.wheel_inset=0
+    Settings.values.pedal_lift=0
+    pad.layout_controls()
+    touch(13,pad.hand_area.get_center(),true)
+    check(pad.hand_held(),"hold handbrake")
+    touch(13,pad.hand_area.get_center(),false)
+    check(not pad.hand_held(),"release handbrake")
+    ui.perform("High")
+    check(v.high_beam and v.lamps[0].spot_range>70 and v.lamps[0].visible,"high beam")
+    ui.perform("High")
+    check(not v.high_beam and v.lamps[0].spot_range==35,"dipped beam")
+    ui.perform("Light")
+    check(not v.headlights,"headlights off")
+    ui.perform("Drive")
+    await capture("11-drive")
+    ui.perform("Close")
     var c: Vector2 = pad.wheel_area.get_center()
     touch(3,c+Vector2.RIGHT*80,true)
     check(pad.fingers.has(3) and pad.steering_input==0,"wheel grabs without snapping")
@@ -113,6 +142,16 @@ func _ready() -> void:
         check(tx.selector==tx.ranges()[i],"select hybrid "+tx.ranges()[i])
     tx.select_range(v,"P")
     await capture("05-cabin")
+    var old_clock:float=w.life.clock
+    w.life.clock=65
+    ui.windshield._process(0.2)
+    check(ui.windshield.wet and ui.windshield.sweeping,"rain starts automatic wipers")
+    await capture("11-wipers")
+    Settings.values.wipers=1
+    ui.windshield._process(2)
+    check(not ui.windshield.sweeping and ui.windshield.phase==0,"wipers parked")
+    Settings.values.wipers=0
+    w.life.clock=old_clock
     var screen: Vector2 = ui.prius.project(ui.prius.screen_pos)
     touch(8,screen,true)
     touch(8,screen,false)
@@ -152,6 +191,14 @@ func _ready() -> void:
     check(joy.axis.length()>0.5,"joystick remains held")
     touch(4,center,false)
     check(joy.axis==Vector2.ZERO,"release resets movement")
+    ui.perform("Camera")
+    check(w.rider.first_person and not w.rider.body.visible and w.rider.camera.position.z<0,"walking eye view")
+    ui.perform("Camera")
+    check(not w.rider.first_person and w.rider.body.visible,"walking chase view")
+    w.household.s.Deel=true
+    ui.perform("Deel")
+    check(not Settings.values.wear_Deel and w.household.s.Deel,"wardrobe retains purchase")
+    ui.perform("Deel")
     w.rider.global_position=v.global_position+Vector3.RIGHT*2
     ui.perform("Exit")
     ui.perform("Mode")
@@ -182,6 +229,24 @@ func _ready() -> void:
     v.freeze=true
     v.linear_velocity=Vector3.ZERO
     var nav = w.map
+    for idx in [0,1,2,3,4,6]:
+        ui.perform(w.career.FLEET[idx])
+        w.career.data.dirt=50
+        v.brake=8
+        ui.models.update()
+        check(ui.models.stop_lights[0].visible and ui.models.mud_marks[0].visible,"brake and dirt "+str(idx))
+        w.career.data.dirt=0
+        v.brake=0
+        ui.models.update()
+        check(not ui.models.mud_marks[0].visible,"clean finish "+str(idx))
+        for key in ["Door","Hood","Boot"]:
+            ui.perform(key)
+            w.garage.update(0.5,w.household.s)
+            check(w.garage.panels[key].visible and w.garage.panels[key].rotation.length()>1,"panel "+key+" "+str(idx))
+            ui.perform(key)
+            w.garage.update(0.5,w.household.s)
+        await capture("12-fleet"+str(idx))
+    ui.perform("Porter")
     ui.perform("Prius 30")
     var pearl = ui.models.models[4]
     var mesh: ArrayMesh = pearl.get_child(0).mesh
@@ -235,7 +300,25 @@ func _ready() -> void:
         check(pad.vertical_gate,"cockpit controls avoid center console")
         check(audio.model==idx and audio.stream.loop and audio.stream.get_length()>1,"engine loop "+str(idx))
         streams[audio.stream.resource_path]=true
+        if idx!=4:
+            var gauges:Array = ui.fleet.dial_values()
+            check(gauges.size()==ui.fleet.dials.size() and gauges.size()==[4,2,2,0,0,2,2][idx],"cluster layout "+str(idx))
+            if idx==0:
+                check(is_equal_approx(gauges[1][0],v.condition.fuel/v.condition.CAPACITY*100) and gauges[2][0]==v.condition.temperature and gauges[3][0]==v.condition.health,"UAZ auxiliary instruments")
+            if idx in [1,2,5,6]:
+                var speed_index := 1 if idx in [1,2] else 0
+                v.linear_velocity=Vector3.BACK*10
+                gauges=ui.fleet.dial_values()
+                check(is_equal_approx(gauges[speed_index][0],36) and gauges[1-speed_index][0]==v.motor.rpm,"speed and RPM "+str(idx))
+                v.linear_velocity=Vector3.ZERO
+        elif not v.motor.running:
+            ui.perform("Start")
+            check(v.motor.running,"Prius 30 display powered")
         await capture("09-model"+str(idx))
+        if idx==4:
+            v.motor.stop_engine()
+            for frame in 3: await get_tree().process_frame
+            check(not audio.playing,"release engine audio before changing model")
     check(streams.size()==7,"unique fleet recordings")
     ui.perform("Controls")
     check(SettingsMenu.opened and SettingsMenu.active_tab=="Controls","controls shortcut")

@@ -18,9 +18,11 @@ var drive_power := 1.0
 var tyre_grip := 1.0
 var hud_timer := 0.0
 var parking_brake := false
+var high_beam := false
 var headlights := false
 var indicator := 0
 var signal_lamps: Array[MeshInstance3D] = []
+var road_audio = preload("res://scripts/audio/road_audio.gd").new()
 var horn: AudioStreamPlayer3D
 var lamps: Array[SpotLight3D] = []
 var drive_mode: int = 0
@@ -55,17 +57,9 @@ func _ready() -> void:
             add_child(marker)
             signal_lamps.append(marker)
     horn = AudioStreamPlayer3D.new()
-    var wave := AudioStreamWAV.new()
-    wave.format = AudioStreamWAV.FORMAT_16_BITS
-    wave.mix_rate = 22050
-    var samples := PackedByteArray()
-    samples.resize(22050)
-    for i in range(11025):
-        var t := float(i) / 22050.0
-        var envelope := minf(t * 40.0, 1.0) * minf((0.5 - t) * 30.0, 1.0)
-        samples.encode_s16(i * 2, int((sin(TAU * 330.0 * t) + sin(TAU * 440.0 * t)) * 6000.0 * envelope))
-    wave.data = samples
-    horn.stream = wave
+    add_child(road_audio)
+    horn.stream=preload("res://assets/road/horn.ogg")
+    horn.volume_db=-9
     add_child(horn)
     var layer := CanvasLayer.new()
     layer.layer = 12
@@ -98,9 +92,21 @@ func vehicle_action(action: String) -> void:
             else:
                 parking_brake = not parking_brake
         "LIGHT":
+            high_beam=false
             headlights = not headlights
             for lamp in lamps:
                 lamp.visible = headlights
+                lamp.spot_range=35
+                lamp.spot_angle=35
+                lamp.light_energy=1
+        "HIGH":
+            high_beam=not high_beam
+            headlights=true
+            for lamp in lamps:
+                lamp.visible=true
+                lamp.spot_range=82 if high_beam else 35
+                lamp.spot_angle=21 if high_beam else 35
+                lamp.light_energy=3 if high_beam else 1
         "HORN":
             horn.play()
         "SIGNAL":
@@ -248,7 +254,7 @@ func _physics_process(delta: float) -> void:
             * engagement
         )
 
-    if parking_brake or Input.is_physical_key_pressed(KEY_SPACE):
+    if parking_brake or mobile_controls.hand_held() or Input.is_physical_key_pressed(KEY_SPACE):
         brake = 100.0
 
     var steer_input := 0.0

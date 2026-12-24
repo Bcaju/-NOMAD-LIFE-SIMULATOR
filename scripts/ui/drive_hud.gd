@@ -18,6 +18,7 @@ var camera: Button
 var cabin: Button
 var walk := HBoxContainer.new()
 var cluster := HBoxContainer.new()
+var windshield = preload("res://scripts/ui/windshield.gd").new()
 var lan := false
 var old_lan
 var elapsed := 0.0
@@ -27,7 +28,7 @@ var models = preload("res://scripts/vehicles/bodies.gd").new()
 var testing := -1
 var last_open := false
 const TITLES := {
-    "Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"V7","Settings":"Тохиргоо","Recover":"Босгох",
+    "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Panels":"Кузов","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"V7","Settings":"Тохиргоо","Recover":"Босгох",
     "Jobs":"Ажил","Close":"Хаах","Back":"Буцах","Trial":"Турших","Buy":"Худалдан авах",
     "Enter":"Суух","Exit":"Буух","Camera":"Камер","Menu":"Цэс","Run":"Гүйх","Jump":"Үсрэх","Horse":"Морь","Ger":"Гэр",
     "More":"Бусад","Controls":"Удирдлага","Drive mode":"Хөтлөгч","Job":"Ажил","Rest":"Амрах","Buy sheep":"Хонь авах","Herd":"Мал туух","Map":"Газрын зураг",
@@ -92,6 +93,8 @@ func setup(world) -> void:
     add_child(compact)
     compact.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     compact.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    compact.add_child(windshield)
+    windshield.setup(w)
     prius.setup(w,compact)
     fleet.setup(w,compact)
     var right := HBoxContainer.new()
@@ -165,7 +168,10 @@ func show_page(page:String) -> void:
         child.queue_free()
     sheet_title.text = title(page)
     var keys := ["Drive","Garage","Jobs","World","V7","Map","Controls","Recover","Close"]
-    if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","Back"]
+    if page=="Menu" and w.rider.walking: keys=["Outfit","Jobs","World","V7","Map","Controls","Close"]
+    if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
+    if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Wash","Back"]
+    if page=="Panels": keys=["Door","Hood","Boot","Paint","Plate","Back"]
     if page=="Jobs": keys = ["Job","Rest","Buy sheep","Herd","Ger","LAN","Back"]
     if page=="Garage":
         keys = ["Porter","Prius 20","Prius 30","UAZ-469","LC 80","LC 100","Steppe 150","Buy","Back"]
@@ -180,7 +186,7 @@ func perform(action:String) -> void:
     if action=="Menu" or action=="Back":
         show_page("Menu")
         return
-    if action in ["Drive","Garage","Jobs"]:
+    if action in ["Drive","Garage","Jobs","Panels","Outfit"]:
         show_page(action)
         return
     sheet.hide()
@@ -197,11 +203,18 @@ func perform(action:String) -> void:
             car.transmission.switch(car,true if idx in [3,4] else car.transmission.automatic)
             car.transmission.set_hybrid(car,w.career.data.model==4)
             models.update()
+            w.garage.update(0,w.household.s)
             w.tell(action+" • "+title("Trial"))
     else:
         match action:
             "Exit": w.choose("Exit / Enter")
-            "Camera": car.get_node("Camera").next_mode()
+            "Camera":
+                if w.rider.walking: w.rider.set_view(not w.rider.first_person)
+                else: car.get_node("Camera").next_mode()
+            "Deel","Hat","Boots":
+                if w.household.s[action]:
+                    Settings.set_value("wear_"+action,not Settings.values["wear_"+action])
+                else: w.choose(action)
             "Start": car.vehicle_action("START")
             "Mode":
                 if not car.transmission.switch(car,not car.transmission.automatic):
@@ -209,6 +222,7 @@ func perform(action:String) -> void:
             "Drive mode": car.change_drive_mode()
             "Recover":
                 if not w.rider.walking: w.get_node("VehicleRecovery").recover_vehicle()
+            "Door","Hood","Boot","Paint","Plate","Wash": w.choose(action)
             "World": w.choose("Menu")
             "Map": w.choose("GPS")
             "Buy":
@@ -251,7 +265,8 @@ func refresh() -> void:
     car.actions.hide()
     car.get_node("Camera").camera_button.hide()
     w.layer.get_node("WalkActions").hide()
-    camera.visible = not walking
+    camera.visible = not w.household.inside
+    camera.text = ("3P" if w.rider.first_person else "1P") if walking else title("Camera")
     enter.text = title("Enter" if walking else "Exit")
     walk.visible = walking
     cabin.text = title("Ger" if w.household.inside or (w.career.data.camp and w.household.near("Plot") and not w.rider.mounted) else "Horse")

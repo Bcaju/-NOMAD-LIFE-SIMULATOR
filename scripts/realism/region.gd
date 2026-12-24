@@ -97,7 +97,7 @@ func setup(scene) -> void:
     var water := Shader.new()
     water.code = """shader_type spatial;
     void fragment(){
-        float wave = sin(UV.y*90.0-TIME*3.0+sin(UV.x*19.0));
+        float wave = sin(UV.y*90.0-TIME*3.0+sin(UV.x*19.0))+0.35*cos(UV.x*43.0+TIME*1.6);
         ALBEDO=vec3(0.1,0.34,0.45)+vec3(0.11)*smoothstep(0.65,1.0,wave);
         ROUGHNESS=0.3;
     }"""
@@ -109,6 +109,16 @@ func setup(scene) -> void:
     river.position = Vector3(-360,-3.75,45)
     river.material_override = mat
     add_child(river)
+    var lake:=MeshInstance3D.new()
+    var disc:=CylinderMesh.new()
+    disc.height=0.075
+    disc.top_radius=30
+    disc.bottom_radius=30
+    disc.radial_segments=48
+    lake.mesh=disc
+    lake.material_override=mat
+    lake.position=Vector3(-120,-2.706,220)
+    add_child(lake)
 
 func rebuild() -> void:
     for child in farm.get_children(): child.queue_free()

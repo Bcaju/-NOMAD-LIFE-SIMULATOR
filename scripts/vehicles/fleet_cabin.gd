@@ -21,6 +21,8 @@ func assemble() -> void:
     lever = Node3D.new()
     add_child(lever)
     if bike:
+        screen_pos = Vector3(0,-0.327,-0.78)
+        shell(self,screen_pos-Vector3.BACK*0.02,Vector3(0.19,0.055,0.04),BLACK)
         wheel.position = Vector3(0,-0.36,-0.68)
         shell(self,Vector3(0,-0.54,-0.55),Vector3(0.45,0.38,0.57),trim)
         box(wheel,Vector3.ZERO,Vector3(0.76,0.024,0.035),CHROME)
@@ -42,18 +44,7 @@ func assemble() -> void:
         if truck:
             box(self,Vector3(0.69,-0.215,-0.92),Vector3(0.59,0.065,0.2),RUBBER)
             box(self,Vector3(-0.74,0.06,-0.85),Vector3(0.035,0.3,0.04),SILVER)
-        var stack := 0.32 if truck else 0.395
-        screen_pos = Vector3(stack,-0.296,-0.834)
-        shell(self,Vector3(stack,-0.38,-0.94),Vector3(0.37,0.42,0.15),trim)
-        shell(self,screen_pos-Vector3.BACK*0.02,Vector3(0.278,0.106 if classic else 0.15,0.04),BLACK)
-        for side in [-1,1]:
-            for i in 4:
-                box(self,Vector3(stack+side*0.08,-0.215+i*0.012,-0.851),Vector3(0.145,0.006,0.028),BLACK)
-        for i in 3:
-            var p := Vector3(stack+(i-1)*0.101,-0.424,-0.843)
-            oval(self,p,Vector3(0.068,0.068,0.035),BLACK)
-            ring(self,p+Vector3.BACK*0.008,0.033,0.003,SILVER)
-            box(self,p+Vector3(0,0.017,0.019),Vector3(0.004,0.012,0.004),CHROME)
+        console(trim)
         wheel.position = Vector3(-0.135,-0.344,-0.66)
         ring(wheel,Vector3.ZERO,0.177 if truck else 0.164,0.011 if classic else 0.019,BLACK)
         var count := [2,4,4,3,0,0,3][model] as int
@@ -69,44 +60,173 @@ func assemble() -> void:
         dash_pos = Vector3(0.26,-0.175,-1.15)
         shell(self,dash_pos-Vector3.BACK*0.06,Vector3(0.71,0.115,0.115),BLACK)
     else:
-        radius = 0.074 if bike else 0.092
+        radius = [0.097,0.088,0.101,0.0,0.0,0.074,0.093][model]
         var origin := Vector3(0,-0.233,-0.846) if bike else Vector3(-0.148,-0.216,-0.92)
-        if not bike: shell(self,origin-Vector3.BACK*0.081,Vector3(0.55,0.257,0.15),trim if classic else BLACK)
+        if not bike: shell(self,origin-Vector3.BACK*0.081,Vector3(0.27 if classic else 0.55,0.257,0.15),trim if classic else BLACK)
         for i in (1 if classic else 2):
             var p := origin+Vector3.RIGHT*(0.0 if classic else (i-0.5)*radius*2.27)
-            dials.append(p)
+            dials.insert(i,p)
             oval(self,p,Vector3(radius*2,radius*2,0.025),BLACK)
             ring(self,p,radius,0.006,CHROME if luxury or classic else GUN)
     for part in [self,wheel,lever]: batch(part)
 
+func vents(center:Vector3,width:float,vertical:=false) -> void:
+    var frame := Vector3(width,0.071,0.024)
+    if vertical: frame=Vector3(0.061,width,0.024)
+    shell(self,center,frame,BLACK)
+    for i in 4:
+        var offset := (i-1.5)*0.013
+        var p := Vector3(offset,0,0) if vertical else Vector3(0,offset,0)
+        var slat := Vector3(0.005,width*0.85,0.008) if vertical else Vector3(width*0.85,0.005,0.008)
+        box(self,center+p+Vector3.BACK*0.014,slat,GUN)
+
+func knob(p:Vector3,r:float) -> void:
+    oval(self,p,Vector3(r*2,r*2,r),BLACK)
+    ring(self,p+Vector3.BACK*0.008,r,0.002,SILVER)
+    box(self,p+Vector3(0,r*0.55,r*0.51),Vector3(0.004,r*0.48,0.004),CHROME)
+
+func console(trim:Color) -> void:
+    var stack := [0.29,0.39,0.39,0.306,0,0,0.32][model] as float
+    screen_pos = Vector3(stack,-0.288,-0.83)
+    match model:
+        0:
+            # Exposed steel, chrome bezels, pull switches and passenger grab rail.
+            shell(self,Vector3(0.36,-0.32,-0.94),Vector3(0.69,0.235,0.074),trim)
+            for i in 3:
+                var p := Vector3(0.178+i*0.124,-0.273,-0.887)
+                dials.append(p)
+                oval(self,p,Vector3(0.109,0.109,0.025),BLACK)
+                ring(self,p,0.055,0.004,CHROME)
+            for i in 6: knob(Vector3(0.142+0.066*i,-0.38,-0.885),0.019)
+            for x in [0.53,0.88]:
+                box(self,Vector3(x,-0.265,-0.88),Vector3(0.031,0.031,0.14),GUN)
+            box(self,Vector3(0.705,-0.265,-0.81),Vector3(0.38,0.035,0.034),BLACK)
+            box(self,Vector3(0.29,0.17,-1.08),Vector3(0.029,0.88,0.035),trim)
+        1:
+            # Twin vents, inclinometer pod and three sliding heater controls.
+            shell(self,Vector3(stack,-0.37,-0.94),Vector3(0.39,0.41,0.15),RUBBER)
+            screen_pos=Vector3(stack,-0.147,-1.0)
+            shell(self,screen_pos-Vector3.BACK*0.065,Vector3(0.328,0.132,0.124),GUN)
+            for i in [-1,1]:
+                vents(Vector3(stack+i*0.089,-0.258,-0.848),0.166)
+                ring(self,screen_pos+Vector3.RIGHT*i*0.078,0.055,0.003,SILVER)
+            for i in 3:
+                var p := Vector3(stack,-0.328-i*0.036,-0.851)
+                box(self,p,Vector3(0.29,0.014,0.02),BLACK)
+                box(self,p+Vector3(0.075*(i-1),0,0.018),Vector3(0.03,0.025,0.026),SILVER)
+            for i in 6: box(self,Vector3(0.255+0.054*i,-0.463,-0.85),Vector3(0.046,0.049,0.026),BLACK)
+        2:
+            # Wood bezel, inset navigation and dual climate knobs.
+            shell(self,Vector3(stack,-0.355,-0.93),Vector3(0.445,0.44,0.151),trim,0.11)
+            screen_pos.y=-0.258
+            shell(self,screen_pos-Vector3.BACK*0.018,Vector3(0.29,0.187,0.035),BLACK)
+            for i in [-1,1]:
+                vents(Vector3(stack+i*0.177,-0.26,-0.835),0.178,true)
+                knob(Vector3(stack+i*0.134,-0.406,-0.832),0.037)
+                for j in 3: box(wheel,Vector3(i*0.096,0.037-j*0.022,0.033),Vector3(0.04,0.015,0.009),GUN)
+            for i in 4: box(self,Vector3(stack+(i-1.5)*0.043,-0.404,-0.833),Vector3(0.038,0.031,0.02),RUBBER)
+        3:
+            # High central display, vertical air outlets and dash-mounted shifter.
+            shell(self,Vector3(stack,-0.378,-0.932),Vector3(0.451,0.417,0.15),RUBBER,0.16)
+            shell(self,screen_pos-Vector3.BACK*0.025,Vector3(0.29,0.176,0.05),BLACK)
+            for side in [-1,1]:
+                vents(Vector3(stack+side*0.193,-0.298,-0.846),0.222,true)
+                for j in 3:
+                    box(self,Vector3(stack+side*0.144,-0.235-j*0.048,-0.828),Vector3(0.026,0.041,0.019),SILVER)
+            box(self,Vector3(stack,-0.407,-0.844),Vector3(0.24,0.011,0.024),BLACK)
+            for i in 5: box(self,Vector3(stack+(i-2)*0.049,-0.445,-0.84),Vector3(0.043,0.022,0.02),GUN)
+        6:
+            # Cab-over utility shelf and compact trip computer.
+            shell(self,Vector3(stack,-0.36,-0.934),Vector3(0.328,0.391,0.148),trim)
+            vents(Vector3(stack,-0.207,-0.849),0.291)
+            shell(self,screen_pos-Vector3.BACK*0.014,Vector3(0.265,0.075,0.03),BLACK)
+            for i in 3: knob(Vector3(stack+(i-1)*0.094,-0.389,-0.841),0.032)
+            shell(self,Vector3(0.726,-0.312,-0.932),Vector3(0.428,0.121,0.038),BLACK)
+            box(self,Vector3(0.72,-0.372,-0.85),Vector3(0.445,0.031,0.19),GUN)
+            box(self,Vector3(0.72,-0.351,-0.766),Vector3(0.445,0.033,0.022),SILVER)
+
+func dial_values() -> Array:
+    var speed:float = car.linear_velocity.length()*3.6
+    var rpm:float = car.motor.rpm
+    var fuel:float = car.condition.fuel/car.condition.CAPACITY*100
+    var temp:float = car.condition.temperature
+    match model:
+        0: return [[speed,160,"km/h"],[fuel,100,"FUEL"],[temp,120,"°C"],[car.condition.health,100,"COND"]]
+        1: return [[rpm,6000,"rpm"],[speed,200,"km/h"]]
+        2: return [[rpm,8000,"rpm"],[speed,240,"km/h"]]
+        5: return [[speed,160,"km/h"],[rpm,10000,"rpm"]]
+        6: return [[speed,160,"km/h"],[rpm,6000,"rpm"]]
+    return []
+
 func draw_panel() -> void:
     if not active: return
     var light := Color.hex(LIGHT[model])
-    var speed:float = car.linear_velocity.length()*3.6
-    var gear:String = str(car.transmission.selector if car.transmission.automatic else car.motor.gear)
+    var gear := str(car.transmission.selector if car.transmission.automatic else car.motor.gear)
+    var readings := dial_values()
     for i in dials.size():
         var p := dials[i]
         if view.is_position_behind(to_global(p)): continue
         var center := project(p)
-        var r := center.distance_to(project(p+Vector3.RIGHT*radius))
+        var small := model==0 and i>0
+        var r := center.distance_to(project(p+Vector3.RIGHT*(0.055 if small else radius)))
         if r>150 or r<10: continue
-        var value:float = speed if i==0 else car.motor.rpm
-        var limit := 160.0 if i==0 else 6000.0
-        for tick in 21:
-            var dir := Vector2.RIGHT.rotated(2.36+tick*0.2356)
-            overlay.draw_line(center+dir*r*(0.72 if tick%5==0 else 0.84),center+dir*r*0.93,light,2)
-            if tick%5==0:
-                draw_text(center+dir*r*0.55,str(roundi(tick*limit/(20 if i==0 else 20000))),36,10,light)
+        var value:float = readings[i][0]
+        var limit:float = readings[i][1]
+        var unit:String = readings[i][2]
+        var count := 8 if small else 20
+        if model==2: overlay.draw_arc(center,r*0.93,2.36,7.07,40,Color("#7fb4ec"),3,true)
+        for tick in count+1:
+            var dir := Vector2.RIGHT.rotated(2.36+tick*4.712/count)
+            var ink := Color.CORAL if unit=="rpm" and tick>=count*0.8 else light
+            overlay.draw_line(center+dir*r*(0.72 if tick%5==0 else 0.84),center+dir*r*0.93,ink,2,true)
+            if not small and tick%5==0:
+                draw_text(center+dir*r*0.55,str(roundi(tick*limit/(20 if unit!="rpm" else 20000))),36,10,light)
         var needle := Vector2.RIGHT.rotated(2.36+4.712*clampf(value/limit,0,1))
-        overlay.draw_line(center,center+needle*r*0.76,Color.CORAL,3)
-        overlay.draw_circle(center,4,SILVER)
-        draw_text(center+Vector2.DOWN*r*0.49,"km/h" if i==0 else "×1000",58,10,light)
+        overlay.draw_line(center,center+needle*r*0.76,Color.CORAL,3,true)
+        overlay.draw_circle(center,3,SILVER)
+        draw_text(center+Vector2.DOWN*r*0.49,"×1000" if unit=="rpm" else unit,58,10,light)
+    if model==0: return
     if model==3 and not view.is_position_behind(to_global(dash_pos)):
-        draw_text(project(dash_pos),"%s    %03d km/h     %.1f L"%[gear,speed,car.condition.fuel],300,20,light)
-    if model!=5 and not view.is_position_behind(to_global(screen_pos)):
-        var at := project(screen_pos)
-        draw_text(at+Vector2.UP*11,world.career.FLEET[model],148,14,CHROME)
-        draw_text(at+Vector2.DOWN*11,"%s   %.1f L   %d°C"%[gear,car.condition.fuel,car.condition.temperature],155,13,light)
+        var anchor := project(dash_pos)
+        var scale_ := anchor.distance_to(project(dash_pos+Vector3.RIGHT*0.3))/126
+        overlay.draw_set_transform(anchor,0,Vector2.ONE*scale_)
+        draw_text(Vector2(-93,0),gear,36,16,CHROME)
+        draw_text(Vector2(-36,0),"%d"%roundi(car.linear_velocity.length()*3.6),82,32,light)
+        draw_text(Vector2(10,5),"km/h",48,12,light)
+        for j in 10:
+            overlay.draw_rect(Rect2(42+j*7,-6,5,12),light if j<roundi(car.condition.fuel/car.condition.CAPACITY*10) else GUN)
+        overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+    if view.is_position_behind(to_global(screen_pos)): return
+    var at := project(screen_pos)
+    var k := at.distance_to(project(screen_pos+Vector3.RIGHT*0.1))/53
+    overlay.draw_set_transform(at,0,Vector2.ONE*k)
+    match model:
+        1:
+            for side in [-1,1]:
+                var angle:float = car.global_rotation.z if side<0 else car.global_rotation.x
+                var c := Vector2(41*side,0)
+                var line := Vector2.RIGHT.rotated(-angle)*22
+                overlay.draw_circle(c,26,BLACK)
+                overlay.draw_line(c-line,c+line,light,2,true)
+                draw_text(c+Vector2.UP*12,"ROLL" if side<0 else "PITCH",48,9,CHROME)
+                draw_text(c+Vector2.DOWN*12,"%d°"%roundi(rad_to_deg(angle)),48,11,light)
+        2:
+            var delta_pos:Vector2 = world.map.destination-Vector2(car.position.x,car.position.z)
+            var front:Vector3 = car.global_basis.z
+            var angle := Vector2(front.x,front.z).angle_to(delta_pos)
+            var dir := Vector2.UP.rotated(angle)
+            overlay.draw_circle(Vector2(-38,0),25,GUN)
+            overlay.draw_colored_polygon([Vector2(-38,0)+dir*21,Vector2(-38,0)-dir*13+dir.orthogonal()*11,Vector2(-38,0)-dir*13-dir.orthogonal()*11],CYAN)
+            draw_text(Vector2(26,-10),world.map.title,83,13,CHROME)
+            draw_text(Vector2(26,10),"%d m"%delta_pos.length(),83,14,light)
+        3:
+            draw_text(Vector2(0,-20),"THROTTLE",120,12,CHROME)
+            for j in 12:
+                overlay.draw_rect(Rect2(-57+j*10,-5,7,11),light if j<roundi(absf(car.motor.throttle)*12) else GUN)
+            draw_text(Vector2(0,22),"%d rpm"%car.motor.rpm,120,13,light)
+        5: draw_text(Vector2.ZERO,"%s   %.1f L"%[gear,car.condition.fuel],96,13,light)
+        6: draw_text(Vector2.ZERO,"%s  %.1f L  %d°C"%[gear,car.condition.fuel,car.condition.temperature],133,14,light)
+    overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
 func _unhandled_input(_event:InputEvent) -> void:
     pass

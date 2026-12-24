@@ -235,7 +235,25 @@ func _ready() -> void:
         check(pad.vertical_gate,"cockpit controls avoid center console")
         check(audio.model==idx and audio.stream.loop and audio.stream.get_length()>1,"engine loop "+str(idx))
         streams[audio.stream.resource_path]=true
+        if idx!=4:
+            var gauges:Array = ui.fleet.dial_values()
+            check(gauges.size()==ui.fleet.dials.size() and gauges.size()==[4,2,2,0,0,2,2][idx],"cluster layout "+str(idx))
+            if idx==0:
+                check(is_equal_approx(gauges[1][0],v.condition.fuel/v.condition.CAPACITY*100) and gauges[2][0]==v.condition.temperature and gauges[3][0]==v.condition.health,"UAZ auxiliary instruments")
+            if idx in [1,2,5,6]:
+                var speed_index := 1 if idx in [1,2] else 0
+                v.linear_velocity=Vector3.BACK*10
+                gauges=ui.fleet.dial_values()
+                check(is_equal_approx(gauges[speed_index][0],36) and gauges[1-speed_index][0]==v.motor.rpm,"speed and RPM "+str(idx))
+                v.linear_velocity=Vector3.ZERO
+        elif not v.motor.running:
+            ui.perform("Start")
+            check(v.motor.running,"Prius 30 display powered")
         await capture("09-model"+str(idx))
+        if idx==4:
+            v.motor.stop_engine()
+            for frame in 3: await get_tree().process_frame
+            check(not audio.playing,"release engine audio before changing model")
     check(streams.size()==7,"unique fleet recordings")
     ui.perform("Controls")
     check(SettingsMenu.opened and SettingsMenu.active_tab=="Controls","controls shortcut")

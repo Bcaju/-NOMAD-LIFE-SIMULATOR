@@ -5,6 +5,7 @@ const PRICE := [0, 38000, 48000, 18000, 24000, 9000, 21000]
 const POWER := [1.0, 1.18, 1.3, 0.86, 0.96, 0.69, 0.94]
 const SPECIES := ["Sheep", "Goat", "Horse", "Cattle", "Camel"]
 const SITES := {
+    "Wash":Vector2(20,-84),
     "Capital":Vector2(8,-5400), "Hotel":Vector2(-25,-5380), "Cafe":Vector2(-28,-5420), "Station":Vector2(6,-5310),
     "Town": Vector2(24, -95), "Garage": Vector2(12, -95),
     "Fuel": Vector2(8, -65), "Lake": Vector2(-120, 189),
@@ -78,11 +79,12 @@ func site(action: String) -> String:
 
 func perform(action: String, pos: Vector2, speed: float, walking: bool) -> String:
     target = site(action)
+    if action=="Wash" and pos.distance_to(SITES.Garage)>18: target="Wash"
     if pos.distance_to(SITES[target]) > 18:
         return "GPS → " + target
     if speed >= 0.5:
         return "Stop first"
-    if target in ["Fuel","Garage"] and (walking or car.motor.running):
+    if target in ["Fuel","Garage","Wash"] and (walking or car.motor.running):
         return "Park in vehicle • engine off"
     var day := floori(life.clock / 240.0)
     if action in FLEET:

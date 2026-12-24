@@ -10,6 +10,7 @@ const UI := {
     "RESET DEFAULTS":"АНХНЫ ТОХИРГОО","RESUME GAME":"ҮРГЭЛЖЛҮҮЛЭХ","Quality":"Чанар","Very Low":"Маш бага","Low":"Бага","Medium":"Дунд","High":"Өндөр","Ultra":"Дээд",
     "Resolution":"Нягтаршил","Terrain quality":"Газрын дүрслэл","Render scale (%)":"Дүрслэлийн хувь","FPS limit":"Кадрын хязгаар","Unlimited":"Хязгааргүй","Shadow distance":"Сүүдрийн зай","Texture filtering":"Гадаргууны шүүлтүүр",
     "Performance mode":"Хэмнэлттэй горим","Render distance":"Харагдах зай","Shadows":"Сүүдэр","Fog":"Манан","Anti-aliasing":"Ирмэг толийлгох","OFF":"Унтраах",
+    "Touch size":"Товчны хэмжээ","Wheel inset":"Хүрдний зай","Pedal lift":"Дөрөөний өндөр","Wipers":"Шил арчигч",
     "Steering sensitivity":"Жолооны мэдрэмж","Control opacity":"Товчны тодрол","Clutch release speed":"Авцуулах хурд","Mobile controls":"Мэдрэгчтэй удирдлага","View":"Харах горим",
     "Orbit":"Тойрох","Cockpit":"Салон","Bumper":"Гупер","Top":"Дээрээс","Cinematic":"Кино","Field of view":"Харах өнцөг","Look sensitivity":"Камерын мэдрэмж",
     "Distance (m)":"Зай (м)","Height (m)":"Өндөр (м)","Smoothing":"Зөөлрүүлэлт","Auto recenter":"Автомат төвлөрөл","Terrain collision":"Газартай мөргөлдөх","Invert horizontal":"Хэвтээ урвуулах","Invert vertical":"Босоо урвуулах","Touch orbit":"Хуруугаар эргүүлэх",

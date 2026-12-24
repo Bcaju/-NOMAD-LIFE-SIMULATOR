@@ -273,7 +273,7 @@ func _process(delta: float) -> void:
     update_flock(hour)
     hour = 0
     for key in buildings: buildings[key].visible = state[key]
-    for key in clothing: clothing[key].visible = state.female if key=="Hair" else state[key]
+    for key in clothing: clothing[key].visible = state.female if key=="Hair" else state[key] and Settings.values["wear_"+key]
     chair.visible = state.Chair
     cabin_light.visible = state.power>1 or state.heat>0
     danger.visible = household.event()=="Fire"

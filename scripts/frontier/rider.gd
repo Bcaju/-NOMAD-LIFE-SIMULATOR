@@ -3,6 +3,7 @@ extends CharacterBody3D
 var car
 var camera := Camera3D.new()
 var walking := false
+var first_person := false
 var mounted := false
 var horse := Node3D.new()
 var controls := HBoxContainer.new()
@@ -68,6 +69,13 @@ func setup(world, layer: CanvasLayer) -> void:
         buttons.append(button)
     set_walking(false)
 
+func set_view(first:bool) -> void:
+    first_person=first
+    body.visible=not first
+    camera.position=Vector3(0,1.61+(0.68 if mounted else 0.0),-0.18) if first else Vector3(0,4 if mounted else 3,5)
+    camera.rotation.x=-0.075 if first else -0.31
+    camera.reset_physics_interpolation()
+
 func set_walking(value: bool) -> void:
     walking = value
     visible = value
@@ -89,16 +97,14 @@ func set_walking(value: bool) -> void:
     car.actions.visible = not value and not get_parent().has_method("build_screen")
     if value:
         if car.transmission.automatic: car.transmission.switch(car,true)
-        car.freeze = true
-        car.linear_velocity = Vector3.ZERO
-        car.angular_velocity = Vector3.ZERO
+        car.park_for_walk(true)
         car.engine_force = 0
         car.parking_brake = true
         car.motor.stop_engine()
         car.get_node("Visual").set_cockpit(false)
         camera.make_current()
     else:
-        car.freeze = false
+        car.park_for_walk(false)
         car.get_node("Camera").resume_driving()
 
 func toggle() -> String:
@@ -132,7 +138,7 @@ func mount() -> void:
     mounted = not mounted
     horse.visible = mounted
     body.position.y = 0.68 if mounted else 0.0
-    camera.position.y = 4 if mounted else 3
+    set_view(first_person)
 
 func held(index: int, key: Key) -> float:
     return 1.0 if buttons[index].button_pressed or Input.is_physical_key_pressed(key) else 0.0
@@ -159,7 +165,10 @@ func _physics_process(delta: float) -> void:
     velocity.y -= 20 * delta
     move_and_slide()
     stride += delta * absf(speed) * 2
-    legs[0].rotation.x = sin(stride) * 0.42 if speed else 0.0
+    var airborne := not is_on_floor() and not mounted
+    legs[0].rotation.x = 0.63 if airborne else sin(stride)*(0.65 if speed>5 else 0.42) if speed else 0.0
+    body.rotation.x=lerpf(body.rotation.x,-0.16 if airborne or speed>5 else 0.0,minf(delta*9,1.0))
+    if first_person: camera.position.y=1.61+(0.68 if mounted else 0.0)+(0.025*sin(stride*2) if speed and not airborne else 0.0)
     legs[1].rotation.x = -legs[0].rotation.x
     if position.y < -80 or maxf(absf(position.x), absf(position.z)) > 9990:
         position = car.position + Vector3.UP * 3

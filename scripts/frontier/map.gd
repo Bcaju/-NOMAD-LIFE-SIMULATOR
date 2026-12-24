@@ -90,6 +90,7 @@ func _draw() -> void:
     draw_circle(origin+Vector2(-120,220)*k,34*k,WATER)
     draw_circle(origin+Vector2(-460,20)*k,78*k,Color("#aed5a6"))
     draw_rect(Rect2(origin+Vector2(1,-114)*k,Vector2(38,56)*k),Color("#ccd0ce"))
+    draw_line(origin+Vector2(world.terrain.road_center(-76),-76)*k,origin+Vector2(2,-76)*k,Color.WHITE,maxf(4,k*6))
     for key in ["Garage","Town"]:
         draw_rect(Rect2(origin+(world.career.SITES[key]-Vector2(5,17))*k,Vector2(10,6)*k),Color("#98a6ad"))
     for line in 3:

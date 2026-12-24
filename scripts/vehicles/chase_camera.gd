@@ -67,7 +67,7 @@ func free_touch(pos: Vector2) -> bool:
         return false
     var mobile := vehicle.get_node_or_null("MobileControls")
     if mobile != null and Settings.values["mobile_controls"]:
-        for key in ["wheel_area", "clutch_area", "brake_area", "gas_area", "gear_area"]:
+        for key in ["hand_area", "wheel_area", "clutch_area", "brake_area", "gas_area", "gear_area"]:
             var area: Rect2 = mobile.get(key)
             if area.has_point(pos):
                 return false

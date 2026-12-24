@@ -9,6 +9,7 @@ const LENS := Color("#cedfeb")
 const RED := Color("#bc2332")
 var surfaces := {}
 var rims := []
+var second_gen := false
 const RUBBER := Color("#242427")
 
 func face(col:Color,a:Vector3,b:Vector3,c:Vector3,out:Vector3) -> void:
@@ -34,11 +35,11 @@ func finish(parent:Node3D) -> void:
     for col in surfaces:
         var st:SurfaceTool=surfaces[col]
         var mat := StandardMaterial3D.new()
-        mat.albedo_color=col
+        mat.albedo_color=Color("#5997b4") if second_gen and col==WHITE else col
         mat.roughness=0.18 if col in [GLASS,LENS,METAL] else 0.39
         mat.metallic=0.53 if col==METAL else 0.12
         mat.emission_enabled=true
-        mat.emission=col
+        mat.emission=mat.albedo_color
         mat.emission_energy_multiplier=0.63 if col in [RED,LENS] else 0.17
         st.set_material(mat)
         st.generate_normals()
@@ -81,6 +82,7 @@ func roof_row(i:int,s:float) -> Array:
     var r:Array=ROOF[i]
     var z:float=r[0]
     var h:float=r[1]
+    if second_gen: h+=[0,0.01,0.04,0.06,0.09,0.09,0.086,0.072,0.058,0.05,0.03,0.02,0,0,0][i]
     var w:float=r[2]
     var row := side_row(z,s)
     var shoulder:Vector3=row[4]
@@ -148,7 +150,17 @@ func end_panel(front:bool,s:float) -> void:
     var center := point(z,0,-0.02)
     for j in chain.size()-1: face(WHITE,center,chain[j],chain[j+1],out)
     face(WHITE,center,chain[0],point(z,0,-0.38),out)
-    if front:
+    if front and second_gen:
+        quad(BLACK,point(2.291,0,-0.26),point(2.291,s*0.543,-0.26),point(2.291,s*0.598,-0.102),point(2.291,0,-0.102),out)
+        quad(GLASS,point(2.293,0,0.073),point(2.293,s*0.405,0.115),point(2.293,s*0.464,0.181),point(2.293,0,0.159),out)
+        var tip := point(2.305,s*0.469,0.071)
+        var corner := point(2.305,s*0.803,0.109)
+        var crown := point(2.305,s*0.783,0.254)
+        face(LENS,tip,corner,crown,out)
+        face(LENS,corner,crown,point(1.88,s*1.025,0.333),Vector3.RIGHT*s)
+        oval(point(2.318,s*0.683,0.152),Vector3(0.066,0.043,0.019),Color.WHITE)
+        oval(point(2.294,s*0.706,-0.173),Vector3(0.055,0.055,0.019),METAL)
+    elif front:
         quad(BLACK,point(2.288,0,-0.32),point(2.288,s*0.684,-0.32),point(2.288,s*0.524,-0.048),point(2.288,0,-0.048),out)
         for i in 4:
             var y := -0.295+i*0.061
@@ -178,7 +190,8 @@ func end_panel(front:bool,s:float) -> void:
         quad(LENS,point(-2.3,s*0.668,0.17),point(-2.3,s*0.802,0.19),point(-2.3,s*0.795,0.35),point(-2.3,s*0.695,0.36),out)
         quad(WHITE,point(-2.29,0,-0.08),point(-2.29,s*0.256,-0.08),point(-2.29,s*0.256,0.057),point(-2.29,0,0.057),out)
 
-func build(car:Node3D) -> void:
+func build(car:Node3D,older:=false) -> void:
+    second_gen=older
     for s in [-1,1]:
         skin(s)
         end_panel(true,s)
@@ -188,7 +201,7 @@ func build(car:Node3D) -> void:
     oval(Vector3(0,0.129,2.321),Vector3(0.014,0.049,0.008),METAL)
     oval(Vector3(0,0.144,2.321),Vector3(0.058,0.009,0.008),METAL)
     oval(Vector3(0,0.579,-2.217),Vector3(0.928,0.032,0.147),WHITE)
-    oval(Vector3(0,1.151,-0.82),Vector3(0.018,0.127,0.021),BLACK)
+    oval(Vector3(0,1.227 if second_gen else 1.151,-0.82),Vector3(0.018,0.127,0.021),BLACK)
     finish(self)
     for key in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
         var axle := car.get_node(key)
@@ -210,7 +223,7 @@ func build(car:Node3D) -> void:
                 quad(RUBBER,axis*l.x+u*l.y,axis*l.x+v*l.y,axis*r.x+v*r.y,axis*r.x+u*r.y,axis*(r.y-l.y)+u*(l.x-r.x))
             face(BLACK,p,p+u*0.249,p+v*0.249,axis)
             quad(METAL,p+u*0.23,p+v*0.23,p+v*0.25,p+u*0.25,axis)
-            if i%12<5:
+            if (i%10<6 if second_gen else i%12<5):
                 var o := p+axis*0.004
                 quad(WHITE,o+u*0.05,o+v*0.05,o+v*0.238,o+u*0.238,axis)
         oval(p,Vector3(0.019,0.069,0.069),METAL)

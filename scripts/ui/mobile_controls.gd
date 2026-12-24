@@ -8,6 +8,7 @@ var steering_input: float = 0.0
 var fingers: Dictionary = {}
 var surface: Control
 
+var hand_area:Rect2
 var wheel_area: Rect2
 var clutch_area: Rect2
 var brake_area: Rect2
@@ -42,7 +43,14 @@ func _ready() -> void:
     surface.draw.connect(draw_controls)
 
     get_viewport().size_changed.connect(layout_controls)
+    Settings.changed.connect(layout_controls)
     layout_controls()
+
+func resize_area(area:Rect2,factor:float,offset:Vector2) -> Rect2:
+    return Rect2(area.get_center()+offset-area.size*factor*0.5,area.size*factor)
+
+func hand_held() -> bool:
+    return fingers.values().has("hand")
 
 func use_vertical_gate() -> bool:
     return vehicle.transmission.hybrid or vehicle.get_node("Camera").mode==1
@@ -87,6 +95,16 @@ func layout_controls() -> void:
             gear_area = Rect2(Vector2(w-88*unit,h-417*unit),Vector2(65,278)*unit)
     else:
         clutch_area.position.x -= 9*unit
+    var scale_ := clampf(float(Settings.values.touch_size)*0.01,0.75,1.1)
+    var lift := clampf(Settings.values.pedal_lift,0,36)*unit
+    wheel_area=resize_area(wheel_area,scale_,Vector2(clampf(Settings.values.wheel_inset,0,70)*unit,0))
+    gas_area=resize_area(gas_area,scale_,Vector2.UP*lift)
+    brake_area=resize_area(brake_area,scale_,Vector2.UP*lift)
+    if not last_auto: clutch_area=resize_area(clutch_area,scale_,Vector2.UP*lift)
+    gear_area.position.y-=lift
+    var height := 211 if not last_auto else (202 if vertical_gate else 273)
+    hand_area=Rect2(Vector2(w-302*unit,h-height*unit-lift),Vector2(72,66)*unit)
+    if last_auto and vertical_gate: hand_area.position.x=w-193*unit
     var p := gear_area.position
     var s := gear_area.size
 
@@ -163,7 +181,9 @@ func _input(event: InputEvent) -> void:
 func begin_touch(id: int, pos: Vector2) -> void:
     var target := ""
 
-    if wheel_area.has_point(pos):
+    if hand_area.has_point(pos):
+        target="hand"
+    elif wheel_area.has_point(pos):
         target = "wheel"
     elif clutch_area.has_point(pos):
         target = "clutch"
@@ -287,6 +307,8 @@ func draw_controls() -> void:
         label(wheel_area,"TILT",Color.WHITE)
         surface.draw_line(c+Vector2(-r,35),c+Vector2(r,35),EDGE,4)
         surface.draw_circle(c+Vector2(-steering_input*r,35),10,MINT)
+    plate(hand_area,Color("#944632") if hand_held() else BASE,EDGE)
+    label(hand_area,"(P)",Color.WHITE,21)
     draw_pedal(brake_area,"STOP",braking,Color("#ff907a"))
     draw_pedal(gas_area,"GAS",gas,MINT)
     plate(gear_area,BASE,EDGE)

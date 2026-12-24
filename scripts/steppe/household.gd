@@ -58,7 +58,7 @@ func tick(dt: float) -> void:
     s.water = maxf(0,s.water - dt * (0.2 if event() == "Drought" else 0.08))
     s.heat = maxf(0,s.heat-dt)
     var protected_here: bool = inside and (s.heat > 0 or s.House)
-    var insulation := int(s.Deel)+int(s.Hat)+int(s.Boots)
+    var insulation := int(s.Deel and Settings.values.wear_Deel)+int(s.Hat and Settings.values.wear_Hat)+int(s.Boots and Settings.values.wear_Boots)
     s.warmth = clampf(s.warmth + dt * (-0.34 + insulation*0.1 if cold and not protected_here else 0.4),0,100)
     rider.stamina = 0.55 if minf(s.water,minf(s.hunger,s.warmth)) < 15 else 1.0
     if s.Solar and fmod(life.clock / 240 + 0.35,1.0) > 0.25 and fmod(life.clock / 240 + 0.35,1.0) < 0.75:

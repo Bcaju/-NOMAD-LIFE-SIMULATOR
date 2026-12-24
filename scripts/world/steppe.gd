@@ -127,6 +127,9 @@ func climate() -> void:
     env.fog_density = 0.012 if kind == 2 else 0.0015
     var hour: float = fmod(life.clock / life.DAY + 0.35, 1.0)
     var daylight := maxf(0, -cos(hour * TAU))
+    $World/Sun.rotation_degrees.x=-18.0-daylight*72.0
+    $World/Sun.light_color=Color("#ffb981").lerp(Color.WHITE,smoothstep(0.0,0.6,daylight))
+    env.fog_enabled=(Settings.values.fog or kind==2) and not Settings.values.performance_mode
     $World/Sun.light_energy = (0.25 + daylight) * (1.0 if kind == 0 else 0.6)
     env.background_energy_multiplier = 0.25 + daylight * 0.75
     env.ambient_light_energy = 0.3 + daylight * 0.35

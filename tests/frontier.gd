@@ -21,7 +21,7 @@ func _ready() -> void:
     check(not w.rider.walking, "moving exit rejected")
     v.linear_velocity = Vector3.ZERO
     w.choose("Exit / Enter")
-    check(w.rider.walking and v.freeze and w.rider.camera.current, "safe exit")
+    check(w.rider.walking and v.parked and v.sleeping and w.rider.camera.current, "safe exit")
     c.perform("Horse",c.SITES.Market,0,true)
     w.choose("Horse")
     check(w.rider.mounted, "mount")
@@ -40,7 +40,7 @@ func _ready() -> void:
     check(w.following and old_sheep != w.sheep[0].position,"sheep follow")
     w.rider.position = v.position + Vector3.RIGHT * 2
     w.choose("Exit / Enter")
-    check(not w.rider.walking and not v.freeze and v.parking_brake, "enter vehicle")
+    check(not w.rider.walking and not v.parked and not v.freeze and v.parking_brake, "enter vehicle")
     c.perform("Loan",c.SITES.Town,0,false)
     c.perform("Loan",c.SITES.Town,0,false)
     check(w.life.cash == 20000 and c.data.debt == 22000,"single loan")

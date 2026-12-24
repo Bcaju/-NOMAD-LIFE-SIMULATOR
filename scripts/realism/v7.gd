@@ -30,6 +30,10 @@ func after_build() -> void:
     progress.home = household
     add_child(region)
     region.setup(self)
+    var district = preload("res://scripts/realism/district.gd").new()
+    district.name="District"
+    add_child(district)
+    district.setup(self)
     $UAZ.saving.connect(progress.save)
     $UAZ.loaded.connect(progress.restore)
     build_screen()

@@ -156,6 +156,15 @@ func _process(delta: float) -> void:
     var angle := rad_to_deg(atan2(-local.x, local.z))
     var direction := "Ahead" if absf(angle) < 12 else ("Right" if angle > 0 else "Left")
     var route := "%s • %s %dm %s %.0f°" % [life.TASK[life.stage], life.NAMES[life.ROUTE[life.stage]], offset.length(), direction, absf(angle)]
+    if Settings.values.language == "mn":
+        var names := ["Гэр","Нуур","Зах"]
+        var tasks := ["Ажил авах","Ус авах","Мал усалж сүү ачих","Сүү зарах"]
+        direction = "Чигээрээ" if absf(angle)<12 else ("Баруун" if angle>0 else "Зүүн")
+        route = "%s • %s %dм %s %.0f°" % [tasks[life.stage],names[life.ROUTE[life.stage]],offset.length(),direction,absf(angle)]
+        info.text = "%s • %s • %s (%d)\n₮%d • Хонь %d • Эрч хүч %d • Түвшин %d\n%s" % [
+            ["Хавар","Зун","Намар","Өвөл"][life.season()],["Цэлмэг","Бороо","Манан","Цас"][life.weather()],
+            tr(convoy.status),convoy.peers.size(),life.cash,life.herd,life.energy,1+mini(life.deliveries,10),tr(notice) if notice_time>0 else route]
+        return
     info.text = "%s • %s • %s (%d)\n₮%d • Sheep %d • Energy %d • Lv %d\n%s" % [
         life.SEASONS[life.season()], life.WEATHER[life.weather()], convoy.status, convoy.peers.size(),
         life.cash, life.herd, life.energy, 1 + mini(life.deliveries, 10), notice if notice_time > 0 else route]
@@ -170,7 +179,7 @@ func load_location(config: ConfigFile) -> void:
     var yaw = config.get_value("steppe", "yaw", 0.0)
     if not point is Vector2 or not point.is_finite():
         return
-    if absf(point.x) > 4994 or absf(point.y) > 4994 or not yaw is float or not is_finite(yaw):
+    if absf(point.x) > 9994 or absf(point.y) > 9994 or not yaw is float or not is_finite(yaw):
         return
     var spawn := ground(point) + Vector3.UP * 1.5
     terrain.update_chunks(spawn)

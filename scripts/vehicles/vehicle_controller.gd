@@ -13,6 +13,7 @@ signal saving(config: ConfigFile)
 signal loaded(config: ConfigFile)
 var weather_grip := 1.0
 var actions: CanvasLayer
+var transmission = preload("res://scripts/realism/drivetrain.gd").new()
 var drive_power := 1.0
 var tyre_grip := 1.0
 var hud_timer := 0.0
@@ -25,6 +26,9 @@ var lamps: Array[SpotLight3D] = []
 var drive_mode: int = 0
 
 func _ready() -> void:
+    max_contacts_reported = 4
+    saving.connect(transmission.save)
+    loaded.connect(transmission.restore)
     for x in [-0.7, 0.7]:
         var lamp := SpotLight3D.new()
         lamp.position = Vector3(x, 0.55, 2.25)
@@ -162,6 +166,7 @@ func _physics_process(delta: float) -> void:
         keyboard_clutch, mobile_controls.clutch
     )
 
+    transmission.tick(self,delta,gas)
     motor.throttle = gas
     motor.clutch = clutch_input
 
@@ -201,10 +206,17 @@ func _physics_process(delta: float) -> void:
     var driven_wheels := 2.0 if drive_mode == 0 else 4.0
 
     engine_force = (
-        motor.wheel_torque * range_ratio * condition.power_factor() * drive_power
+        motor.wheel_torque * range_ratio * condition.power_factor() * drive_power * (1.0 - transmission.damage * 0.004)
         / 0.38 / driven_wheels
     )
 
+    if transmission.locked:
+        var diff := clampf((rear_left.get_rpm()-rear_right.get_rpm())*3,-350,350)
+        rear_left.engine_force = engine_force - diff
+        rear_right.engine_force = engine_force + diff
+    else:
+        rear_left.engine_force = engine_force
+        rear_right.engine_force = engine_force
     brake = maxf(
         45.0 if braking else 0.0,
         mobile_controls.braking * 45.0
@@ -334,6 +346,14 @@ func update_hud() -> void:
     elif motor.gear == -1:
         gear_text = "R"
 
+    gear_text += " AT" if transmission.automatic else " MT"
+    if transmission.locked: gear_text += " • LOCK"
+    if Settings.values.language == "mn":
+        hud.text = "NOMAD LIFE SIMULATOR\nХурд %.1f км/ц\nЭргэлт %.0f\nАраа %s\nХөтлөгч %s\nАвцуулах %.0f%%\nМотор %s\n%s%s\n%.1f л • %.0f°C • %.0f%%" % [
+            linear_velocity.length()*3.6,motor.rpm,gear_text,drive_modes[drive_mode],clutch_input*100.0,
+            "Асаалттай" if motor.running else "Унтарсан",tr(surface_name)," • P" if parking_brake else "",
+            condition.fuel,condition.temperature,condition.health]
+        return
     hud.text = (
         "NOMAD LIFE SIMULATOR\n"
         + "Speed: %.1f km/h\n" % (linear_velocity.length() * 3.6)
@@ -394,7 +414,7 @@ func update_surface_physics() -> void:
             continue
         var point := wheel.get_contact_point()
         var kind: int = terrain.surface_at(point.x, point.z)
-        wheel.wheel_friction_slip = 10.5 * SurfaceProfile.GRIP[kind] * weather_grip * tyre_grip
+        wheel.wheel_friction_slip = 10.5 * SurfaceProfile.GRIP[kind] * weather_grip * tyre_grip * transmission.grip(kind)
         resistance += SurfaceProfile.RESISTANCE[kind]
         counts[kind] += 1
         grounded += 1

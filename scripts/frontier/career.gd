@@ -5,6 +5,7 @@ const PRICE := [0, 38000, 48000, 18000, 24000, 9000]
 const POWER := [1.0, 1.18, 1.3, 0.86, 0.96, 0.69]
 const SPECIES := ["Sheep", "Goat", "Horse", "Cattle", "Camel"]
 const SITES := {
+    "Capital":Vector2(8,-5400), "Hotel":Vector2(-25,-5380), "Cafe":Vector2(-28,-5420), "Station":Vector2(6,-5310),
     "Town": Vector2(24, -95), "Garage": Vector2(12, -95),
     "Fuel": Vector2(8, -65), "Lake": Vector2(-120, 189),
     "Ger": Vector2(150, 50), "Market": Vector2(48, 330),

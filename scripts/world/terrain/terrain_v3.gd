@@ -5,9 +5,9 @@ const SurfaceProfile = preload("res://scripts/world/surfaces/surface_profile.gd"
 func surface_at(x: float, z: float) -> int:
     return SurfaceProfile.classify(x, z)
 
-const MAP_SIZE := 10000.0
+const MAP_SIZE := 20000.0
 const CHUNK_SIZE := 100.0
-const CHUNK_COUNT := 100
+const CHUNK_COUNT := 200
 const RESOLUTION := 25
 
 var mountains := FastNoiseLite.new()
@@ -20,8 +20,17 @@ var vehicle: Node3D
 var previous_chunk := Vector2i(-999, -999)
 var previous_radius := -1
 var previous_quality := -1
+var grass_material := ShaderMaterial.new()
 
 func _ready() -> void:
+    var sway := Shader.new()
+    sway.code = """shader_type spatial;
+    render_mode diffuse_lambert, specular_disabled;
+    void vertex(){
+        VERTEX.x += max(0.0,VERTEX.y)*sin(TIME*2.1+MODEL_MATRIX[3].x)*0.4;
+    }
+    void fragment(){ ALBEDO=vec3(0.35,0.43,0.19); }"""
+    grass_material.shader = sway
     mountains.seed = 2026
     mountains.frequency = 0.0025
     mountains.fractal_octaves = 2
@@ -44,7 +53,7 @@ func _ready() -> void:
     ))
 
     print("TERRAIN V3 READY")
-    print("Map: 10000 x 10000 meters")
+    print("Map: 20000 x 20000 meters")
 
 func road_center(z: float) -> float:
     return (
@@ -253,7 +262,7 @@ func build_mesh(key: Vector2i, resolution: int) -> ArrayMesh:
 
 func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     var rng := RandomNumberGenerator.new()
-    key -= Vector2i(45, 45)
+    key -= Vector2i(95, 95)
     rng.seed = 2026 + key.x * 101 + key.y
     var origin := body.position
     var rocks := MultiMesh.new()
@@ -287,12 +296,10 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     grass.transform_format = MultiMesh.TRANSFORM_3D
     var blade := PrismMesh.new()
     blade.size = Vector3(0.22, 0.35, 0.18)
-    var green := StandardMaterial3D.new()
-    green.albedo_color = Color(0.35, 0.43, 0.19)
-    blade.material = green
+    blade.material = grass_material
     grass.mesh = blade
     var plants: Array[Transform3D] = []
-    for i in range(36):
+    for i in range(12 if OS.has_feature("mobile") else 36):
         var x := rng.randf_range(4.0, 96.0)
         var z := rng.randf_range(4.0, 96.0)
         if surface_at(origin.x + x, origin.z + z) != 1:

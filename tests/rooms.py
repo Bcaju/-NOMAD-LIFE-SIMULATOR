@@ -25,7 +25,7 @@ async def test():
     a, first = await join()
     room = first["room"]
     b, second = await join(room)
-    others = [await join(room) for _ in range(14)]
+    others = [await join(room) for _ in range(30)]
     extra, refused = await join(room)
     assert "error" in refused
     await extra.close()
@@ -33,6 +33,8 @@ async def test():
     assert "Сайн уу" in (await receive(b, "chat"))["chat"]
     await send(a, op="pose", p=[10, 20, 30, 0])
     assert (await receive(b, "p"))["p"][0] == 10
+    await send(a, op="pose", p=[9000, 20, 30, 0])
+    assert (await receive(a,"error"))["error"] == "Movement rejected"
     await send(a, op="friend", to=second["me"])
     assert (await receive(a, "friend"))["friend"] == second["me"]
     await send(a, op="offer", to=second["me"])
@@ -64,8 +66,21 @@ async def test():
     await send(b, op="rank")
     assert (await receive(b, "rank"))["rank"][0] == first["me"] + " 175"
     print("PASS truck title sale, co-op and ranking")
+    await send(a, op="feed")
+    assert (await receive(b,"ranch"))["ranch"]["feed"] == 1
+    await send(b, op="feed")
+    assert (await receive(b,"ranch"))["ranch"]["feed"] == 2
+    await send(b, op="produce")
+    assert (await receive(b,"ranch"))["ranch"]["revenue"] == 15
+    await send(b, op="produce")
+    assert "cooldown" in (await receive(b,"error"))["error"]
     await asyncio.gather(*(w.close() for w in [a, b] + [x[0] for x in others]))
-    print("PASS 16 clients, capacity, chat, poses, friends, trade, cloud conflict and reconnect")
+    await asyncio.sleep(0.2)
+    a, saved = await join(room,first["token"])
+    assert saved["ranch"] == dict(herd=3,feed=0,revenue=15)
+    await a.close()
+    print("PASS team ranch persistence and movement rejection")
+    print("PASS 32 clients, capacity, chat, poses, friends, trade, cloud conflict and reconnect")
 
 
 asyncio.run(test())

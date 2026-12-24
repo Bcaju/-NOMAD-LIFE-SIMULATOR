@@ -27,3 +27,9 @@ func refuel(liters: float) -> void:
 
 func repair() -> void:
     health = 100.0
+
+func power_factor() -> float:
+    if not can_run():
+        return 0.0
+    var thermal_limit := 1.0 - 0.45 * smoothstep(105.0, 120.0, temperature)
+    return thermal_limit * lerpf(0.4, 1.0, clampf(health / 60.0, 0.0, 1.0))

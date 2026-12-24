@@ -9,6 +9,9 @@ var amplitude: float = 0.0
 @onready var vehicle = get_parent()
 
 func _ready() -> void:
+    if DisplayServer.get_name() == "headless":
+        set_process(false)
+        return
     var generator := AudioStreamGenerator.new()
     generator.mix_rate = sample_rate
     generator.buffer_length = 0.2

@@ -176,6 +176,8 @@ func _ready() -> void:
         check(cam.touches.is_empty() and not cam.dragging and cam.global_position.distance_to(v.global_position)<20,"immediate camera restore")
         for j in 12: await get_tree().physics_frame
         check(not w.rider.walking and cam.current and cam.is_position_in_frustum(v.global_position+Vector3.UP) and w.terrain.vehicle==v,"Porter re-entry camera")
+    var wall = w.get_node("GarageWall")
+    check(wall.position.z+3.2<cam.global_position.z and cam.global_position.z<v.global_position.z,"garage forecourt clear of buildings")
     await capture("07-return")
     v.freeze=true
     v.linear_velocity=Vector3.ZERO
@@ -204,6 +206,7 @@ func _ready() -> void:
         ui.perform(w.career.FLEET[idx])
         for j in 3: await get_tree().process_frame
         check(ui.prius.active if idx==4 else ui.fleet.active and ui.fleet.model==idx,"cabin "+str(idx))
+        check(pad.vertical_gate,"cockpit controls avoid center console")
         check(audio.model==idx and audio.stream.loop and audio.stream.get_length()>1,"engine loop "+str(idx))
         streams[audio.stream.resource_path]=true
         await capture("09-model"+str(idx))

@@ -89,7 +89,9 @@ func _draw() -> void:
     var b := minf(9995,(size.y-origin.y)/k+25)
     draw_circle(origin+Vector2(-120,220)*k,34*k,WATER)
     draw_circle(origin+Vector2(-460,20)*k,78*k,Color("#aed5a6"))
-    draw_rect(Rect2(origin+Vector2(1,-102)*k,Vector2(38,44)*k),Color("#ccd0ce"))
+    draw_rect(Rect2(origin+Vector2(1,-114)*k,Vector2(38,56)*k),Color("#ccd0ce"))
+    for key in ["Garage","Town"]:
+        draw_rect(Rect2(origin+(world.career.SITES[key]-Vector2(5,17))*k,Vector2(10,6)*k),Color("#98a6ad"))
     for line in 3:
         var path := PackedVector2Array()
         var lo := maxf(a,[-9995,-120,-400][line])

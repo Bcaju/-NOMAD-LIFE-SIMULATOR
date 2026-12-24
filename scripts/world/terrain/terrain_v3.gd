@@ -61,7 +61,11 @@ func natural_height(x: float, z: float) -> float:
 
 func terrain_height(x: float, z: float) -> float:
     var center := road_center(z)
-    var distance := absf(x - center)
+    var distance := SurfaceProfile.road_distance(x, z)
+    if z >= -120.0 and z <= 230.0:
+        var branch := center + 65.0 * sin((z + 120.0) * 0.009)
+        if absf(x - branch) < absf(x - center):
+            center = branch
 
     var road_height := (
         mountains.get_noise_2d(center, z) * 35.0
@@ -195,6 +199,16 @@ func build_mesh(key: Vector2i, resolution: int) -> ArrayMesh:
             var wz := origin_z + lz
 
             var height := terrain_height(wx, wz)
+            # Match fine-grid edges to coarse-grid interpolation to avoid LOD cracks.
+            if resolution == RESOLUTION and (x == 0 or x == resolution or z == 0 or z == resolution):
+                var along := lz if x == 0 or x == resolution else lx
+                var lo := floorf(along / 20.0) * 20.0
+                var hi := minf(lo + 20.0, CHUNK_SIZE)
+                var t := (along - lo) / 20.0
+                if x == 0 or x == resolution:
+                    height = lerpf(terrain_height(wx, origin_z + lo), terrain_height(wx, origin_z + hi), t)
+                else:
+                    height = lerpf(terrain_height(origin_x + lo, wz), terrain_height(origin_x + hi, wz), t)
 
             var normal := Vector3(
                 terrain_height(wx - 0.5, wz)

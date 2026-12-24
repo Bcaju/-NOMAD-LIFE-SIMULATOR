@@ -24,6 +24,7 @@ Settings="*res://scripts/settings/settings_manager.gd"
 SettingsMenu="*res://scripts/settings/settings_menu.gd"
 
 [rendering]
+textures/vram_compression/import_etc2_astc=true
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

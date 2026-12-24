@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-const INK := Color("#e611202b")
+const INK := Color("#11202be6")
 const MINT := Color("#66efc5")
 var w
 var car
@@ -10,6 +10,7 @@ var sheet := PanelContainer.new()
 var sheet_title := Label.new()
 var grid := GridContainer.new()
 var gauge := Label.new()
+var instruments := Label.new()
 var route := Label.new()
 var engine: Button
 var mode: Button
@@ -102,6 +103,16 @@ func setup(world) -> void:
     route.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     route.clip_text = true
     route.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    compact.add_child(instruments)
+    instruments.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    instruments.size = Vector2(166,48)
+    instruments.add_theme_stylebox_override("normal",style(Color("#0a1721"),Color("#45626e")))
+    instruments.add_theme_font_size_override("font_size",17)
+    instruments.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    instruments.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    instruments.modulate = MINT
+    car.get_node("Cockpit").dashboard.hide()
+    car.get_node("Cockpit").tach.hide()
     compact.add_child(cluster)
     anchor(cluster,Control.PRESET_CENTER_BOTTOM,-195,-79,390,58)
     cluster.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -120,7 +131,7 @@ func setup(world) -> void:
     button(walk,"Jump","Jump")
     cabin = button(walk,"Horse","Horse")
     add_child(sheet)
-    sheet.add_theme_stylebox_override("panel",style(Color("#fa10202b"),Color("#668596")))
+    sheet.add_theme_stylebox_override("panel",style(Color("#10202bfa"),Color("#668596")))
     anchor(sheet,Control.PRESET_CENTER,-314,-158,628,316)
     sheet.grow_horizontal = Control.GROW_DIRECTION_BOTH
     sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -139,7 +150,7 @@ func setup(world) -> void:
     box.add_child(grid)
     sheet.hide()
     for item in w.get_children():
-        if item is Label3D:
+        if item is Label3D and item.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
             item.visibility_range_end = 55
             item.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
     car.saving.connect(save_profile)
@@ -225,6 +236,11 @@ func perform(action:String) -> void:
     refresh()
 
 func _process(delta: float) -> void:
+    var view: Camera3D = car.get_node("Camera")
+    var here: Vector3 = car.get_node("Cockpit").dashboard.global_position
+    instruments.visible = view.current and view.mode==1 and not view.is_position_behind(here)
+    if instruments.visible:
+        instruments.position = view.unproject_position(here)-instruments.size/2
     elapsed -= delta
     if elapsed<=0 or last_open!=(sheet.visible or w.menu.visible or w.screen.visible):
         refresh()
@@ -258,6 +274,7 @@ func refresh() -> void:
         if gear=="D": gear += str(car.motor.gear)
     elif car.parking_brake: gear+=" • P"
     gauge.text = "%03d km/h   %s\n%d rpm   %.1f L" % [car.linear_velocity.length()*3.6,gear,car.motor.rpm,car.condition.fuel]
+    instruments.text = "%s   %03d km/h" % [gear,car.linear_velocity.length()*3.6]
     route.text = w.notice if w.notice_time>0 else "%s   •   ₮%d" % [w.career.FLEET[w.career.data.model] if not walking else title("World"),w.life.cash]
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
     if w.career.data.fleet & (1<<w.career.data.model): testing = -1

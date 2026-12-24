@@ -90,6 +90,17 @@ func terrain_height(x: float, z: float) -> float:
         height = lerpf(-5.0, height, smoothstep(4.0, 18.0, absf(x - river_x)))
     height = lerpf(-2.49, height, smoothstep(0, 10, bridge))
     height += 135.0 * smoothstep(2650.0, 3600.0, -z) * (1.0 - smoothstep(3700.0, 4750.0, -z))
+    # A level service yard, eased into the hills outside the marked bays.
+    var edge := maxf(absf(x-20)-20,absf(z+80)-24)
+    if edge < 25:
+        var grade := mountains.get_noise_2d(20,-80)*35.0 + hills.get_noise_2d(20,-80)*4.0
+        height = lerpf(grade,height,smoothstep(0,25,edge))
+    # Ease the spawn into a level stopping area without moving old saves.
+    var start_distance := Vector2(x+13.5,z+40).length()
+    if start_distance<30:
+        var start_x := road_center(-40)
+        var start_grade := mountains.get_noise_2d(start_x,-40)*35.0+hills.get_noise_2d(start_x,-40)*4.0
+        height = lerpf(start_grade,height,smoothstep(12,30,start_distance))
     return height
 
 func _process(_delta: float) -> void:
@@ -280,7 +291,7 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
         var z := rng.randf_range(5.0, 95.0)
         var wx := origin.x + x
         var wz := origin.z + z
-        if SurfaceProfile.road_distance(wx, wz) < 8.0:
+        if SurfaceProfile.road_distance(wx, wz) < 8.0 or SurfaceProfile.yard(wx,wz):
             continue
         var size := rng.randf_range(0.3, 1.1)
         transforms.append(Transform3D(Basis.from_scale(Vector3(size, size * 0.6, size)), Vector3(x, terrain_height(wx, wz), z)))

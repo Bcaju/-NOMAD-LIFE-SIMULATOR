@@ -1,3 +1,43 @@
+# Nomad Life Simulator • Drive 0.41 preview
+
+**Цэс → Гарааш** хэсгээс Porter, Prius 20, Prius 30 болон бусад машиныг зогсож байхдаа
+үнэгүй туршина. Туршилтын загвар өмчилсөн машиныг хадгалалтаас солихгүй.
+Байнгын худалдан авалтыг газрын зураг дээрх гараашид хийнэ.
+
+* **Цэс → Удирдлага → Жолоодлого** дээр Wheel, Arrow, Tilt сонгоно.
+  Хүрдийг тойруулж чирнэ. Мэдрэгчгүй бол Tilt сум руу шилжинэ.
+* Доод талын MT/AT товчийг зогсож байхдаа дарна. AT горимд P эсвэл N дээр
+  асаагаад D сонгоно. L-1 нь нэгдүгээр, L-2 нь дээд тал нь хоёрдугаар араа.
+  MT рүү буцахад гар тоормос татагдсан байна. Цэс → Машин → Гар тоормос
+  эсвэл P товчоор суллана.
+* Буухад зүүн доор жойстик гарна. Баруун талд чирж камераа эргүүлнэ.
+  Гарахаас өмнө F5 дарж хадгална.
+
+## Mobile layout
+
+The compact HUD replaces the stacked toolbars. Menu → Controls opens Settings
+on steering selection. Drag the wheel around its center or use arrows.
+Tilt reads gravity or acceleration with a dead zone. A sensorless device
+falls back to arrows. Stop before changing transmission. Tap MT to enter AT
+in Park. Start in P/N and select D to drive. P, R and unsafe low-range
+changes are guarded. The manual gearbox and clutch return on switching to MT.
+
+Menu → Garage lets a stopped driver try any profile. The Porter flatbed
+and two Prius bodies are stylized procedural models with a shared chassis.
+A trial does not unlock ownership. Menu → Garage → Buy opens the original
+career showroom. The starter service court has a level parking surface,
+garage, shop and fuel canopy. Menu → Jobs opens contracts and LAN access.
+Menu → World and V7 retain the existing systems.
+
+## Validation
+
+bash tests/run.sh includes synthetic multitouch, angle wrap, gear controls,
+loaner persistence, cockpit, joystick and actual simulated forward/reverse
+travel. CI also renders the controls gallery through software OpenGL.
+Run bash tests/online.sh separately. Device tilt axes, screen cutouts, real
+multi-touch and performance need physical-device QA. Debug builds are
+not production signed. Preserve user data before changing Android builds.
+
 # Nomad Life Simulator • Realism 0.40 preview
 
 **Q эсвэл V7 • 31–40** товчоор шинэ цэсээ нээнэ. M товчоор өмнөх цэс,

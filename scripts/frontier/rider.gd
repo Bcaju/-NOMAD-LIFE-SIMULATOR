@@ -83,10 +83,10 @@ func set_walking(value: bool) -> void:
     car.get_node("MobileControls").clear_controls()
     car.get_node("MobileControls").process_mode = PROCESS_MODE_DISABLED if value else PROCESS_MODE_INHERIT
     car.get_node("MobileControls").visible = not value
-    car.get_node("HUD").visible = not value
+    car.get_node("HUD").visible = not value and not get_parent().has_method("build_screen")
     car.get_node("Camera").process_mode = PROCESS_MODE_DISABLED if value else PROCESS_MODE_INHERIT
-    car.get_node("Camera").camera_button.visible = not value
-    car.actions.visible = not value
+    car.get_node("Camera").camera_button.visible = not value and not get_parent().has_method("build_screen")
+    car.actions.visible = not value and not get_parent().has_method("build_screen")
     if value:
         if car.transmission.automatic: car.transmission.switch(car,true)
         car.freeze = true

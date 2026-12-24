@@ -40,7 +40,7 @@ func _ready() -> void:
 
     # Interior roof
     box_part(self, Vector3(0, 1.87, 1.0),
-        Vector3(1.85, 0.12, 2.1), Color("#42483d"))
+        Vector3(1.85, 0.12, 2.1), Color("#4b5e6b"))
 
     box_part(self, Vector3(0, 1.79, 2.02),
         Vector3(1.85, 0.12, 0.12), Color("#283844"))
@@ -164,6 +164,9 @@ func box_part(
 
     var material := StandardMaterial3D.new()
     material.albedo_color = color
+    material.emission_enabled = true
+    material.emission = color
+    material.emission_energy_multiplier = 0.36
     material.roughness = 0.85
 
     instance.mesh = mesh

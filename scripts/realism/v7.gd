@@ -53,7 +53,7 @@ func build_screen() -> void:
     open.pressed.connect(toggle)
     layer.add_child(screen)
     var frame := StyleBoxFlat.new()
-    frame.bg_color = Color("#f20e2732")
+    frame.bg_color = Color("#0e2732f2")
     frame.set_corner_radius_all(14)
     frame.set_content_margin_all(14)
     frame.set_border_width_all(2)

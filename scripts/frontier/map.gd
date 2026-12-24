@@ -8,7 +8,7 @@ func _draw() -> void:
     var center := Vector2(92, 88)
     var p: Vector3 = world.actor().position
     var pos := Vector2(p.x, p.z)
-    draw_circle(center, 80, Color("#df112932"))
+    draw_circle(center, 80, Color("#112932df"))
     draw_arc(center, 80, 0, TAU, 64, Color.SKY_BLUE, 2)
     for z in range(-310, 310, 10):
         var point := Vector2(world.terrain.road_center(p.z + z) - p.x, z) * 0.24

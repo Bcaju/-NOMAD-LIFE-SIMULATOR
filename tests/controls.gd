@@ -39,6 +39,8 @@ func _ready() -> void:
     v.freeze = true
     v.linear_velocity = Vector3.ZERO
     ui.refresh()
+    var garage_height: float = w.terrain.terrain_height(12,-95)
+    check(is_equal_approx(garage_height,w.terrain.terrain_height(8,-65)) and w.terrain.surface_at(20,-80)==0,"flat service area")
     check(not v.actions.visible and not v.get_node("HUD").visible and not w.get_node("ContractHUD").visible,"collapsed HUD")
     await capture("01-manual")
     var c: Vector2 = pad.wheel_area.get_center()
@@ -106,6 +108,7 @@ func _ready() -> void:
     touch(4,center+Vector2(58,-58),true)
     check(w.rider.walking and joy.axis.x>0.6 and joy.axis.y< -0.6,"analog diagonal joystick")
     await capture("06-walk")
+    check(joy.axis.length()>0.5,"joystick remains held")
     touch(4,center,false)
     check(joy.axis==Vector2.ZERO,"release resets movement")
     ui.perform("Controls")

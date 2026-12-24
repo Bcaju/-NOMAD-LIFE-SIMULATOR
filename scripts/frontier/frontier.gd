@@ -50,6 +50,9 @@ func build_town() -> void:
     for site in career.SITES:
         if site in ["Lake","Ger","Market"]: continue
         var point := ground(career.SITES[site])
+        if site in ["Garage","Fuel","Town"]:
+            build_service(site,point)
+            continue
         var sign := Label3D.new()
         sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
         sign.text = site
@@ -57,7 +60,7 @@ func build_town() -> void:
         sign.pixel_size = 0.024
         sign.visibility_range_end = 200
         add_child(sign)
-        if site in ["Town","Fuel","Garage","North","South"]:
+        if site in ["North","South"]:
             block(self, point + Vector3.UP * 1.6, Vector3(7, 3.2, 5), Color.BURLYWOOD)
             block(self, point + Vector3.UP * 3.3, Vector3(8, 0.4, 6), Color.TEAL)
             block(self, point + Vector3(0, 1.3, 2.55), Vector3(3.6, 2.6, 0.2), Color.DARK_SLATE_GRAY)
@@ -209,8 +212,12 @@ func _process(delta: float) -> void:
             var step: Vector3 = sheep[i].position.move_toward(desired, delta * 5.5)
             sheep[i].position = ground(Vector2(step.x,step.z))
     for i in traffic.size():
-        var z := fposmod(life.clock * 8 + i * 150, 750) - 350
-        traffic[i].position = ground(Vector2(terrain.road_center(z) + 1.6, z))
+        var z := fposmod(life.clock * 8 + i * 150 + 65, 750) - 350
+        var lane: float = terrain.road_center(z)+1.6
+        var separation := absf(z-vehicle.position.z)
+        if separation<23 and absf(lane-vehicle.position.x)<4:
+            lane += 4.0 * (1.0-smoothstep(7.0,23.0,separation))
+        traffic[i].position = ground(Vector2(lane, z))
         traffic[i].rotation.y = atan(terrain.road_center(z + 1) - terrain.road_center(z))
     if refresh < 0.199: return
     effects.update(self, not Settings.values.performance_mode)
@@ -253,3 +260,26 @@ func climate() -> void:
     sky.sky_top_color = Color("#050a19").lerp(Color("#3075bf"), brightness)
     sky.sky_horizon_color = Color("#10142a").lerp(Color("#e98860"),brightness).lerp(Color("#c5daf0"),brightness * brightness)
     $World/Sun.rotation_degrees.x = -360.0 * fmod(life.clock / 240.0 + 0.1, 1)
+
+func build_service(site:String, p:Vector3) -> void:
+    var accent := Color("#1c847d") if site!="Fuel" else Color("#d77632")
+    var height := 4.4 if site=="Garage" else 3.6
+    if site=="Fuel":
+        for side in [-1,1]:
+            block(self,p+Vector3(side*2,1.8,0),Vector3(0.26,3.6,0.26),Color.LIGHT_GRAY)
+            block(self,p+Vector3(side*2,0.8,0),Vector3(0.95,1.6,0.74),accent)
+            block(self,p+Vector3(side*2,1.15,0.39),Vector3(0.65,0.38,0.05),Color.DARK_SLATE_GRAY)
+    else:
+        block(self,p+Vector3.UP*height/2,Vector3(10,height,6),Color("#d9d4bc"))
+        for side in [-1,1]:
+            block(self,p+Vector3(side*2.3,1.55,3.04),Vector3(4,3.1,0.12),Color("#24394a"))
+            for i in range(3):
+                block(self,p+Vector3(side*2.3,0.75+i*0.8,3.12),Vector3(4,0.06,0.06),Color.LIGHT_SLATE_GRAY)
+    block(self,p+Vector3.UP*height,Vector3(10.5,0.64,6.5),accent)
+    var sign := Label3D.new()
+    sign.text = {"Town":"STORE","Fuel":"FUEL","Garage":"GARAGE"}[site]
+    sign.position = p+Vector3(0,height,3.3)
+    sign.font_size = 48
+    sign.pixel_size = 0.011
+    sign.visibility_range_end = 95
+    add_child(sign)

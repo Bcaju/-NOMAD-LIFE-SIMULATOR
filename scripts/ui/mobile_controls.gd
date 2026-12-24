@@ -23,8 +23,8 @@ var last_auto := false
 var mode := 0
 var plates := {}
 const MINT := Color("#65efc9")
-const BASE := Color("#ce10202d")
-const EDGE := Color("#7789a5b7")
+const BASE := Color("#10202dce")
+const EDGE := Color("#89a5b777")
 const ROTATION := 2.35
 
 @onready var vehicle = get_parent()
@@ -172,6 +172,7 @@ func begin_touch(id: int, pos: Vector2) -> void:
 
     if target=="wheel":
         if mode==2 and not tilt_unavailable: return
+        if mode!=0 and pos.y < wheel_area.get_center().y: return
         previous = pos-wheel_area.get_center()
     fingers[id] = target
     move_touch(id, pos)
@@ -256,7 +257,7 @@ func draw_controls() -> void:
     var r := wheel_area.size.x*0.43
     if mode==0:
         var a := -steering_input*ROTATION
-        surface.draw_circle(c,r,Color("#48111a21"))
+        surface.draw_circle(c,r,Color("#111a2148"))
         surface.draw_arc(c,r,0,TAU,72,BASE,20,true)
         surface.draw_arc(c,r+10,0,TAU,72,EDGE,2,true)
         for offset in [0.0,PI,PI/2]:
@@ -298,7 +299,7 @@ func draw_controls() -> void:
         var selected: bool = vehicle.motor.gear==gear
         surface.draw_circle(p,21,MINT if selected else Color("#243846"))
         label(Rect2(p-Vector2.ONE*21,Vector2.ONE*42),"N" if gear==0 else ("R" if gear==-1 else str(gear)),BASE if selected else Color.WHITE)
-    if fingers.values().has("gear"): surface.draw_circle(gear_cursor,14,Color("#aa65efc9"))
+    if fingers.values().has("gear"): surface.draw_circle(gear_cursor,14,Color("#65efc9aa"))
 
 func draw_pedal(area: Rect2,title: String,value: float,tint: Color) -> void:
     plate(area,BASE,tint if value>0.03 else EDGE)

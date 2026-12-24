@@ -160,6 +160,8 @@ var keyboard_clutch: float = 1.0
 @onready var hud: Label = $HUD/Stats
 
 func _physics_process(delta: float) -> void:
+    # Never accumulate torque or tire forces on a temporarily static chassis.
+    if freeze: return
     if mobile_controls.blocked or get_viewport().gui_get_focus_owner() is LineEdit:
         engine_force = 0
         brake = 45

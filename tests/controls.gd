@@ -222,11 +222,17 @@ func _ready() -> void:
         ui.perform("Exit")
         check(cam.touches.is_empty() and not cam.dragging and cam.global_position.distance_to(v.global_position)<20,"immediate camera restore")
         for j in 12: await get_tree().physics_frame
+        check(v.global_transform.is_finite() and v.angular_velocity.is_finite() and is_finite(v.rear_left.get_rpm()),"finite wheel speed after entry")
         check(not w.rider.walking and cam.current and cam.is_position_in_frustum(v.global_position+Vector3.UP) and w.terrain.vehicle==v,"Porter re-entry camera")
     var wall = w.get_node("GarageWall")
     check(wall.position.z+3.2<cam.global_position.z and cam.global_position.z<v.global_position.z,"garage forecourt clear of buildings")
     await capture("07-return")
     v.freeze=true
+    for frame in 45: await get_tree().physics_frame
+    v.freeze=false
+    for frame in 18: await get_tree().physics_frame
+    check(v.global_transform.is_finite() and v.angular_velocity.is_finite() and is_finite(v.front_left.get_rpm()),"resume after sustained parked freeze")
+    v.parking_brake=true
     v.linear_velocity=Vector3.ZERO
     var nav = w.map
     for idx in [0,1,2,3,4,6]:
@@ -253,8 +259,8 @@ func _ready() -> void:
     check(mesh.get_surface_count()>=6 and mesh.get_aabb().size.z>4.5,"Prius pearl body and glazing")
     check(pearl.rims.size()==4 and pearl.rims.all(func(r):return r.visible),"four mounted Prius alloys")
     if gallery:
-        v.freeze=false
         for frame in 30: await get_tree().physics_frame
+        check(v.global_transform.is_finite() and v.angular_velocity.is_finite() and is_finite(v.rear_left.get_rpm()),"stable chassis after fleet preview")
         var preview := Camera3D.new()
         v.add_child(preview)
         preview.fov=24

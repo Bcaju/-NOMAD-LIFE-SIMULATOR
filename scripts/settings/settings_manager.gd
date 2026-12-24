@@ -3,6 +3,7 @@ extends Node
 const SAVE_PATH = "user://settings.cfg"
 
 const DEFAULTS = {
+    "language": "mn",
     "quality": 0,
     "terrain_quality": 1,
     "render_scale": 50,

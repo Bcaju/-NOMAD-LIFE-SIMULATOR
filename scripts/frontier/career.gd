@@ -15,6 +15,8 @@ const SITES := {
 var data := {"fleet":1,"model":0,"debt":0,"food":0,"animals":[0,0,0,0],
     "business":false,"land":false,"camp":false,"trip":"","birth":-1,"fish":-1,
     "hunt":-1,"paid":-1,"flat":false,"dirt":0.0,"graze":-1,"fed":-1}
+var pump_price := 500
+var sale_price := 4000
 var target := "Town"
 var life
 var car
@@ -147,7 +149,7 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
         "Sell sheep":
             if life.herd <= 3 or life.stage != 0: return "Keep 3 • finish job"
             life.herd -= 1
-            life.cash += 4000
+            life.cash += sale_price
         "Business":
             if data.business or not pay(15000): return "Owned or need ₮15000"
             data.business = true
@@ -157,7 +159,7 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
             life.cash += 1500 * (day - data.paid)
             data.paid = day
         "Fuel":
-            if car.condition.fuel >= 77 or not pay(500): return "Full or need ₮500"
+            if car.condition.fuel >= 77 or not pay(pump_price): return "Full or need ₮%d" % pump_price
             car.condition.refuel(20)
         "Repair":
             if not pay(1000): return "Need ₮1000"

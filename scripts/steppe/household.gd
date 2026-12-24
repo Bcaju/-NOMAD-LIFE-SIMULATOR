@@ -1,0 +1,196 @@
+extends RefCounted
+
+const AUTO := "user://steppe_auto.cfg"
+const EVENTS := ["Tsagaan Sar","Flood","Clear","Naadam","Drought","Fire","Clear","Flood","Clear","Dzud","Blizzard","Clear"]
+const COST := {"Fence":600,"Barn":1200,"House":3000,"Garage+":2500,"Solar":1600,"Chair":300,"Bankhar":800,"Deel":500,"Boots":300,"Hat":200}
+var s := {"hunger":100.0,"water":100.0,"warmth":100.0,"wood":2,"hay":2,
+    "milk":0,"wool":0,"female":false,"plate":2026,"paint":0,"trailer":false,
+    "heat":0.0,"milk_day":-1,"wool_day":-1,"work_day":-1,"daily":-1,"badge":0,
+    "employed":false,"fine":-1,"rescue":-1,"festival":-1,"harvest":-1,
+    "power":0.0,"wear":0.0,"stuck":false,"fed":-1,"race":-1,"caught":false}
+var world
+var life
+var career
+var race_end := 0.0
+var inside := false
+
+func _init(scene) -> void:
+    world = scene
+    life = world.life
+    career = world.career
+    for key in COST: s[key] = false
+
+func day() -> int:
+    return floori(life.clock / 240.0)
+
+func event() -> String:
+    return EVENTS[day() % 12]
+
+func fuel_price() -> int:
+    return 400 + (day() * 73) % 230
+
+func sheep_price() -> int:
+    return 3600 + (day() * 431) % 2000
+
+func save(config: ConfigFile) -> void:
+    config.set_value("household","v1",s.duplicate())
+
+func restore(config: ConfigFile) -> void:
+    var incoming = config.get_value("household","v1",{})
+    if not incoming is Dictionary: return
+    for key in s:
+        var value = incoming.get(key)
+        if typeof(value) == typeof(s[key]):
+            if value is bool: s[key] = value
+            elif value is int: s[key] = clampi(value,-1,100000000)
+            elif is_finite(value): s[key] = clampf(value,0,100)
+    s.paint = clampi(s.paint,0,4)
+    s.plate = clampi(s.plate,0,9999)
+    s.trailer = s.trailer and career.data.model != 5
+    race_end = 0.0
+    inside = false
+
+func tick(dt: float) -> void:
+    var rider = world.rider
+    var v = world.vehicle
+    var cold := event() in ["Dzud","Blizzard"]
+    s.hunger = maxf(0,s.hunger - dt * (0.11 if rider.sprint else 0.06))
+    s.water = maxf(0,s.water - dt * (0.2 if event() == "Drought" else 0.08))
+    s.heat = maxf(0,s.heat-dt)
+    var protected_here: bool = inside and (s.heat > 0 or s.House)
+    var insulation := int(s.Deel)+int(s.Hat)+int(s.Boots)
+    s.warmth = clampf(s.warmth + dt * (-0.34 + insulation*0.1 if cold and not protected_here else 0.4),0,100)
+    rider.stamina = 0.55 if minf(s.water,minf(s.hunger,s.warmth)) < 15 else 1.0
+    if s.Solar and fmod(life.clock / 240 + 0.35,1.0) > 0.25 and fmod(life.clock / 240 + 0.35,1.0) < 0.75:
+        s.power = minf(100,s.power+dt)
+    if cold and s.fed != day() and not s.Barn:
+        life.energy = maxf(0,life.energy-dt*0.1)
+    var speed: float = v.linear_velocity.length()
+    if not rider.walking:
+        s.wear = minf(100,s.wear + speed*dt*(0.003 if s.trailer else 0.001))
+        if event() == "Blizzard" and v.surface_name == "MUD" and speed > 3: s.stuck = true
+        if speed > 13.89 and s.fine != day() and near("Town",55):
+            s.fine = day()
+            life.cash = maxi(0,life.cash-500)
+            world.tell("50 km/h • -₮500")
+    v.drive_power = career.POWER[career.data.model] * (0.76 if s.trailer else 1.0) * (1.0-s.wear*0.005)
+    if s.stuck: v.drive_power = 0
+    if race_end > 0:
+        if life.clock > race_end or not rider.mounted:
+            race_end = 0
+            world.tell("Race ended")
+        elif near("Market",18):
+            s.race = day()
+            race_end = 0
+            life.cash += 2000
+            world.tell("Race +₮2000")
+
+func near(site: String, radius := 18.0) -> bool:
+    var pos: Vector3 = world.actor().position
+    return Vector2(pos.x,pos.z).distance_to(career.SITES[site]) <= radius
+
+func at(site: String) -> bool:
+    career.target = site
+    world.gps = true
+    return near(site)
+
+func act(key: String) -> String:
+    var rider = world.rider
+    var v = world.vehicle
+    if key in ["Door","Hood","Boot","Paint","Plate","Trailer","Parts","Suspension"]:
+        if rider.walking or world.actor_speed() > 0.5 or career.data.model == 5: return "Stop in car"
+        match key:
+            "Paint": s.paint = (s.paint+1)%5
+            "Plate": s.plate = (s.plate+1)%10000
+            "Trailer": s.trailer = not s.trailer
+            "Suspension":
+                for wheel in [v.front_left,v.front_right,v.rear_left,v.rear_right]:
+                    wheel.suspension_stiffness = 38 if wheel.suspension_stiffness < 35 else 28
+            "Parts":
+                if not at("Garage") or not career.pay(700): return "Garage • ₮700"
+                s.wear = 0.0
+                v.condition.repair()
+            _: world.garage.toggle(key)
+        return key
+    if key in COST:
+        if s[key]: return "Owned"
+        if key in ["Fence","Barn","House","Garage+","Solar","Chair"]:
+            if not at("Plot") or not career.data.land: return "Buy plot • GPS"
+        elif not at("Town"): return "Town • GPS"
+        if not career.pay(COST[key]): return "Need ₮%d" % COST[key]
+        s[key] = true
+        return key
+    match key:
+        "Character": s.female = not s.female
+        "Eat":
+            if career.data.food < 1: return "Need food"
+            career.data.food -= 1
+            s.hunger = minf(100,s.hunger+45)
+        "Drink":
+            if not at("Lake") and not near("Town"): return "Lake or Town"
+            s.water = 100.0
+        "Milk","Wool":
+            var flag := key.to_lower()+"_day"
+            if not at("Ger") or s[flag] == day(): return "Ger • once/day"
+            if key == "Milk" and career.data.animals[2] < 1: return "Need cattle"
+            s[flag] = day()
+            s[key.to_lower()] += life.herd if key == "Wool" else career.data.animals[2]
+        "Sell goods":
+            if not at("Market"): return "Market • GPS"
+            life.cash += 500*s.wool+800*s.milk
+            s.wool = 0
+            s.milk = 0
+        "Hay":
+            if not rider.walking or s.harvest == day() or event() == "Drought": return "On foot • once/day • avoid drought"
+            s.harvest = day()
+            s.hay += 3
+        "Feed":
+            if s.hay <= 0 or not at("Ger") or s.fed == day(): return "Need hay at ger • once/day"
+            s.hay -= 1
+            s.fed = day()
+        "Wood":
+            if not at("Forest") or event() == "Fire": return "Forest • avoid fire"
+            s.wood = mini(20,s.wood+1)
+        "Stove":
+            if not inside or s.wood <= 0: return "Inside ger • need wood"
+            s.wood -= 1
+            s.heat = 90.0
+        "Enter ger":
+            if not rider.walking or rider.mounted or not at("Plot") or not career.data.camp: return "Walk to built ger"
+            inside = not inside
+            world.visit(inside)
+        "Move chair":
+            if not inside or not s.Chair: return "Need chair inside"
+            world.chair.position.x *= -1
+        "Job offer":
+            if not at("Town"): return "Town • GPS"
+            s.employed = true
+        "Work":
+            if not s.employed or s.work_day == day() or not at("Town"): return "Town • job • once/day"
+            s.work_day = day()
+            life.clock += 60
+            life.cash += 1800
+        "Daily":
+            if s.daily == day() or s.fed != day(): return "Feed herd • once/day"
+            s.daily = day()
+            s.badge += 1
+            life.cash += 500
+        "Festival":
+            if not at("Town") or event() not in ["Naadam","Tsagaan Sar"] or s.festival == day(): return "Festival days at Town"
+            s.festival = day()
+            career.data.food += 2
+        "Race":
+            if not rider.mounted or not at("Ger") or s.race == day(): return "Horse at ger • once/day"
+            race_end = life.clock + 48
+            at("Market")
+            return "Market • 48 seconds"
+        "Free car": s.stuck = false
+        "Find":
+            world.find_sheep = true
+            return "Gold marker • sheep"
+        "Lasso":
+            if not rider.walking or s.caught or rider.position.distance_to(world.wild.position)>5: return "Approach wild horse"
+            s.caught = true
+            career.data.animals[1] += 1
+        _: return "Unavailable"
+    return key + " • OK"

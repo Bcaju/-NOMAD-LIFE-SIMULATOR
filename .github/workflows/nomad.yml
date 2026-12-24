@@ -1,0 +1,47 @@
+name: Nomad verification
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Godot
+        run: |
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip /tmp/godot.zip -d /tmp
+          sudo install /tmp/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - run: bash tests/run.sh
+      - name: Prepare Android debug templates
+        run: |
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz -o /tmp/templates.zip
+          unzip -j /tmp/templates.zip templates/android_debug.apk templates/android_release.apk -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$HOME/.config/godot" build
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 365 -dname "CN=Android Debug"
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME_17_X64"
+          export/android/debug_keystore = "$RUNNER_TEMP/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          SETTINGS
+      - name: Export and verify APK
+        run: |
+          godot --headless --export-debug Android build/nomad.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify build/nomad.apk
+          "${tools%/*}/aapt" dump badging build/nomad.apk | grep "package: name='mn.bcaju.nomadlife'"
+          sha256sum build/nomad.apk > build/nomad.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nomad-debug
+          path: build/nomad.*
+          retention-days: 7

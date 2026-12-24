@@ -13,6 +13,10 @@ void fragment() {
         + sin(world_pos.z * 0.012) * 12.0;
 
     float distance = abs(world_pos.x - center);
+    if (world_pos.z >= -120.0 && world_pos.z <= 230.0) {
+        float branch = center + 65.0 * sin((world_pos.z + 120.0) * 0.009);
+        distance = min(distance, abs(world_pos.x - branch));
+    }
 
     vec3 grass = vec3(0.34, 0.44, 0.19);
     vec3 dry_grass = vec3(0.49, 0.47, 0.26);
@@ -54,7 +58,9 @@ void fragment() {
         road_color, ground, middle_grass * 0.8
     );
 
-    ALBEDO = mix(ground, road_color, road);
+    float detail = sin(world_pos.x * 4.7 + world_pos.z * 2.1) * cos(world_pos.z * 5.3);
+    float fade = 1.0 - smoothstep(35.0, 100.0, length(VERTEX));
+    ALBEDO = mix(ground, road_color, road) * (1.0 + detail * 0.08 * fade);
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;
 }

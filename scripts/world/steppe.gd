@@ -114,8 +114,8 @@ func act(action: String) -> void:
         "Host", "Join": convoy.start(action == "Host", address.text.strip_edges())
         "Leave": convoy.leave()
         _:
-            var p := vehicle.global_position
-            notice = life.interact(Vector2(p.x, p.z), vehicle.linear_velocity.length(), action)
+            var p := actor().global_position
+            notice = life.interact(Vector2(p.x, p.z), actor_speed(), action)
             notice_time = 2.5
     refresh = 0
 
@@ -144,7 +144,7 @@ func _process(delta: float) -> void:
     if refresh > 0:
         return
     refresh = 0.2
-    var p := vehicle.global_position
+    var p := actor().global_position
     precipitation.position = p + Vector3.UP * 7
     climate()
     for i in sheep.size():
@@ -152,7 +152,7 @@ func _process(delta: float) -> void:
     for i in markers.size():
         markers[i].modulate = Color.GOLD if i == life.ROUTE[life.stage] else Color.WHITE
     var offset: Vector2 = life.target() - Vector2(p.x, p.z)
-    var local := vehicle.global_basis.inverse() * Vector3(offset.x, 0, offset.y)
+    var local := actor_basis().inverse() * Vector3(offset.x, 0, offset.y)
     var angle := rad_to_deg(atan2(-local.x, local.z))
     var direction := "Ahead" if absf(angle) < 12 else ("Right" if angle > 0 else "Left")
     var route := "%s • %s %dm %s %.0f°" % [life.TASK[life.stage], life.NAMES[life.ROUTE[life.stage]], offset.length(), direction, absf(angle)]
@@ -170,7 +170,7 @@ func load_location(config: ConfigFile) -> void:
     var yaw = config.get_value("steppe", "yaw", 0.0)
     if not point is Vector2 or not point.is_finite():
         return
-    if absf(point.x) > 494 or absf(point.y) > 494 or not yaw is float or not is_finite(yaw):
+    if absf(point.x) > 2494 or absf(point.y) > 2494 or not yaw is float or not is_finite(yaw):
         return
     var spawn := ground(point) + Vector3.UP * 1.5
     terrain.update_chunks(spawn)
@@ -180,3 +180,12 @@ func load_location(config: ConfigFile) -> void:
     vehicle.angular_velocity = Vector3.ZERO
     vehicle.sleeping = false
     refresh = 0
+
+func actor() -> Node3D:
+    return vehicle
+
+func actor_speed() -> float:
+    return vehicle.linear_velocity.length()
+
+func actor_basis() -> Basis:
+    return vehicle.global_basis

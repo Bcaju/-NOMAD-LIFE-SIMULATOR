@@ -5,7 +5,7 @@ var terrain: Node3D
 var rollover_time: float = 0.0
 
 const RECOVERY_DELAY := 3.0
-const MAP_LIMIT := 495.0
+const MAP_LIMIT := 2495.0
 
 func _ready() -> void:
     vehicle = get_parent().get_node("UAZ")

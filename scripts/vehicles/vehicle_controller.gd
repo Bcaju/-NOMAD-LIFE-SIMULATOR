@@ -114,10 +114,30 @@ func _physics_process(delta: float) -> void:
         -1.0, 1.0
     )
 
+    var speed_kmh := linear_velocity.length() * 3.6
+
+    var speed_factor := clampf(
+        speed_kmh / 100.0, 0.0, 1.0
+    )
+
+    var max_steering := lerpf(
+        0.45, 0.165, speed_factor
+    )
+
+    var sensitivity := float(
+        Settings.values["steering_sensitivity"]
+    ) / 100.0
+
+    var target_steering := clampf(
+        steer_input * max_steering * sensitivity,
+        -max_steering,
+        max_steering
+    )
+
     steering = move_toward(
         steering,
-        steer_input * 0.45 * float(Settings.values["steering_sensitivity"]) / 100.0,
-        delta * 1.8
+        target_steering,
+        delta * 1.2
     )
 
     update_hud()

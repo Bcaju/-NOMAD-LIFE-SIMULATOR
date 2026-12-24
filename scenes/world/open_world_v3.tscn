@@ -1,8 +1,10 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/world/terrain_v3.tscn" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/vehicles/uaz.tscn" id="2"]
 [ext_resource type="Script" path="res://scripts/world/offroad_test.gd" id="3"]
+
+[ext_resource type="Script" path="res://scripts/world/vehicle_recovery.gd" id="4"]
 
 [node name="OpenWorldV3" type="Node3D"]
 script = ExtResource("3")
@@ -10,3 +12,6 @@ script = ExtResource("3")
 [node name="World" parent="." instance=ExtResource("1")]
 
 [node name="UAZ" parent="." instance=ExtResource("2")]
+
+[node name="VehicleRecovery" type="Node" parent="."]
+script = ExtResource("4")

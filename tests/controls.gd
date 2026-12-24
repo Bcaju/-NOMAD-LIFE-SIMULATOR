@@ -332,6 +332,14 @@ func _ready() -> void:
     ui.perform("Controls")
     check(SettingsMenu.opened and SettingsMenu.active_tab=="Controls","controls shortcut")
     SettingsMenu.toggle_menu()
+    if gallery:
+        # The last ignition shutdown is a one-shot played by the audio mixer.
+        var timeout := Time.get_ticks_msec()+4000
+        while v.road_audio.ignition.playing and Time.get_ticks_msec()<timeout:
+            await get_tree().process_frame
+        check(not v.road_audio.ignition.playing,"shutdown sample completes")
+    w.queue_free()
+    for frame in 5: await get_tree().process_frame
     get_tree().quit(failures)
 
 func click(p:Vector2) -> void:

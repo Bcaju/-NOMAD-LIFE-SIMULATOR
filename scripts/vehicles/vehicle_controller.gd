@@ -12,6 +12,9 @@ var condition = preload("res://scripts/vehicles/vehicle_condition.gd").new()
 signal saving(config: ConfigFile)
 signal loaded(config: ConfigFile)
 var weather_grip := 1.0
+var actions: CanvasLayer
+var drive_power := 1.0
+var tyre_grip := 1.0
 var hud_timer := 0.0
 var parking_brake := false
 var headlights := false
@@ -62,6 +65,7 @@ func _ready() -> void:
     add_child(horn)
     var layer := CanvasLayer.new()
     layer.layer = 12
+    actions = layer
     add_child(layer)
     var bar := HBoxContainer.new()
     layer.add_child(bar)
@@ -139,6 +143,10 @@ var keyboard_clutch: float = 1.0
 @onready var hud: Label = $HUD/Stats
 
 func _physics_process(delta: float) -> void:
+    if get_viewport().gui_get_focus_owner() is LineEdit:
+        engine_force = 0
+        brake = 45
+        return
     var gas := 1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0
     var braking := Input.is_physical_key_pressed(KEY_S)
     var clutch_pressed := Input.is_physical_key_pressed(KEY_SHIFT)
@@ -193,7 +201,7 @@ func _physics_process(delta: float) -> void:
     var driven_wheels := 2.0 if drive_mode == 0 else 4.0
 
     engine_force = (
-        motor.wheel_torque * range_ratio * condition.power_factor()
+        motor.wheel_torque * range_ratio * condition.power_factor() * drive_power
         / 0.38 / driven_wheels
     )
 
@@ -276,6 +284,7 @@ func _physics_process(delta: float) -> void:
         update_hud()
 
 func _unhandled_key_input(event: InputEvent) -> void:
+    if get_viewport().gui_get_focus_owner() is LineEdit: return
     if not event.pressed or event.echo:
         return
 
@@ -385,7 +394,7 @@ func update_surface_physics() -> void:
             continue
         var point := wheel.get_contact_point()
         var kind: int = terrain.surface_at(point.x, point.z)
-        wheel.wheel_friction_slip = 10.5 * SurfaceProfile.GRIP[kind] * weather_grip
+        wheel.wheel_friction_slip = 10.5 * SurfaceProfile.GRIP[kind] * weather_grip * tyre_grip
         resistance += SurfaceProfile.RESISTANCE[kind]
         counts[kind] += 1
         grounded += 1

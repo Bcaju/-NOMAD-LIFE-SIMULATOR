@@ -1,0 +1,163 @@
+"""Private room service. Bind locally behind a TLS reverse proxy."""
+import asyncio
+import hashlib
+import json
+import math
+import os
+import secrets
+import sqlite3
+import time
+from websockets.asyncio.server import serve
+
+db = sqlite3.connect(os.getenv("NOMAD_DB", "rooms.sqlite"))
+db.executescript("""
+CREATE TABLE IF NOT EXISTS players(
+ id TEXT PRIMARY KEY, secret TEXT UNIQUE, coins INTEGER DEFAULT 100,
+ wool INTEGER DEFAULT 2, save TEXT DEFAULT '{}', revision INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS friends(owner TEXT, friend TEXT, PRIMARY KEY(owner,friend));
+""")
+rooms = {}
+active = {}
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def account(token):
+    if token == "":
+        token = secrets.token_urlsafe(32)
+        with db:
+            db.execute("INSERT INTO players(id,secret) VALUES(?,?)",
+                       (secrets.token_hex(5), digest(token)))
+    row = db.execute("SELECT id FROM players WHERE secret=?", (digest(token),)).fetchone()
+    return (row[0], token) if row else (None, None)
+
+
+def wallet(uid):
+    coins, wool = db.execute("SELECT coins,wool FROM players WHERE id=?", (uid,)).fetchone()
+    return dict(coins=coins, wool=wool)
+
+
+def trade(buyer, seller):
+    with db:
+        if buyer == seller or wallet(buyer)["coins"] < 10 or wallet(seller)["wool"] < 1:
+            return False
+        db.execute("UPDATE players SET coins=coins-10,wool=wool+1 WHERE id=?", (buyer,))
+        db.execute("UPDATE players SET coins=coins+10,wool=wool-1 WHERE id=?", (seller,))
+    return True
+
+
+async def send(ws, **message):
+    await ws.send(json.dumps(message, allow_nan=False))
+
+
+async def broadcast(room, **message):
+    await asyncio.gather(*(send(ws, **message) for ws in list(room.values())),
+                         return_exceptions=True)
+
+
+async def session(ws):
+    uid = None
+    code = None
+    offers = set()
+    try:
+        raw = await asyncio.wait_for(ws.recv(), 10)
+        hello = json.loads(raw)
+        if not isinstance(hello, dict):
+            return
+        code = hello.get("room")
+        token = hello.get("token", "")
+        if not isinstance(token, str) or not isinstance(code, str):
+            return
+        if code == "":
+            code = secrets.token_hex(6)
+        elif code not in rooms or len(rooms[code]) >= 16:
+            await send(ws, error="Room missing or full")
+            return
+        uid, token = account(token)
+        if not uid or uid in active:
+            await send(ws, error="Invalid or active account")
+            return
+        room = rooms.setdefault(code, {})
+        room[uid] = ws
+        active[uid] = offers
+        friends = [r[0] for r in db.execute("SELECT friend FROM friends WHERE owner=?", (uid,))]
+        rev = db.execute("SELECT revision FROM players WHERE id=?", (uid,)).fetchone()[0]
+        await send(ws, me=uid, token=token, room=code, friends=friends, revision=rev, **wallet(uid))
+        await broadcast(room, members=list(room))
+        start = time.monotonic()
+        count = 0
+        async for raw in ws:
+            if time.monotonic() - start >= 1:
+                start, count = time.monotonic(), 0
+            count += 1
+            if count > 30:
+                return
+            msg = json.loads(raw)
+            if not isinstance(msg, dict):
+                return
+            op = msg.get("op")
+            other = msg.get("to")
+            if op == "pose":
+                p = msg.get("p")
+                if isinstance(p, list) and len(p) == 4 and all(
+                    type(x) in (float, int) and abs(x) <= 2600 and math.isfinite(x) for x in p):
+                    await broadcast(room, player=uid, p=p)
+            elif op == "chat":
+                text = msg.get("text")
+                if isinstance(text, str) and 0 < len(text) <= 120 and text.isprintable():
+                    await broadcast(room, chat=uid + " " + text)
+            elif op == "save":
+                payload = msg.get("data")
+                if not isinstance(payload, str) or len(payload) > 8000:
+                    continue
+                with db:
+                    ok = db.execute("UPDATE players SET save=?,revision=revision+1 WHERE id=? AND revision=?",
+                                    (payload, uid, msg.get("revision") if type(msg.get("revision")) is int else -1))
+                if ok.rowcount:
+                    await send(ws, revision=msg["revision"] + 1, saved=True)
+                else:
+                    await send(ws, error="Save conflict")
+            elif op == "load":
+                data, rev = db.execute("SELECT save,revision FROM players WHERE id=?", (uid,)).fetchone()
+                await send(ws, data=data, revision=rev)
+            elif isinstance(other, str) and other != uid and other in room:
+                if op == "friend":
+                    with db:
+                        db.execute("INSERT OR IGNORE INTO friends VALUES(?,?)", (uid, other))
+                    await send(ws, friend=other)
+                elif op == "offer":
+                    offers.add(other)
+                    await send(room[other], offer=uid)
+                elif op == "buy" and uid in active[other]:
+                    active[other].remove(uid)
+                    if trade(uid, other):
+                        await send(ws, **wallet(uid))
+                        if other in room:
+                            await send(room[other], **wallet(other))
+                    else:
+                        await send(ws, error="Check balance or stock")
+    except (ValueError, TimeoutError, OverflowError):
+        pass
+    finally:
+        if uid and rooms.get(code, {}).get(uid) is ws:
+            del active[uid]
+            del rooms[code][uid]
+            for pending in active.values():
+                pending.discard(uid)
+            if rooms[code]:
+                await broadcast(rooms[code], members=list(rooms[code]))
+            else:
+                del rooms[code]
+
+
+async def main():
+    async with serve(session, "127.0.0.1", int(os.getenv("PORT", "8765")),
+                     max_size=16384, compression=None):
+        print("Ready", flush=True)
+        await asyncio.Future()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

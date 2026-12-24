@@ -1,0 +1,136 @@
+extends CharacterBody3D
+
+var car
+var camera := Camera3D.new()
+var walking := false
+var mounted := false
+var horse := Node3D.new()
+var controls := HBoxContainer.new()
+var buttons: Array[Button] = []
+var heading := 0.0
+var stride := 0.0
+var legs: Array[Node3D] = []
+var body := Node3D.new()
+var locked := false
+
+func setup(world, layer: CanvasLayer) -> void:
+    car = world.vehicle
+    var collision := CollisionShape3D.new()
+    collision.name = "CollisionShape3D"
+    var capsule := CapsuleShape3D.new()
+    capsule.radius = 0.35
+    capsule.height = 1.8
+    collision.shape = capsule
+    collision.position.y = 0.9
+    add_child(collision)
+    add_child(body)
+    world.block(body, Vector3.UP * 1.05, Vector3(0.55, 0.85, 0.34), Color.STEEL_BLUE)
+    world.block(body, Vector3.UP * 1.55, Vector3.ONE * 0.36, Color.TAN)
+    world.block(body, Vector3.UP * 1.77, Vector3(0.46, 0.16, 0.46), Color.FIREBRICK)
+    for side in [-1, 1]:
+        var leg := Node3D.new()
+        body.add_child(leg)
+        leg.position = Vector3(side * 0.14, 0.7, 0)
+        world.block(leg, Vector3.DOWN * 0.35, Vector3(0.2, 0.7, 0.24), Color.DARK_SLATE_GRAY)
+        legs.append(leg)
+    add_child(horse)
+    world.block(horse, Vector3.UP, Vector3(0.7, 0.72, 1.8), Color.SADDLE_BROWN)
+    world.block(horse, Vector3(0, 1.5, -0.88), Vector3(0.43, 0.85, 0.55), Color.SADDLE_BROWN)
+    for x in [-0.24, 0.24]:
+        for z in [-0.65, 0.65]:
+            world.block(horse, Vector3(x, 0.4, z), Vector3(0.16, 0.8, 0.16), Color.BLACK)
+    horse.hide()
+    add_child(camera)
+    camera.position = Vector3(0, 3, 5)
+    camera.rotation.x = -0.31
+    layer.add_child(controls)
+    controls.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+    controls.grow_horizontal = Control.GROW_DIRECTION_BOTH
+    controls.offset_top = -95
+    for text in ["◀", "Forward", "Back", "▶"]:
+        var button := Button.new()
+        button.text = text
+        button.custom_minimum_size = Vector2(85, 66)
+        button.focus_mode = Control.FOCUS_NONE
+        controls.add_child(button)
+        buttons.append(button)
+    set_walking(false)
+
+func set_walking(value: bool) -> void:
+    walking = value
+    visible = value
+    controls.visible = value
+    $CollisionShape3D.disabled = not value
+    car.set_physics_process(not value)
+    car.set_process_unhandled_key_input(not value)
+    car.get_node("MobileControls").clear_controls()
+    car.get_node("MobileControls").process_mode = PROCESS_MODE_DISABLED if value else PROCESS_MODE_INHERIT
+    car.get_node("MobileControls").visible = not value
+    car.get_node("HUD").visible = not value
+    car.get_node("Camera").process_mode = PROCESS_MODE_DISABLED if value else PROCESS_MODE_INHERIT
+    car.get_node("Camera").camera_button.visible = not value
+    car.actions.visible = not value
+    if value:
+        car.freeze = true
+        car.engine_force = 0
+        car.parking_brake = true
+        car.motor.stop_engine()
+        car.get_node("Visual").set_cockpit(false)
+        camera.make_current()
+    else:
+        car.freeze = false
+        car.get_node("Camera").mode = -1
+        car.get_node("Camera").sync_mode()
+
+func toggle() -> String:
+    if walking:
+        if global_position.distance_to(car.global_position) > 4 or mounted:
+            return "Dismount and stand beside vehicle"
+        set_walking(false)
+        return "Park brake on • start engine"
+    if car.linear_velocity.length() >= 0.5:
+        return "Stop before exiting"
+    for side in [-1, 1]:
+        var p: Vector3 = car.global_position + car.global_basis.x * side * 2.2
+        var query := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 3, p + Vector3.DOWN * 6)
+        query.exclude = [car.get_rid()]
+        var hit := get_world_3d().direct_space_state.intersect_ray(query)
+        if hit.is_empty() or hit.normal.y < 0.7:
+            continue
+        var test := PhysicsShapeQueryParameters3D.new()
+        test.shape = $CollisionShape3D.shape
+        test.transform.origin = hit.position + Vector3.UP * 1.05
+        if not get_world_3d().direct_space_state.intersect_shape(test).is_empty():
+            continue
+        global_position = hit.position + Vector3.UP * 0.15
+        heading = car.rotation.y + PI
+        velocity = Vector3.ZERO
+        set_walking(true)
+        return "Walk • WASD / arrows below"
+    return "No safe exit"
+
+func mount() -> void:
+    mounted = not mounted
+    horse.visible = mounted
+    body.position.y = 0.68 if mounted else 0.0
+    camera.position.y = 4 if mounted else 3
+
+func held(index: int, key: Key) -> float:
+    return 1.0 if buttons[index].button_pressed or Input.is_physical_key_pressed(key) else 0.0
+
+func _physics_process(delta: float) -> void:
+    if not walking or locked or get_viewport().gui_get_focus_owner() is LineEdit:
+        return
+    heading += (held(0, KEY_A) - held(3, KEY_D)) * delta * 2.3
+    rotation.y = heading
+    var speed := (held(1, KEY_W) - held(2, KEY_S)) * (11.0 if mounted else 4.5)
+    velocity.x = -sin(heading) * speed
+    velocity.z = -cos(heading) * speed
+    velocity.y -= 20 * delta
+    move_and_slide()
+    stride += delta * absf(speed) * 2
+    legs[0].rotation.x = sin(stride) * 0.42 if speed else 0.0
+    legs[1].rotation.x = -legs[0].rotation.x
+    if position.y < -80 or maxf(absf(position.x), absf(position.z)) > 2490:
+        position = car.position + Vector3.UP * 3
+        velocity = Vector3.ZERO

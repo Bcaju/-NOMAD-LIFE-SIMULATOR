@@ -1,4 +1,69 @@
-# -NOMAD-LIFE-SIMULATOR
+# NOMAD LIFE SIMULATOR • Frontier 0.21.0-dev
+
+Godot 4.8 • V5 experimental branch • Android, Windows x64 and Linux x64 debug builds
+
+## First drive
+
+Back up user://vehicle_save.cfg before testing. Start near the service area.
+Use M or Menu to select a GPS destination. The gold dot is the selected target,
+the white line is heading and cyan dots mark nearby destinations. The upper
+job bar continues to track the dairy contract separately. Job GPS restores it.
+
+* Stop and press E or Exit / Enter. Walk with W/S and rotate with A/D or use
+  the touch buttons. Return within 4 m and press E. Release the parking brake
+  (P) and start the engine (I). Shift with clutch (Shift) and 1–4, N or R.
+* Pick an activity away from its site to set GPS. Select it again within 18 m
+  while stopped to act. The garage and fuel pump require the engine off.
+  Buying an owned model equips it without charging again.
+* At the market buy a horse for ₮5000. While on foot, G mounts or dismounts.
+  Walk up to sheep near the ger and use Herd to toggle following. Graze then
+  Breed once per game day. Hunt in the forest or fish by the lake on foot.
+* At Town, Taxi pays ₮3500 at the ger. Freight pays ₮15000 at South.
+  Choose Deliver on arrival. Loans issue ₮20000 and cost ₮22000 to repay.
+  Buy a business for ₮15000 and collect ₮1500 per day. Buy a plot for
+  ₮12000, Build ger to use that campsite, Move ger to return home.
+* Save in the vehicle. Stop with the engine off before loading. The local
+  save includes vehicle position, career, inventory and vehicle profile.
+  Herd positions and rider pose reset. The earlier free SERVICE remains
+  available for recovery. Flat tyres need Garage repair.
+
+## Private online prototype
+
+Offline mode and the existing LAN convoy work without the room service.
+Run Python 3.11+ in a virtual environment and install server/requirements.txt.
+Start python3 server/rooms.py from a writable directory. SQLite persists in
+rooms.sqlite. For same-machine play enter ws://127.0.0.1:8765 in Menu → Online.
+For remote play use a trusted WSS reverse proxy to the loopback service,
+restrict access to the test group and enforce connection and request limits.
+There is no bundled hosted server. Never put secrets in the URL.
+
+Connect with the room field blank, then share the generated code privately.
+Up to 16 accounts per room. Each local profile stores a bearer token per URL in
+user://online.cfg. Protect this file and the server database. No account recovery.
+Adding a friend bookmarks an ID. Choose a peer and offer one wool, then the
+recipient selects the seller and buys for 10 online coins. Online inventory
+is separate from local money. Cloud save/load copies career and herd data,
+not the local vehicle position. Loading replaces unsaved career progress.
+Use only with trusted testers. Public operation needs abuse controls, moderation,
+account management, backups, and server authority over gameplay.
+
+## Test and release limits
+
+Run bash tests/run.sh and bash tests/online.sh after installing websockets.
+The second suite starts an isolated server on port 18765. CI validates APK
+signing, checks the Windows executable format and launches the Linux binary
+headlessly. Android debug keys are temporary. Use a separate test profile.
+Windows and Linux builds are unsigned. On Linux run chmod +x nomad.x86_64.
+
+Vehicle profiles use a common four-wheel chassis and placeholder bodies.
+Motorcycle visuals do not simulate two-wheel balancing. Traffic follows a road
+path without collision avoidance. Buildings, trees and online avatars are
+decorative. Hunting and fishing are location actions. Snowstorms affect
+visibility and grip. Full livestock survival, wildlife AI, graphical performance
+and cross-device multiplayer still need development or real-device validation.
+Do not publish these debug artifacts as a production release.
+
+## Earlier V4 controls
 ## Steppe prototype 0.14 (Godot 4.8 stable)
 
 Open the project and run V4. The original V3 scene remains available.
@@ -28,7 +93,7 @@ car directly between objectives. Drive the route manually before release.
 Compare frame time and memory on PC and an actual Android device, check
 pedals, clutch, camera, keyboard, UI overlap, save reload and LAN reconnect.
 
-The Android preset uses provisional package mn.bcaju.nomadlife and code 14.
+The Android preset uses provisional package mn.bcaju.nomadlife and code 21.
 With Android SDK, JDK 17, debug keystore and matching Godot export
 templates configured, create build/ and run
 godot --headless --export-debug Android build/nomad.apk.

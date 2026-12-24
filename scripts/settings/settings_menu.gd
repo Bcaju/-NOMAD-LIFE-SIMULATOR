@@ -65,7 +65,7 @@ func _ready() -> void:
     tabs.custom_minimum_size.x = 105
     body.add_child(tabs)
 
-    for tab in ["Graphics", "Controls", "Audio", "General"]:
+    for tab in ["Graphics", "Controls", "Camera", "Audio", "General"]:
         var button := Button.new()
         button.text = tab
         button.custom_minimum_size.y = 38
@@ -189,6 +189,21 @@ func show_tab(tab: String) -> void:
                 "clutch_speed", 20, 150, 5)
 
             add_toggle("Mobile controls", "mobile_controls")
+
+        "Camera":
+            add_options("View", "camera_mode",
+                ["Orbit", "Cockpit", "Hood", "Bumper", "Top", "Cinematic"],
+                [0, 1, 2, 3, 4, 5])
+            add_slider("Field of view", "camera_fov", 50, 110, 5)
+            add_slider("Look sensitivity", "camera_sensitivity", 25, 200, 5)
+            add_slider("Distance (m)", "camera_distance", 3, 16, 1)
+            add_slider("Height (m)", "camera_height", 2, 8, 1)
+            add_slider("Smoothing", "camera_smoothing", 0, 15, 1)
+            add_toggle("Auto recenter", "camera_recenter")
+            add_toggle("Terrain collision", "camera_collision")
+            add_toggle("Invert horizontal", "camera_invert_x")
+            add_toggle("Invert vertical", "camera_invert_y")
+            add_toggle("Touch orbit", "camera_touch")
 
         "Audio":
             add_slider("Master volume",

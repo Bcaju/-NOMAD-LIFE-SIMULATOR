@@ -25,7 +25,18 @@ const DEFAULTS = {
     "steering_sensitivity": 100,
     "control_opacity": 100,
     "mobile_controls": true,
-    "clutch_speed": 80
+    "clutch_speed": 80,
+    "camera_mode": 0,
+    "camera_fov": 75,
+    "camera_sensitivity": 100,
+    "camera_distance": 8,
+    "camera_height": 4,
+    "camera_smoothing": 6,
+    "camera_recenter": true,
+    "camera_collision": true,
+    "camera_invert_x": false,
+    "camera_invert_y": false,
+    "camera_touch": true
 }
 
 var values: Dictionary = DEFAULTS.duplicate()

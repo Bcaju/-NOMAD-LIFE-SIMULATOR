@@ -1,5 +1,10 @@
 extends Node3D
 
+const SurfaceProfile = preload("res://scripts/world/surfaces/surface_profile.gd")
+
+func surface_at(x: float, z: float) -> int:
+    return SurfaceProfile.classify(x, z)
+
 const MAP_SIZE := 1000.0
 const CHUNK_SIZE := 100.0
 const CHUNK_COUNT := 10
@@ -14,6 +19,7 @@ var material: ShaderMaterial
 var vehicle: Node3D
 var previous_chunk := Vector2i(-999, -999)
 var previous_radius := -1
+var previous_quality := -1
 
 func _ready() -> void:
     mountains.seed = 2026
@@ -55,18 +61,24 @@ func natural_height(x: float, z: float) -> float:
 
 func terrain_height(x: float, z: float) -> float:
     var center := road_center(z)
-    var distance := absf(x - center)
+    var distance := SurfaceProfile.road_distance(x, z)
+    if z >= -120.0 and z <= 230.0:
+        var branch := center + 65.0 * sin((z + 120.0) * 0.009)
+        if absf(x - branch) < absf(x - center):
+            center = branch
 
     var road_height := (
         mountains.get_noise_2d(center, z) * 35.0
         + hills.get_noise_2d(center, z) * 4.0
     )
 
-    return lerpf(
-        road_height,
-        natural_height(x, z),
-        smoothstep(4.0, 55.0, distance)
-    )
+    var height := lerpf(road_height, natural_height(x, z), smoothstep(4.0, 55.0, distance))
+    var lake_distance := Vector2(x + 220.0, z - 220.0).length()
+    height = lerpf(-4.0, height, smoothstep(22.0, 48.0, lake_distance))
+    if z >= -400.0 and z <= 400.0:
+        var river_x := -360.0 + 12.0 * sin(z * 0.015)
+        height = lerpf(-5.0, height, smoothstep(4.0, 18.0, absf(x - river_x)))
+    return height
 
 func _process(_delta: float) -> void:
     if not is_instance_valid(vehicle):
@@ -98,11 +110,15 @@ func update_chunks(pos: Vector3) -> void:
         ceili(distance / CHUNK_SIZE), 1, 9
     )
 
-    if center == previous_chunk and radius == previous_radius:
+    var quality := int(Settings.values["terrain_quality"])
+    if Settings.values["performance_mode"]:
+        quality = 0
+    if center == previous_chunk and radius == previous_radius and quality == previous_quality:
         return
 
     previous_chunk = center
     previous_radius = radius
+    previous_quality = quality
 
     var required: Dictionary = {}
 
@@ -119,6 +135,13 @@ func update_chunks(pos: Vector3) -> void:
 
             if not chunks.has(key):
                 chunks[key] = create_chunk(key)
+            var ring := maxi(absi(x - center.x), absi(z - center.y))
+            var body: StaticBody3D = chunks[key]
+            var visual := body.get_node("TerrainVisual") as MeshInstance3D
+            var resolution := RESOLUTION if ring <= 1 else (5 if quality <= 1 else 25)
+            if int(visual.get_meta("resolution", 0)) != resolution:
+                visual.mesh = build_mesh(key, resolution)
+                visual.set_meta("resolution", resolution)
 
     for key in chunks.keys():
         if not required.has(key):
@@ -126,8 +149,11 @@ func update_chunks(pos: Vector3) -> void:
             chunks.erase(key)
 
     print("Active chunks: ", chunks.size())
-    print("Active triangles: ",
-        chunks.size() * RESOLUTION * RESOLUTION * 2)
+    var triangles := 0
+    for body in chunks.values():
+        var n: int = body.get_node("TerrainVisual").get_meta("resolution")
+        triangles += n * n * 2
+    print("Active visual triangles: ", triangles)
 
 func create_chunk(key: Vector2i) -> StaticBody3D:
     var body := StaticBody3D.new()
@@ -139,13 +165,36 @@ func create_chunk(key: Vector2i) -> StaticBody3D:
 
     body.position = Vector3(origin_x, 0.0, origin_z)
 
+    var mesh := build_mesh(key, RESOLUTION)
+
+    var visual := MeshInstance3D.new()
+    visual.name = "TerrainVisual"
+    visual.set_meta("resolution", RESOLUTION)
+    visual.mesh = mesh
+    visual.material_override = material
+    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+    body.add_child(visual)
+
+    var collision := CollisionShape3D.new()
+    collision.shape = mesh.create_trimesh_shape()
+    body.add_child(collision)
+
+    add_child(body)
+    decorate_chunk(body, key)
+
+    return body
+
+func build_mesh(key: Vector2i, resolution: int) -> ArrayMesh:
+    var origin_x := key.x * CHUNK_SIZE - MAP_SIZE * 0.5
+    var origin_z := key.y * CHUNK_SIZE - MAP_SIZE * 0.5
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-    var step := CHUNK_SIZE / float(RESOLUTION)
+    var step := CHUNK_SIZE / float(resolution)
 
-    for z in range(RESOLUTION + 1):
-        for x in range(RESOLUTION + 1):
+    for z in range(resolution + 1):
+        for x in range(resolution + 1):
             var lx := x * step
             var lz := z * step
 
@@ -153,6 +202,16 @@ func create_chunk(key: Vector2i) -> StaticBody3D:
             var wz := origin_z + lz
 
             var height := terrain_height(wx, wz)
+            # Match fine-grid edges to coarse-grid interpolation to avoid LOD cracks.
+            if resolution == RESOLUTION and (x == 0 or x == resolution or z == 0 or z == resolution):
+                var along := lz if x == 0 or x == resolution else lx
+                var lo := floorf(along / 20.0) * 20.0
+                var hi := minf(lo + 20.0, CHUNK_SIZE)
+                var t := (along - lo) / 20.0
+                if x == 0 or x == resolution:
+                    height = lerpf(terrain_height(wx, origin_z + lo), terrain_height(wx, origin_z + hi), t)
+                else:
+                    height = lerpf(terrain_height(origin_x + lo, wz), terrain_height(origin_x + hi, wz), t)
 
             var normal := Vector3(
                 terrain_height(wx - 0.5, wz)
@@ -168,11 +227,11 @@ func create_chunk(key: Vector2i) -> StaticBody3D:
                 Vector3(lx, height, lz)
             )
 
-    for z in range(RESOLUTION):
-        for x in range(RESOLUTION):
-            var a := z * (RESOLUTION + 1) + x
+    for z in range(resolution):
+        for x in range(resolution):
+            var a := z * (resolution + 1) + x
             var b := a + 1
-            var c := a + RESOLUTION + 1
+            var c := a + resolution + 1
             var d := c + 1
 
             surface.add_index(a)
@@ -183,19 +242,118 @@ func create_chunk(key: Vector2i) -> StaticBody3D:
             surface.add_index(d)
             surface.add_index(c)
 
-    var mesh := surface.commit()
+    return surface.commit()
 
+
+func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 2026 + key.x * 101 + key.y
+    var origin := body.position
+    var rocks := MultiMesh.new()
+    rocks.transform_format = MultiMesh.TRANSFORM_3D
+    var rock_mesh := SphereMesh.new()
+    rock_mesh.radial_segments = 6
+    rock_mesh.rings = 3
+    var stone := StandardMaterial3D.new()
+    stone.albedo_color = Color(0.42, 0.40, 0.36)
+    rock_mesh.material = stone
+    rocks.mesh = rock_mesh
+    var transforms: Array[Transform3D] = []
+    for i in range(12):
+        var x := rng.randf_range(5.0, 95.0)
+        var z := rng.randf_range(5.0, 95.0)
+        var wx := origin.x + x
+        var wz := origin.z + z
+        if SurfaceProfile.road_distance(wx, wz) < 8.0:
+            continue
+        var size := rng.randf_range(0.3, 1.1)
+        transforms.append(Transform3D(Basis.from_scale(Vector3(size, size * 0.6, size)), Vector3(x, terrain_height(wx, wz), z)))
+    rocks.instance_count = transforms.size()
+    for i in range(transforms.size()):
+        rocks.set_instance_transform(i, transforms[i])
+    var scatter := MultiMeshInstance3D.new()
+    scatter.multimesh = rocks
+    scatter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    scatter.visibility_range_end = 120.0
+    body.add_child(scatter)
+    var grass := MultiMesh.new()
+    grass.transform_format = MultiMesh.TRANSFORM_3D
+    var blade := PrismMesh.new()
+    blade.size = Vector3(0.22, 0.35, 0.18)
+    var green := StandardMaterial3D.new()
+    green.albedo_color = Color(0.35, 0.43, 0.19)
+    blade.material = green
+    grass.mesh = blade
+    var plants: Array[Transform3D] = []
+    for i in range(36):
+        var x := rng.randf_range(4.0, 96.0)
+        var z := rng.randf_range(4.0, 96.0)
+        if surface_at(origin.x + x, origin.z + z) != 1:
+            continue
+        plants.append(Transform3D(Basis.IDENTITY, Vector3(x, terrain_height(origin.x + x, origin.z + z) + 0.12, z)))
+    grass.instance_count = plants.size()
+    for i in range(plants.size()):
+        grass.set_instance_transform(i, plants[i])
+    var vegetation := MultiMeshInstance3D.new()
+    vegetation.multimesh = grass
+    vegetation.visibility_range_end = 70.0
+    vegetation.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    body.add_child(vegetation)
+    if key.x == 1 and key.y >= 1 and key.y <= 8:
+        var strip := SurfaceTool.new()
+        strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+        for i in range(10):
+            var z0 := float(i) * 10.0
+            var z1 := z0 + 10.0
+            var x0 := -360.0 + 12.0 * sin((origin.z + z0) * 0.015) - origin.x
+            var x1 := -360.0 + 12.0 * sin((origin.z + z1) * 0.015) - origin.x
+            var a := Vector3(x0 - 4.0, -3.8, z0)
+            var b := Vector3(x0 + 4.0, -3.8, z0)
+            var c := Vector3(x1 - 4.0, -3.8, z1)
+            var d := Vector3(x1 + 4.0, -3.8, z1)
+            for point in [a, b, c, b, d, c]:
+                strip.set_normal(Vector3.UP)
+                strip.add_vertex(point)
+        add_landmark(body, strip.commit(), Vector3.ZERO, Color(0.19, 0.40, 0.48))
+    if key == Vector2i(2, 7):
+        var lake := CylinderMesh.new()
+        lake.top_radius = 23.0
+        lake.bottom_radius = 23.0
+        lake.height = 0.1
+        lake.radial_segments = 32
+        add_landmark(body, lake, Vector3(80.0, -2.8, 20.0), Color(0.19, 0.40, 0.48))
+    if key == Vector2i(6, 5):
+        var x := 50.0
+        var z := 50.0
+        var base := Vector3(x, terrain_height(origin.x + x, origin.z + z), z)
+        var wall := CylinderMesh.new()
+        wall.top_radius = 3.0
+        wall.bottom_radius = 3.0
+        wall.height = 1.8
+        wall.radial_segments = 16
+        add_landmark(body, wall, base + Vector3.UP * 0.9, Color(0.88, 0.84, 0.73))
+        var roof := CylinderMesh.new()
+        roof.top_radius = 0.45
+        roof.bottom_radius = 3.1
+        roof.height = 1.2
+        roof.radial_segments = 16
+        add_landmark(body, roof, base + Vector3.UP * 2.4, Color(0.92, 0.89, 0.80))
+        var door := BoxMesh.new()
+        door.size = Vector3(0.9, 1.5, 0.15)
+        add_landmark(body, door, base + Vector3(0, 0.75, 3.0), Color(0.55, 0.23, 0.09))
+        for i in range(7):
+            var post := BoxMesh.new()
+            post.size = Vector3(0.16, 1.1, 0.16)
+            var px := x + float(i) * 2.0 - 6.0
+            var pz := z + 8.0
+            add_landmark(body, post, Vector3(px, terrain_height(origin.x + px, origin.z + pz) + 0.55, pz), Color(0.38, 0.25, 0.14))
+
+func add_landmark(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color) -> void:
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = color
     var visual := MeshInstance3D.new()
     visual.mesh = mesh
-    visual.material_override = material
+    visual.material_override = mat
+    visual.position = pos
     visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-    body.add_child(visual)
-
-    var collision := CollisionShape3D.new()
-    collision.shape = mesh.create_trimesh_shape()
-    body.add_child(collision)
-
-    add_child(body)
-
-    return body
+    parent.add_child(visual)

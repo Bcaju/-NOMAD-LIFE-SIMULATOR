@@ -9,6 +9,7 @@ const LENS := Color("#cedfeb")
 const RED := Color("#bc2332")
 var surfaces := {}
 var rims := []
+const RUBBER := Color("#242427")
 
 func face(col:Color,a:Vector3,b:Vector3,c:Vector3,out:Vector3) -> void:
     if not surfaces.has(col):
@@ -94,6 +95,10 @@ func skin(s:float) -> void:
         var row := side_row(z,s)
         for j in 4:
             quad(WHITE,prev[j],prev[j+1],row[j+1],row[j],Vector3(s,0.15,0))
+        if absf(absf(z)-1.35)<0.47:
+            var low_a := Vector3(s*0.69,-0.36,prev[0].z)
+            var low_b := Vector3(s*0.69,-0.36,row[0].z)
+            quad(BLACK,prev[0],row[0],low_b,low_a,Vector3.RIGHT*s)
         quad(BLACK,prev[0],row[0],point(z,0,-0.34),point(z-0.02,0,-0.34),Vector3.DOWN)
         prev=row
     for i in range(1,ROOF.size()):
@@ -156,8 +161,14 @@ func end_panel(front:bool,s:float) -> void:
         var b := point(2.305,s*0.79,0.115)
         var c := point(2.297,s*0.8,0.242)
         var d := point(2.302,s*0.59,0.248)
-        quad(LENS,a,b,c,d,out)
-        quad(LENS,b,c,point(1.81,s*1.004,0.36),point(2.065,s*0.973,0.19),Vector3.RIGHT*s)
+        var margin := Vector3(0,0.013,0)
+        quad(GLASS,a-margin,b-margin,c+margin,d+margin,out)
+        var push := Vector3.BACK*0.004
+        quad(LENS,a+push,b+push,c+push,d+push,out)
+        quad(GLASS,b-margin,c+margin,point(1.77,s*1.021,0.37),point(2.065,s*0.984,0.175),Vector3.RIGHT*s)
+        quad(GLASS,point(2.3,0,0.27),point(2.3,s*0.59,0.248),point(2.3,s*0.59,0.257),point(2.3,0,0.278),out)
+        quad(METAL,point(2.296,0,-0.334),point(2.296,s*0.69,-0.334),point(2.296,s*0.69,-0.319),point(2.296,0,-0.319),out)
+        quad(LENS,b,c,point(1.81,s*1.028,0.35),point(2.065,s*0.993,0.197),Vector3.RIGHT*s)
         for x in [0.61,0.738]:
             oval(point(2.307,s*x,0.184),Vector3(0.051,0.048,0.017),METAL)
             oval(point(2.322,s*x,0.187),Vector3(0.03,0.031,0.009),Color.WHITE)
@@ -186,11 +197,17 @@ func build(car:Node3D) -> void:
         rims.append(rim)
         var sign_ := signf(axle.position.x)
         var axis := Vector3.RIGHT*sign_
-        var p := axis*0.133
+        rim.position = -axis*0.079
+        var p := axis*0.11
         for i in 60:
             var a := TAU*i/60
             var u := Vector3(0,cos(a),sin(a))
             var v := Vector3(0,cos(a+TAU/60),sin(a+TAU/60))
+            var profile := [Vector2(0.106,0.244),Vector2(0.111,0.301),Vector2(0.096,0.349),Vector2(0.077,0.365),Vector2(-0.08,0.365),Vector2(-0.108,0.343),Vector2(-0.108,0.01)]
+            for k in profile.size()-1:
+                var l:Vector2=profile[k]
+                var r:Vector2=profile[k+1]
+                quad(RUBBER,axis*l.x+u*l.y,axis*l.x+v*l.y,axis*r.x+v*r.y,axis*r.x+u*r.y,axis*(r.y-l.y)+u*(l.x-r.x))
             face(BLACK,p,p+u*0.249,p+v*0.249,axis)
             quad(METAL,p+u*0.23,p+v*0.23,p+v*0.25,p+u*0.25,axis)
             if i%12<5:

@@ -125,7 +125,7 @@ func _process(delta: float) -> void:
     var speed: float = vehicle.linear_velocity.length() * 3.6
     var rpm: float = vehicle.motor.rpm
 
-    dashboard.text = "%03.0f km/h\n%04.0f RPM" % [speed, rpm]
+    dashboard.text = "%03.0f km/h\n%04.0f RPM\n%.1f L | %.0f C" % [speed, rpm, vehicle.condition.fuel, vehicle.condition.temperature]
 
 func box_part(
     parent: Node3D,

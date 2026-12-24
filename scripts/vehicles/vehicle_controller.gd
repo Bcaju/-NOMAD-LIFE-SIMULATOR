@@ -7,6 +7,7 @@ const EngineModel = preload(
 const SurfaceProfile = preload("res://scripts/world/surfaces/surface_profile.gd")
 var surface_name := "AIR"
 var motor = EngineModel.new()
+var condition = preload("res://scripts/vehicles/vehicle_condition.gd").new()
 
 var drive_mode: int = 0
 var drive_modes := ["2H", "4H", "4L"]
@@ -71,6 +72,10 @@ func _physics_process(delta: float) -> void:
         delta, wheel_rpm * range_ratio
     )
 
+    condition.tick(delta, motor.running, gas, motor.rpm, linear_velocity.length() * 3.6)
+    if not condition.can_run():
+        motor.stop_engine()
+        motor.wheel_torque = 0.0
     var driven_wheels := 2.0 if drive_mode == 0 else 4.0
 
     engine_force = (
@@ -207,6 +212,7 @@ func update_hud() -> void:
         + "Clutch: %.0f%%\n" % (clutch_input * 100.0)
         + "Engine: " + ("ON" if motor.running else "OFF")
         + "\nSurface: " + surface_name
+        + "\nFuel: %.1f L | Temp: %.0f C | Health: %.0f%%" % [condition.fuel, condition.temperature, condition.health]
     )
 
 

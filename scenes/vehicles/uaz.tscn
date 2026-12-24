@@ -1,6 +1,8 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/vehicles/vehicle_controller.gd" id="1"]
+
+[ext_resource type="Script" path="res://scripts/vehicles/uaz_visual.gd" id="2"]
 
 [sub_resource type="StandardMaterial3D" id="BodyMaterial"]
 albedo_color = Color(0.23, 0.31, 0.16, 1)
@@ -103,3 +105,6 @@ current = true
 offset_left = 20.0
 offset_top = 20.0
 label_settings = SubResource("HUDSettings")
+
+[node name="Visual" type="Node3D" parent="."]
+script = ExtResource("2")

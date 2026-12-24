@@ -134,12 +134,18 @@ func _physics_process(delta: float) -> void:
         max_steering
     )
 
+    var steering_rate := 1.0
+
+    if absf(steer_input) < 0.05:
+        steering_rate = 1.6
+
     steering = move_toward(
         steering,
         target_steering,
-        delta * 1.2
+        delta * steering_rate
     )
 
+    apply_anti_roll()
     update_hud()
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -198,3 +204,34 @@ func update_hud() -> void:
         + "Clutch: %.0f%%\n" % (clutch_input * 100.0)
         + "Engine: " + ("ON" if motor.running else "OFF")
     )
+
+
+func apply_anti_roll() -> void:
+    var grounded := (
+        (front_left.is_in_contact()
+        and front_right.is_in_contact())
+        or
+        (rear_left.is_in_contact()
+        and rear_right.is_in_contact())
+    )
+
+    if not grounded:
+        return
+
+    var up := global_transform.basis.y.normalized()
+    var forward := global_transform.basis.z.normalized()
+
+    if up.dot(Vector3.UP) < 0.65:
+        return
+
+    var correction := up.cross(Vector3.UP).dot(forward)
+    var roll_speed := angular_velocity.dot(forward)
+
+    var torque := (
+        correction * 2800.0
+        - roll_speed * 1400.0
+    )
+
+    torque = clampf(torque, -2500.0, 2500.0)
+
+    apply_torque(forward * torque)

@@ -29,7 +29,7 @@ func _physics_process(delta: float) -> void:
     keyboard_clutch = move_toward(
         keyboard_clutch,
         1.0 if clutch_pressed else 0.0,
-        delta * (4.0 if clutch_pressed else 0.8)
+        delta * (4.0 if clutch_pressed else float(Settings.values["clutch_speed"]) / 100.0)
     )
 
     gas = maxf(gas, mobile_controls.gas)
@@ -116,7 +116,7 @@ func _physics_process(delta: float) -> void:
 
     steering = move_toward(
         steering,
-        steer_input * 0.45,
+        steer_input * 0.45 * float(Settings.values["steering_sensitivity"]) / 100.0,
         delta * 1.8
     )
 

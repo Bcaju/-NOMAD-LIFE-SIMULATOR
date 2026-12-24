@@ -24,6 +24,13 @@ func _ready() -> void:
     print("ENGINE AUDIO READY")
 
 func _process(delta: float) -> void:
+    var gain := float(Settings.values["engine_volume"]) / 100.0
+
+    if not Settings.values["engine_sound"]:
+        gain = 0.0
+
+    volume_db = -5.0 + linear_to_db(maxf(gain, 0.0001))
+
     if playback == null:
         return
 

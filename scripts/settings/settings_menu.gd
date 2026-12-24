@@ -1,0 +1,255 @@
+extends CanvasLayer
+
+var overlay: ColorRect
+var content: VBoxContainer
+var fps_label: Label
+var active_tab := "Graphics"
+var opened := false
+var previous_pause := false
+
+func _ready() -> void:
+    layer = 100
+    process_mode = Node.PROCESS_MODE_ALWAYS
+
+    var settings_button := Button.new()
+    settings_button.text = "SETTINGS"
+    add_child(settings_button)
+
+    settings_button.set_anchors_and_offsets_preset(
+        Control.PRESET_TOP_RIGHT
+    )
+
+    settings_button.offset_left = -120
+    settings_button.offset_right = -10
+    settings_button.offset_top = 10
+    settings_button.offset_bottom = 42
+    settings_button.pressed.connect(toggle_menu)
+
+    fps_label = Label.new()
+    add_child(fps_label)
+    fps_label.position = Vector2(10, 155)
+    fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    overlay = ColorRect.new()
+    overlay.color = Color("#151b20")
+    add_child(overlay)
+
+    overlay.set_anchors_and_offsets_preset(
+        Control.PRESET_FULL_RECT
+    )
+
+    var margin := MarginContainer.new()
+    overlay.add_child(margin)
+    margin.set_anchors_and_offsets_preset(
+        Control.PRESET_FULL_RECT
+    )
+
+    for side in ["left", "right", "top", "bottom"]:
+        margin.add_theme_constant_override(
+            "margin_" + side, 12
+        )
+
+    var root := VBoxContainer.new()
+    margin.add_child(root)
+
+    var header := Label.new()
+    header.text = "NOMAD LIFE  /  SETTINGS"
+    header.add_theme_font_size_override("font_size", 20)
+    root.add_child(header)
+
+    var body := HBoxContainer.new()
+    body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    root.add_child(body)
+
+    var tabs := VBoxContainer.new()
+    tabs.custom_minimum_size.x = 105
+    body.add_child(tabs)
+
+    for tab in ["Graphics", "Controls", "Audio", "General"]:
+        var button := Button.new()
+        button.text = tab
+        button.custom_minimum_size.y = 38
+        tabs.add_child(button)
+        button.pressed.connect(show_tab.bind(tab))
+
+    var scroll := ScrollContainer.new()
+    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    body.add_child(scroll)
+
+    content = VBoxContainer.new()
+    content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    content.add_theme_constant_override("separation", 10)
+    scroll.add_child(content)
+
+    var footer := HBoxContainer.new()
+    root.add_child(footer)
+
+    var reset := Button.new()
+    reset.text = "RESET DEFAULTS"
+    reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    footer.add_child(reset)
+    reset.pressed.connect(reset_settings)
+
+    var resume := Button.new()
+    resume.text = "RESUME GAME"
+    resume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    resume.modulate = Color("#a5c995")
+    footer.add_child(resume)
+    resume.pressed.connect(toggle_menu)
+
+    overlay.hide()
+    show_tab("Graphics")
+
+func _process(_delta: float) -> void:
+    fps_label.visible = (
+        Settings.values["fps_counter"] and not opened
+    )
+    fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
+
+func _input(event: InputEvent) -> void:
+    if event is InputEventKey:
+        if event.pressed and not event.echo:
+            if event.physical_keycode == KEY_ESCAPE:
+                get_viewport().set_input_as_handled()
+                toggle_menu()
+
+func toggle_menu() -> void:
+    opened = not opened
+    overlay.visible = opened
+
+    if opened:
+        previous_pause = get_tree().paused
+        get_tree().paused = true
+        show_tab(active_tab)
+    else:
+        get_tree().paused = previous_pause
+
+func show_tab(tab: String) -> void:
+    active_tab = tab
+
+    for child in content.get_children():
+        content.remove_child(child)
+        child.queue_free()
+
+    var heading := Label.new()
+    heading.text = tab.to_upper() + " SETTINGS"
+    heading.add_theme_font_size_override("font_size", 18)
+    content.add_child(heading)
+
+    match tab:
+        "Graphics":
+            add_options("Quality", "quality",
+                ["Low", "Medium", "High", "Ultra"],
+                [0, 1, 2, 3])
+
+            add_options("Resolution", "resolution",
+                ["640x360", "960x540", "1280x720", "1920x1080"],
+                [0, 1, 2, 3])
+
+            add_options("FPS limit", "fps_limit",
+                ["20 FPS", "30 FPS", "60 FPS", "120 FPS"],
+                [20, 30, 60, 120])
+
+            add_slider("Render distance", "render_distance",
+                150, 1000, 50)
+
+            add_toggle("Shadows", "shadows")
+            add_toggle("Fog", "fog")
+
+            add_options("Anti-aliasing", "msaa",
+                ["OFF", "2x MSAA", "4x MSAA"],
+                [0, 1, 2])
+
+        "Controls":
+            add_slider("Steering sensitivity",
+                "steering_sensitivity", 30, 150, 5)
+
+            add_slider("Control opacity",
+                "control_opacity", 20, 100, 5)
+
+            add_slider("Clutch release speed",
+                "clutch_speed", 20, 150, 5)
+
+            add_toggle("Mobile controls", "mobile_controls")
+
+        "Audio":
+            add_slider("Master volume",
+                "master_volume", 0, 100, 5)
+
+            add_slider("Engine volume",
+                "engine_volume", 0, 100, 5)
+
+            add_toggle("Engine sound", "engine_sound")
+            add_toggle("Mute all", "mute")
+
+        "General":
+            add_toggle("Fullscreen (PC)", "fullscreen")
+            add_toggle("FPS counter", "fps_counter")
+
+            var info := Label.new()
+            info.text = "Settings are saved automatically."
+            content.add_child(info)
+
+func add_toggle(title: String, key: String) -> void:
+    var button := CheckButton.new()
+    button.text = title
+    button.button_pressed = bool(Settings.values[key])
+    content.add_child(button)
+
+    button.toggled.connect(
+        func(value: bool):
+            Settings.set_value(key, value)
+    )
+
+func add_slider(
+    title: String, key: String,
+    minimum: float, maximum: float, step: float
+) -> void:
+    var label := Label.new()
+    label.text = title + ": " + str(Settings.values[key])
+    content.add_child(label)
+
+    var slider := HSlider.new()
+    slider.min_value = minimum
+    slider.max_value = maximum
+    slider.step = step
+    slider.value = float(Settings.values[key])
+    slider.custom_minimum_size.y = 26
+    content.add_child(slider)
+
+    slider.value_changed.connect(
+        func(value: float):
+            label.text = title + ": " + str(int(value))
+            Settings.set_value(key, int(value))
+    )
+
+func add_options(
+    title: String, key: String,
+    labels: Array, options: Array
+) -> void:
+    var label := Label.new()
+    label.text = title
+    content.add_child(label)
+
+    var dropdown := OptionButton.new()
+    content.add_child(dropdown)
+
+    for item in labels:
+        dropdown.add_item(str(item))
+
+    dropdown.select(
+        maxi(0, options.find(Settings.values[key]))
+    )
+
+    dropdown.item_selected.connect(
+        func(index: int):
+            if key == "quality":
+                Settings.set_quality(index)
+                show_tab.call_deferred(active_tab)
+            else:
+                Settings.set_value(key, options[index])
+    )
+
+func reset_settings() -> void:
+    Settings.reset_defaults()
+    show_tab(active_tab)

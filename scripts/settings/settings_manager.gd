@@ -1,0 +1,155 @@
+extends Node
+
+const SAVE_PATH = "user://settings.cfg"
+
+const DEFAULTS = {
+    "quality": 0,
+    "resolution": 0,
+    "fps_limit": 30,
+    "render_distance": 300,
+    "shadows": false,
+    "fog": false,
+    "msaa": 0,
+    "fullscreen": false,
+    "fps_counter": true,
+    "master_volume": 80,
+    "engine_volume": 100,
+    "engine_sound": true,
+    "mute": false,
+    "steering_sensitivity": 100,
+    "control_opacity": 100,
+    "mobile_controls": true,
+    "clutch_speed": 80
+}
+
+var values: Dictionary = DEFAULTS.duplicate()
+
+signal changed
+
+func _ready() -> void:
+    process_mode = Node.PROCESS_MODE_ALWAYS
+    load_settings()
+    get_tree().node_added.connect(on_node_added)
+    apply_settings.call_deferred()
+
+func on_node_added(_node: Node) -> void:
+    if _node == get_tree().current_scene:
+        apply_settings.call_deferred()
+
+func set_value(key: String, value: Variant) -> void:
+    if not DEFAULTS.has(key):
+        return
+
+    values[key] = value
+    apply_settings()
+    save_settings()
+    changed.emit()
+
+func set_quality(index: int) -> void:
+    var presets = [
+        [0, 30, 300, false, false, 0],
+        [1, 30, 450, false, true, 0],
+        [2, 60, 700, true, true, 1],
+        [3, 120, 1000, true, true, 2]
+    ]
+
+    index = clampi(index, 0, 3)
+    var preset: Array = presets[index]
+
+    values["quality"] = index
+    values["resolution"] = preset[0]
+    values["fps_limit"] = preset[1]
+    values["render_distance"] = preset[2]
+    values["shadows"] = preset[3]
+    values["fog"] = preset[4]
+    values["msaa"] = preset[5]
+
+    apply_settings()
+    save_settings()
+    changed.emit()
+
+func apply_settings() -> void:
+    Engine.max_fps = int(values["fps_limit"])
+
+    var sizes = [
+        Vector2i(640, 360),
+        Vector2i(960, 540),
+        Vector2i(1280, 720),
+        Vector2i(1920, 1080)
+    ]
+
+    var window := get_window()
+    var size: Vector2i = sizes[
+        clampi(int(values["resolution"]), 0, 3)
+    ]
+
+    if DisplayServer.get_name() != "headless":
+        if not OS.has_feature("mobile"):
+            window.mode = (
+                Window.MODE_FULLSCREEN
+                if values["fullscreen"]
+                else Window.MODE_WINDOWED
+            )
+
+            if not values["fullscreen"]:
+                window.size = size
+
+    window.msaa_3d = int(values["msaa"])
+
+    var bus := AudioServer.get_bus_index("Master")
+    var volume := float(values["master_volume"]) / 100.0
+
+    AudioServer.set_bus_volume_db(
+        bus, linear_to_db(maxf(volume, 0.0001))
+    )
+
+    AudioServer.set_bus_mute(
+        bus, values["mute"] or volume <= 0.0
+    )
+
+    var scene := get_tree().current_scene
+
+    if scene != null:
+        apply_to_node(scene)
+
+func apply_to_node(node: Node) -> void:
+    if node is Camera3D:
+        node.far = float(values["render_distance"])
+
+    if node is DirectionalLight3D:
+        node.shadow_enabled = values["shadows"]
+
+    if node is WorldEnvironment:
+        if node.environment != null:
+            node.environment.fog_enabled = values["fog"]
+
+    for child in node.get_children():
+        apply_to_node(child)
+
+func save_settings() -> void:
+    var config := ConfigFile.new()
+
+    for key in values:
+        config.set_value("settings", key, values[key])
+
+    var error := config.save(SAVE_PATH)
+
+    if error != OK:
+        push_warning("Settings save failed")
+
+func load_settings() -> void:
+    var config := ConfigFile.new()
+
+    if config.load(SAVE_PATH) != OK:
+        return
+
+    for key in DEFAULTS:
+        values[key] = config.get_value(
+            "settings", key, DEFAULTS[key]
+        )
+
+func reset_defaults() -> void:
+    values = DEFAULTS.duplicate()
+    apply_settings()
+    save_settings()
+    changed.emit()

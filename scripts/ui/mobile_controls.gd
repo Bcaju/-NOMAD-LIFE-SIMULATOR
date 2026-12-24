@@ -77,8 +77,17 @@ func layout_controls() -> void:
     }
 
 func _process(delta: float) -> void:
+    surface.visible = Settings.values["mobile_controls"]
+    surface.modulate.a = float(
+        Settings.values["control_opacity"]
+    ) / 100.0
+
+    if not surface.visible:
+        clear_controls()
+        return
+
     if not fingers.values().has("clutch"):
-        clutch = move_toward(clutch, 0.0, delta * 0.8)
+        clutch = move_toward(clutch, 0.0, delta * float(Settings.values["clutch_speed"]) / 100.0)
 
     if not fingers.values().has("gas"):
         gas = move_toward(gas, 0.0, delta * 8.0)
@@ -94,6 +103,9 @@ func _process(delta: float) -> void:
     surface.queue_redraw()
 
 func _input(event: InputEvent) -> void:
+    if not Settings.values["mobile_controls"]:
+        return
+
     if event is InputEventScreenTouch:
         if event.pressed:
             begin_touch(event.index, event.position)
@@ -295,7 +307,17 @@ func draw_pedal(
         -1, 12, Color.WHITE
     )
 
+func clear_controls() -> void:
+    fingers.clear()
+    clutch = 0.0
+    gas = 0.0
+    braking = 0.0
+    steering_input = 0.0
+
 func _notification(what: int) -> void:
+    if what == NOTIFICATION_PAUSED:
+        clear_controls()
+
     if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
         fingers.clear()
         clutch = 0.0

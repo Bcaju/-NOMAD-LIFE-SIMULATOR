@@ -1,0 +1,221 @@
+extends "res://scripts/world/steppe.gd"
+
+var rider = preload("res://scripts/frontier/rider.gd").new()
+var map = preload("res://scripts/frontier/map.gd").new()
+var career
+var layer := CanvasLayer.new()
+var menu := PanelContainer.new()
+var stats := Label.new()
+var gps := false
+var traffic: Array[Node3D] = []
+var animals: Array[Node3D] = []
+var camp := Node3D.new()
+var tracks: Array[MeshInstance3D] = []
+var track_index := 0
+var last_track := Vector3.ZERO
+var storm := false
+var online
+
+func _ready() -> void:
+    super()
+    layer.layer = 16
+    add_child(layer)
+    career = preload("res://scripts/frontier/career.gd").new(life, vehicle)
+    $UAZ.saving.connect(career.save)
+    $UAZ.loaded.connect(career.restore)
+    add_child(rider)
+    rider.setup(self, layer)
+    map.world = self
+    layer.add_child(map)
+    map.position = Vector2(8, 244)
+    map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    build_town()
+    build_panel()
+
+func actor() -> Node3D:
+    return rider if rider.walking else vehicle
+
+func actor_speed() -> float:
+    return rider.velocity.length() if rider.walking else vehicle.linear_velocity.length()
+
+func actor_basis() -> Basis:
+    return rider.basis.rotated(Vector3.UP, PI) if rider.walking else vehicle.global_basis
+
+func build_town() -> void:
+    for site in career.SITES:
+        if site in ["Lake","Ger","Market"]: continue
+        var point := ground(career.SITES[site])
+        var sign := Label3D.new()
+        sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+        sign.text = site
+        sign.position = point + Vector3.UP * 5
+        sign.pixel_size = 0.024
+        sign.visibility_range_end = 200
+        add_child(sign)
+        if site in ["Town","Fuel","Garage","North","South"]:
+            block(self, point + Vector3.UP * 1.6, Vector3(7, 3.2, 5), Color.BURLYWOOD)
+            block(self, point + Vector3.UP * 3.3, Vector3(8, 0.4, 6), Color.TEAL)
+            block(self, point + Vector3(0, 1.3, 2.55), Vector3(3.6, 2.6, 0.2), Color.DARK_SLATE_GRAY)
+    for i in range(32):
+        var p := ground(Vector2(-500 + (i % 8) * 10, 8 + floori(i / 8.0) * 14 + sin(i) * 4))
+        block(self, p + Vector3.UP * 2, Vector3(0.5, 4, 0.5), Color.SADDLE_BROWN)
+        block(self, p + Vector3.UP * 4, Vector3(3, 5, 3), Color.DARK_OLIVE_GREEN)
+    block(self, Vector3(-360, -2.65, 0), Vector3(28, 0.3, 7), Color.SADDLE_BROWN)
+    for i in range(5):
+        var bot := Node3D.new()
+        add_child(bot)
+        block(bot, Vector3.UP * 0.6, Vector3(1.8, 1, 4), Color.INDIAN_RED)
+        block(bot, Vector3.UP * 1.35, Vector3(1.6, 0.66, 2.6), Color.SLATE_GRAY)
+        traffic.append(bot)
+    add_child(camp)
+    camp.position = ground(career.SITES.Plot)
+    block(camp, Vector3.UP, Vector3(5, 2, 5), Color.IVORY)
+    block(camp, Vector3.UP * 2.3, Vector3(4, 0.7, 4), Color.WHEAT)
+    for i in range(4):
+        var animal := Node3D.new()
+        add_child(animal)
+        animal.position = ground(Vector2(145 + i * 3, 62))
+        var scale_factor: float = [0.7, 1.2, 1.4, 1.6][i]
+        var tint: Color = [Color.GRAY,Color.BROWN,Color.BLACK,Color.TAN][i]
+        block(animal, Vector3.UP * 0.8, Vector3(0.7, 0.75, 1.6), tint)
+        block(animal, Vector3(0, 1.22, 0.8), Vector3(0.45, 0.7, 0.45), tint)
+        for z in [-0.5, 0.5]:
+            block(animal, Vector3(0, 0.26, z), Vector3(0.4, 0.55, 0.2), tint)
+        animal.scale = Vector3.ONE * scale_factor
+        animals.append(animal)
+    for i in range(32):
+        var mark := MeshInstance3D.new()
+        var mesh := BoxMesh.new()
+        mesh.size = Vector3(0.22, 0.025, 1.15)
+        var mat := StandardMaterial3D.new()
+        mat.albedo_color = Color("#493c30")
+        mesh.material = mat
+        mark.mesh = mesh
+        add_child(mark)
+        mark.hide()
+        tracks.append(mark)
+
+func control(parent: Node, title: String, action: String) -> void:
+    var button := Button.new()
+    button.text = title
+    button.focus_mode = Control.FOCUS_NONE
+    button.custom_minimum_size.y = 38
+    parent.add_child(button)
+    button.pressed.connect(choose.bind(action))
+
+func build_panel() -> void:
+    var row := HBoxContainer.new()
+    layer.add_child(row)
+    row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+    row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+    row.offset_top = -42
+    for label in ["Exit / Enter","Horse","Menu","GPS"]:
+        control(row, label, label)
+    layer.add_child(menu)
+    menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+    menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
+    menu.grow_vertical = Control.GROW_DIRECTION_BOTH
+    var box := VBoxContainer.new()
+    menu.add_child(box)
+    box.add_child(stats)
+    var tabs := TabContainer.new()
+    tabs.custom_minimum_size = Vector2(700, 310)
+    box.add_child(tabs)
+    var groups := {"GPS":career.SITES.keys() + ["Job GPS"],
+        "Garage":career.FLEET + ["Fuel","Wash","Repair"],
+        "Herd":career.SPECIES + ["Sell sheep","Graze","Breed","Cook","Sleep","Fish","Hunt"],
+        "Town":["Loan","Repay","Shop","Taxi","Freight","Deliver","Business","Collect","Buy plot","Build ger","Move ger"]}
+    for group in groups:
+        var grid := GridContainer.new()
+        grid.name = group
+        tabs.add_child(grid)
+        grid.columns = 4
+        for label in groups[group]:
+            var title: String = label
+            if label in career.FLEET:
+                title += " ₮%s" % career.PRICE[career.FLEET.find(label)]
+            control(grid, title, ("@" if group == "GPS" else "") + label)
+    control(box, "Close", "Menu")
+    menu.hide()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+    if event is InputEventKey and event.pressed and not event.echo:
+        match event.physical_keycode:
+            KEY_E: choose("Exit / Enter")
+            KEY_M: choose("Menu")
+            KEY_G: choose("Horse")
+            _:
+                if not rider.walking: super(event)
+
+func choose(action: String) -> void:
+    var p := actor().position
+    notice_time = 3
+    match action:
+        "Menu","GPS":
+            menu.visible = not menu.visible
+            rider.locked = menu.visible
+            notice_time = 0
+        "Exit / Enter":
+            notice = rider.toggle()
+            terrain.vehicle = actor()
+            $VehicleRecovery.process_mode = PROCESS_MODE_DISABLED if rider.walking else PROCESS_MODE_INHERIT
+        "Horse":
+            if rider.walking and career.data.animals[1] > 0:
+                rider.mount()
+                notice = "Mounted" if rider.mounted else "Walking"
+            else:
+                notice = "Walk and own a horse"
+        _:
+            if action.begins_with("@"):
+                gps = action != "@Job GPS"
+                if gps: career.target = action.substr(1)
+                notice = "GPS updated"
+            else:
+                notice = career.perform(action, Vector2(p.x,p.z), actor_speed(), rider.walking)
+                gps = true
+            menu.hide()
+            rider.locked = false
+    refresh = 0
+
+func _process(delta: float) -> void:
+    super(delta)
+    var d: Dictionary = career.data
+    for i in traffic.size():
+        var z := fposmod(life.clock * 8 + i * 150, 750) - 350
+        traffic[i].position = ground(Vector2(terrain.road_center(z) + 1.6, z))
+        traffic[i].rotation.y = atan(terrain.road_center(z + 1) - terrain.road_center(z))
+    if refresh < 0.199: return
+    map.title = career.target if gps else "Job"
+    map.destination = career.SITES[career.target] if gps else life.target()
+    map.queue_redraw()
+    stats.text = "%s  •  ₮%d  •  Debt %d  •  Food %d  •  %s  •  Dirt %d%% %s\nGoats %d   Horses %d   Cattle %d   Camels %d   |   Select outside range for GPS" % [
+        career.FLEET[d.model],life.cash,d.debt,d.food,d.trip,d.dirt,"FLAT" if d.flat else "",d.animals[0],d.animals[1],d.animals[2],d.animals[3]]
+    camp.visible = d.camp
+    for i in animals.size(): animals[i].visible = d.animals[i] > 0
+    if not rider.walking and vehicle.linear_velocity.length() > 2:
+        if $UAZ.surface_name == "MUD": d.dirt = minf(100, d.dirt + 1)
+        if $UAZ.surface_name == "ROCK" and vehicle.linear_velocity.length() > 21: d.flat = true
+        if last_track.distance_to(vehicle.position) > 1 and not Settings.values.performance_mode:
+            last_track = vehicle.position
+            for side in [-1,1]:
+                var mark := tracks[track_index]
+                var p: Vector3 = vehicle.position + vehicle.basis.x * side * 0.85 - vehicle.basis.z * 1.5
+                mark.position = ground(Vector2(p.x,p.z)) + Vector3.UP * 0.04
+                mark.rotation = vehicle.rotation
+                mark.show()
+                track_index = (track_index + 1) % tracks.size()
+    career.apply_car()
+    var visual := $UAZ/Visual
+    var tint: Color = [Color("#596344"),Color.TAN,Color.SILVER,Color.BLUE,Color.WHITE,Color.RED][d.model]
+    visual.scale = [Vector3.ONE,Vector3(1.03,1,1.04),Vector3(1.04,1.04,1.08),Vector3(0.92,0.75,0.98),Vector3(0.96,0.8,1),Vector3(0.34,0.67,0.59)][d.model]
+    for part in ["Roof","Cabin","LowerBody"]:
+        visual.get_node(part).material_override.albedo_color = tint.lerp(Color.SADDLE_BROWN, d.dirt * 0.008)
+
+func climate() -> void:
+    super()
+    storm = life.weather() == 3 and life.clock > 2400
+    if storm:
+        $UAZ.weather_grip *= 0.85
+        $World/WorldEnvironment.environment.fog_density = 0.026
+        precipitation.gravity = Vector3(8, -9, 0)
+    $World/Sun.rotation_degrees.x = -360.0 * fmod(life.clock / 240.0 + 0.1, 1)

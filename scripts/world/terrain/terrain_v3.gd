@@ -73,11 +73,13 @@ func terrain_height(x: float, z: float) -> float:
     )
 
     var height := lerpf(road_height, natural_height(x, z), smoothstep(4.0, 55.0, distance))
+    var bridge := maxf(absf(x + 360) - 14, absf(z) - 3.5)
     var lake_distance := Vector2(x + 120.0, z - 220.0).length()
     height = lerpf(-4.0, height, smoothstep(22.0, 48.0, lake_distance))
     if z >= -400.0 and z <= 400.0:
         var river_x := -360.0 + 12.0 * sin(z * 0.015)
         height = lerpf(-5.0, height, smoothstep(4.0, 18.0, absf(x - river_x)))
+    height = lerpf(-2.49, height, smoothstep(0, 10, bridge))
     return height
 
 func _process(_delta: float) -> void:

@@ -18,7 +18,7 @@ const DEFAULTS = {
     "fog": false,
     "msaa": 0,
     "fullscreen": false,
-    "fps_counter": true,
+    "fps_counter": false,
     "master_volume": 80,
     "engine_volume": 100,
     "engine_sound": true,

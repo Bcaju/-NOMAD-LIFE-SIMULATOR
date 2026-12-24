@@ -5,7 +5,7 @@ const UI := {
     "Offline":"Офлайн","Hosting":"Өрөө нээсэн","Joined":"Холбогдсон","Connecting":"Холбож байна","DIRT":"Шороо","ROCK":"Чулуу","MUD":"Шавар","GRASS":"Өвс","SAND":"Элс","AIR":"Агаарт",
     "Stop first":"Эхлээд зогсоно уу","Move within 18 m":"18 м дотор ойрт","Saved":"Хадгаллаа","GPS updated":"GPS шинэчлэгдлээ",
     "Collect water":"Ус авах","Water herd & load milk":"Мал усалж сүү ачих","Sell milk":"Сүү зарах","Return to ger":"Гэртээ харих","Rest at ger":"Гэртээ амар",
-    "Walk • WASD / arrows below":"Алхах • WASD эсвэл доорх сум","Stop before exiting":"Буухаасаа өмнө зогсоно уу","Park brake on • start engine":"Гар тоормостой • хөдөлгүүрээ асаа",
+    "Walk • WASD / joystick":"Алхах • WASD эсвэл жойстик","Stop before exiting":"Буухаасаа өмнө зогсоно уу","Park brake on • start engine":"Гар тоормостой • хөдөлгүүрээ асаа",
     "SETTINGS":"ТОХИРГОО","NOMAD LIFE  /  SETTINGS":"НОМАД  /  ТОХИРГОО","Graphics":"Дүрс","Controls":"Удирдлага","Audio":"Дуу","Camera":"Камер","General":"Ерөнхий",
     "RESET DEFAULTS":"АНХНЫ ТОХИРГОО","RESUME GAME":"ҮРГЭЛЖЛҮҮЛЭХ","Quality":"Чанар","Very Low":"Маш бага","Low":"Бага","Medium":"Дунд","High":"Өндөр","Ultra":"Дээд",
     "Resolution":"Нягтаршил","Terrain quality":"Газрын дүрслэл","Render scale (%)":"Дүрслэлийн хувь","FPS limit":"Кадрын хязгаар","Unlimited":"Хязгааргүй","Shadow distance":"Сүүдрийн зай","Texture filtering":"Гадаргууны шүүлтүүр",

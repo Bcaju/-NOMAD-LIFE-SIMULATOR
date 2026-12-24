@@ -12,6 +12,7 @@ func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
 
     var settings_button := Button.new()
+    settings_button.name = "SettingsButton"
     settings_button.text = "SETTINGS"
     add_child(settings_button)
 

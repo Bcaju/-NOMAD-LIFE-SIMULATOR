@@ -110,6 +110,7 @@ func control(parent: Node, title: String, action: String) -> void:
 
 func build_panel() -> void:
     var row := HBoxContainer.new()
+    row.name = "LegacyBar"
     layer.add_child(row)
     row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
     row.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -234,8 +235,8 @@ func _process(delta: float) -> void:
                 track_index = (track_index + 1) % tracks.size()
     career.apply_car()
     var visual := $UAZ/Visual
-    var tint: Color = [Color("#596344"),Color.TAN,Color.SILVER,Color.BLUE,Color.WHITE,Color.RED][d.model]
-    visual.scale = [Vector3.ONE,Vector3(1.03,1,1.04),Vector3(1.04,1.04,1.08),Vector3(0.92,0.75,0.98),Vector3(0.96,0.8,1),Vector3(0.34,0.67,0.59)][d.model]
+    var tint: Color = [Color("#596344"),Color.TAN,Color.SILVER,Color.BLUE,Color.WHITE,Color.RED,Color.WHITE][d.model]
+    visual.scale = [Vector3.ONE,Vector3(1.03,1,1.04),Vector3(1.04,1.04,1.08),Vector3(0.92,0.75,0.98),Vector3(0.96,0.8,1),Vector3(0.34,0.67,0.59),Vector3.ONE][d.model]
     for part in ["Roof","Cabin","LowerBody"]:
         visual.get_node(part).material_override.albedo_color = tint.lerp(Color.SADDLE_BROWN, d.dirt * 0.008)
 

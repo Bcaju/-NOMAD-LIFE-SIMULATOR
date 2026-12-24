@@ -28,7 +28,7 @@ func _ready() -> void:
     icon.custom_minimum_size.y = 132
     column.add_child(icon)
     var title := Label.new()
-    title.text = "NOMAD LIFE   /   REALISM  0.40"
+    title.text = "NOMAD LIFE   /   DRIVE  0.41"
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     title.add_theme_font_size_override("font_size",38)
     title.modulate = Color("#ffd082")
@@ -58,7 +58,7 @@ func translate_menu() -> void:
     var mn := language=="mn"
     start.text = "Шинээр эхлэх" if mn else "New journey"
     load_game.text = "Автомат хадгалалтаас үргэлжлүүлэх" if mn else "Continue autosave"
-    help.text = "E • Машинаас буух   M • Цэс   G • Морь\nQ • V7 цэс   Алтан тэмдэг дээр зогсоод Ажил дарна." if mn else "E • Exit car   M • Menu   G • Ride\nQ • V7 menu   Stop at the gold marker and press Job."
+    help.text = "E • Машинаас буух   M • Цэс   G • Морь\nЦэс → Гарааш • Porter, Prius турших   |   MT / AT • Араа" if mn else "E • Exit car   M • Menu   G • Ride\nMenu → Garage • Try Porter or Prius   |   MT / AT • Gearbox"
 
 func begin(saved: bool) -> void:
     if waiting: return

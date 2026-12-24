@@ -124,7 +124,7 @@ func toggle() -> String:
         heading = car.rotation.y + PI
         velocity = Vector3.ZERO
         set_walking(true)
-        return "Walk • WASD / arrows below"
+        return "Walk • WASD / joystick"
     return "No safe exit"
 
 func mount() -> void:

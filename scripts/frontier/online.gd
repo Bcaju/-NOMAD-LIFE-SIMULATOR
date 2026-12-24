@@ -78,7 +78,8 @@ func action(title: String) -> void:
             var config := ConfigFile.new()
             world.life.save(config)
             world.career.save(config)
-            var snapshot := {"career":world.career.data}
+            if world.has_method("build_screen"): world.drive_hud.save_profile(config)
+            var snapshot := {"career":config.get_value("frontier","career")}
             for key in config.get_section_keys("steppe"):
                 snapshot[key] = config.get_value("steppe", key)
             send({"op":"save","revision":revision,"data":JSON.stringify(snapshot)})

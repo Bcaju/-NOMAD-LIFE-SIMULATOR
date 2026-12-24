@@ -68,6 +68,6 @@ func update(world, detailed: bool) -> void:
     spray.emitting = detailed and (wet or car.surface_name == "MUD") and car.linear_velocity.length() > 2
     var motorcycle: bool = world.career.data.model == 5
     bike.visible = motorcycle
-    car.get_node("Visual").visible = not motorcycle
+    car.get_node("Visual").visible = not motorcycle and world.career.data.model not in [3,4,6]
     for wheel in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
         car.get_node(wheel + "/Mesh").visible = not motorcycle

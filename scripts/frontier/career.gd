@@ -1,8 +1,8 @@
 extends RefCounted
 
-const FLEET := ["UAZ-469", "LC 80", "LC 100", "Prius 20", "Prius 30", "Steppe 150"]
-const PRICE := [0, 38000, 48000, 18000, 24000, 9000]
-const POWER := [1.0, 1.18, 1.3, 0.86, 0.96, 0.69]
+const FLEET := ["UAZ-469", "LC 80", "LC 100", "Prius 20", "Prius 30", "Steppe 150","Porter"]
+const PRICE := [0, 38000, 48000, 18000, 24000, 9000, 21000]
+const POWER := [1.0, 1.18, 1.3, 0.86, 0.96, 0.69, 0.94]
 const SPECIES := ["Sheep", "Goat", "Horse", "Cattle", "Camel"]
 const SITES := {
     "Capital":Vector2(8,-5400), "Hotel":Vector2(-25,-5380), "Cafe":Vector2(-28,-5420), "Station":Vector2(6,-5310),
@@ -39,7 +39,7 @@ func restore(config: ConfigFile) -> void:
                 if saved[key].size() != 4 or not saved[key].all(func(n): return n is int and n >= 0 and n <= 99):
                     continue
             data[key] = saved[key]
-    data.model = clampi(data.model, 0, 5)
+    data.model = clampi(data.model, 0, FLEET.size()-1)
     data.debt = clampi(data.debt, 0, 22000)
     if data.trip not in ["Taxi", "Freight"]:
         data.trip = ""

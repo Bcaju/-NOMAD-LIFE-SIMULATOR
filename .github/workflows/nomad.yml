@@ -78,3 +78,16 @@ jobs:
             build/nomad.apk
             build/nomad.sha256
           retention-days: 7
+      - name: Render controls in software OpenGL
+        run: |
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export XDG_DATA_HOME=$(mktemp -d)
+          timeout 120 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility tests/controls.tscn -- --gallery 2>&1 | tee /tmp/controls.log
+          if grep -q 'ERROR:' /tmp/controls.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: controls-gallery
+          path: build/*.png
+          if-no-files-found: error
+          retention-days: 7

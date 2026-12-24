@@ -51,6 +51,19 @@ async def test():
     assert again["friends"] == [second["me"]] and again["coins"] == 110
     await send(a, op="load")
     assert (await receive(a, "data"))["data"] == "snapshot"
+    await send(a, op="list_car", to=second["me"])
+    assert (await receive(b, "listing"))["listing"] == first["me"]
+    await send(b, op="buy_car", to=first["me"])
+    assert (await receive(b, "trucks"))["trucks"] == 2
+    assert (await receive(a, "trucks"))["trucks"] == 0
+    await send(a, op="coop")
+    assert (await receive(a, "wool"))["wool"] == 0
+    await send(b, op="coop")
+    assert (await receive(a, "coins"))["coins"] == 175
+    assert (await receive(b, "coins"))["coins"] == 55
+    await send(b, op="rank")
+    assert (await receive(b, "rank"))["rank"][0] == first["me"] + " 175"
+    print("PASS truck title sale, co-op and ranking")
     await asyncio.gather(*(w.close() for w in [a, b] + [x[0] for x in others]))
     print("PASS 16 clients, capacity, chat, poses, friends, trade, cloud conflict and reconnect")
 

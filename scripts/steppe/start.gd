@@ -63,20 +63,17 @@ func translate_menu() -> void:
 func begin(saved: bool) -> void:
     if waiting: return
     resume = saved
-    waiting = ResourceLoader.load_threaded_request(SCENE) == OK
+    waiting = true
     progress.visible = waiting
-    if not waiting: help.text = "Load failed"
+    progress.indeterminate = true
+    await get_tree().process_frame
+    await get_tree().process_frame
+    open_world()
 
-func _process(_delta: float) -> void:
-    if not waiting: return
-    var values := []
-    var status := ResourceLoader.load_threaded_get_status(SCENE,values)
-    if not values.is_empty(): progress.value = values[0]*100
-    if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
-    waiting = false
-    if status != ResourceLoader.THREAD_LOAD_LOADED:
-        help.text = "Load failed"
-        return
+func open_world() -> void:
     var tree := get_tree()
     tree.set_meta("resume_auto",resume)
-    tree.change_scene_to_packed(ResourceLoader.load_threaded_get(SCENE))
+    if tree.change_scene_to_file(SCENE) != OK:
+        waiting = false
+        progress.hide()
+        help.text = "Load failed"

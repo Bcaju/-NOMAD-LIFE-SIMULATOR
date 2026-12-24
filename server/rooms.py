@@ -16,7 +16,10 @@ CREATE TABLE IF NOT EXISTS players(
  wool INTEGER DEFAULT 2, save TEXT DEFAULT '{}', revision INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS friends(owner TEXT, friend TEXT, PRIMARY KEY(owner,friend));
 """)
+db.execute("CREATE TABLE IF NOT EXISTS trucks(owner TEXT PRIMARY KEY, amount INTEGER DEFAULT 1)")
 rooms = {}
+coops = {}
+vehicle_offers = {}
 active = {}
 
 
@@ -36,7 +39,8 @@ def account(token):
 
 def wallet(uid):
     coins, wool = db.execute("SELECT coins,wool FROM players WHERE id=?", (uid,)).fetchone()
-    return dict(coins=coins, wool=wool)
+    trucks = db.execute("SELECT amount FROM trucks WHERE owner=?", (uid,)).fetchone()[0]
+    return dict(coins=coins, wool=wool, trucks=trucks)
 
 
 def trade(buyer, seller):
@@ -79,7 +83,11 @@ async def session(ws):
         if not uid or uid in active:
             await send(ws, error="Invalid or active account")
             return
+        with db:
+            db.execute("INSERT OR IGNORE INTO trucks(owner) VALUES(?)", (uid,))
         room = rooms.setdefault(code, {})
+        coop = coops.setdefault(code, set())
+        vehicle_offers[uid] = set()
         room[uid] = ws
         active[uid] = offers
         friends = [r[0] for r in db.execute("SELECT friend FROM friends WHERE owner=?", (uid,))]
@@ -122,7 +130,46 @@ async def session(ws):
             elif op == "load":
                 data, rev = db.execute("SELECT save,revision FROM players WHERE id=?", (uid,)).fetchone()
                 await send(ws, data=data, revision=rev)
+            elif op == "rank":
+                rows = sorted(((wallet(player)["coins"], player) for player in room), reverse=True)
+                await send(ws, rank=[f"{name} {cash}" for cash, name in rows])
+            elif op == "coop":
+                if uid in coop or wallet(uid)["wool"] < 1:
+                    await send(ws, error="One wool per member per batch")
+                    continue
+                coop.add(uid)
+                with db:
+                    db.execute("UPDATE players SET wool=wool-1 WHERE id=?", (uid,))
+                    if len(coop) == 2:
+                        for partner in coop:
+                            db.execute("UPDATE players SET coins=coins+15 WHERE id=?", (partner,))
+                if len(coop) == 2:
+                    members = list(coop)
+                    coop.clear()
+                    for partner in members:
+                        if partner in room:
+                            await send(room[partner], **wallet(partner))
+                else:
+                    await send(ws, **wallet(uid))
             elif isinstance(other, str) and other != uid and other in room:
+                if op == "list_car" and wallet(uid)["trucks"] > 0:
+                    vehicle_offers[uid].add(other)
+                    await send(room[other], listing=uid)
+                    continue
+                if op == "buy_car" and uid in vehicle_offers[other]:
+                    vehicle_offers[other].remove(uid)
+                    if wallet(uid)["coins"] < 50 or not wallet(other)["trucks"]:
+                        await send(ws, error="Not available")
+                        continue
+                    with db:
+                        for owner, amount in [(uid,1),(other,-1)]:
+                            db.execute("UPDATE trucks SET amount=amount+? WHERE owner=?", (amount,owner))
+                            db.execute("UPDATE players SET coins=coins-? WHERE id=?", (50*amount,owner))
+                    vehicle_offers[other].clear()
+                    await send(ws, **wallet(uid))
+                    if other in room:
+                        await send(room[other], **wallet(other))
+                    continue
                 if op == "friend":
                     with db:
                         db.execute("INSERT OR IGNORE INTO friends VALUES(?,?)", (uid, other))
@@ -143,6 +190,13 @@ async def session(ws):
     finally:
         if uid and rooms.get(code, {}).get(uid) is ws:
             del active[uid]
+            del vehicle_offers[uid]
+            for listings in vehicle_offers.values():
+                listings.discard(uid)
+            if uid in coops[code]:
+                coops[code].remove(uid)
+                with db:
+                    db.execute("UPDATE players SET wool=wool+1 WHERE id=?", (uid,))
             del rooms[code][uid]
             for pending in active.values():
                 pending.discard(uid)
@@ -150,6 +204,7 @@ async def session(ws):
                 await broadcast(rooms[code], members=list(rooms[code]))
             else:
                 del rooms[code]
+                del coops[code]
 
 
 async def main():

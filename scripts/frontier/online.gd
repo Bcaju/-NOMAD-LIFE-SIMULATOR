@@ -22,7 +22,7 @@ var syncing := false
 func setup(parent) -> void:
     world = parent
     identity.load("user://online.cfg")
-    endpoint.placeholder_text = "Trusted wss:// server or ws://127.0.0.1:18765"
+    endpoint.placeholder_text = "Trusted wss:// server or ws://127.0.0.1:8765"
     room.placeholder_text = "Room code • blank creates room"
     room.max_length = 12
     message.placeholder_text = "Chat"
@@ -33,7 +33,7 @@ func setup(parent) -> void:
         line.custom_minimum_size.x = 560
     for item in [endpoint, room, status, log_line, message, players]:
         add_child(item)
-    for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"]]:
+    for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"],["List car","Buy ₵50","Co-op wool","Rank"]]:
         var row := HBoxContainer.new()
         add_child(row)
         for title in titles:
@@ -65,6 +65,8 @@ func action(title: String) -> void:
         return
     if account.is_empty(): return
     match title:
+        "Rank": send({"op":"rank"})
+        "Co-op wool": send({"op":"coop"})
         "Send":
             send({"op":"chat","text":message.text})
             message.clear()
@@ -81,7 +83,7 @@ func action(title: String) -> void:
             send({"op":"load"})
         _:
             if players.selected < 0: return
-            var op = {"Add friend":"friend","Offer wool":"offer","Buy ₵10":"buy"}[title]
+            var op = {"List car":"list_car","Buy ₵50":"buy_car","Add friend":"friend","Offer wool":"offer","Buy ₵10":"buy"}[title]
             send({"op":op,"to":players.get_item_text(players.selected)})
 
 func disconnect_room() -> void:
@@ -121,7 +123,9 @@ func receive(msg: Dictionary) -> void:
         identity.set_value(server.sha256_text(), "token", msg.token)
         if identity.save("user://online.cfg") != OK: log_line.text = "Account storage failed"
     if msg.has("revision"): revision = int(msg.revision)
-    if msg.has("coins"): status.text = "%s • ₵%d • Wool %d • Friends %s" % [account,msg.coins,msg.wool,str(friends)]
+    if msg.has("coins"): status.text = "%s • ₵%d • Wool %d • Trucks %d • Friends %s" % [account,msg.coins,msg.wool,msg.get("trucks",0),str(friends)]
+    if msg.has("rank"): log_line.text = str(msg.rank)
+    if msg.has("listing"): log_line.text = "Truck offered by " + str(msg.listing)
     if msg.has("members"):
         players.clear()
         for id in msg.members:

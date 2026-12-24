@@ -9,7 +9,78 @@ var surface_name := "AIR"
 var motor = EngineModel.new()
 var condition = preload("res://scripts/vehicles/vehicle_condition.gd").new()
 
+var parking_brake := false
+var headlights := false
+var lamps: Array[SpotLight3D] = []
 var drive_mode: int = 0
+
+func _ready() -> void:
+    for x in [-0.7, 0.7]:
+        var lamp := SpotLight3D.new()
+        lamp.position = Vector3(x, 0.55, 2.25)
+        lamp.rotation_degrees.y = 180.0
+        lamp.spot_range = 35.0
+        lamp.spot_angle = 35.0
+        lamp.shadow_enabled = false
+        lamp.visible = false
+        add_child(lamp)
+        lamps.append(lamp)
+    var layer := CanvasLayer.new()
+    layer.layer = 12
+    add_child(layer)
+    var bar := HBoxContainer.new()
+    layer.add_child(bar)
+    bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+    bar.offset_left = -140
+    bar.offset_right = 140
+    for title in ["START", "PARK", "LIGHT", "SERVICE", "SAVE", "LOAD"]:
+        var button := Button.new()
+        button.text = title
+        bar.add_child(button)
+        button.pressed.connect(vehicle_action.bind(title))
+
+func vehicle_action(action: String) -> void:
+    match action:
+        "START":
+            if motor.running:
+                motor.stop_engine()
+            elif condition.can_run():
+                motor.start_engine()
+        "PARK":
+            parking_brake = not parking_brake
+        "LIGHT":
+            headlights = not headlights
+            for lamp in lamps:
+                lamp.visible = headlights
+        "SERVICE":
+            if linear_velocity.length() < 0.5 and not motor.running:
+                condition.refuel(condition.CAPACITY)
+                condition.repair()
+        "SAVE":
+            save_vehicle()
+        "LOAD":
+            load_vehicle()
+
+func save_vehicle() -> void:
+    var config := ConfigFile.new()
+    config.set_value("vehicle", "fuel", condition.fuel)
+    config.set_value("vehicle", "health", condition.health)
+    config.set_value("vehicle", "temperature", condition.temperature)
+    config.set_value("vehicle", "parking", parking_brake)
+    if config.save("user://vehicle_save.cfg") != OK:
+        push_warning("Vehicle save failed")
+
+func load_vehicle() -> void:
+    if linear_velocity.length() > 0.5 or motor.running:
+        return
+    var config := ConfigFile.new()
+    if config.load("user://vehicle_save.cfg") != OK:
+        return
+    condition.fuel = clampf(float(config.get_value("vehicle", "fuel", condition.CAPACITY)), 0.0, condition.CAPACITY)
+    condition.health = clampf(float(config.get_value("vehicle", "health", 100.0)), 0.0, 100.0)
+    condition.temperature = clampf(float(config.get_value("vehicle", "temperature", 20.0)), 0.0, 150.0)
+    parking_brake = bool(config.get_value("vehicle", "parking", false))
+
 var drive_modes := ["2H", "4H", "4L"]
 var low_range_ratio: float = 1.94
 
@@ -105,7 +176,7 @@ func _physics_process(delta: float) -> void:
             * engagement
         )
 
-    if Input.is_physical_key_pressed(KEY_SPACE):
+    if parking_brake or Input.is_physical_key_pressed(KEY_SPACE):
         brake = 100.0
 
     var steer_input := 0.0
@@ -175,11 +246,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
             motor.shift_gear(-1)
         KEY_F:
             change_drive_mode()
-        KEY_I:
-            if motor.running:
-                motor.stop_engine()
-            else:
-                motor.start_engine()
+        KEY_I: vehicle_action("START")
+        KEY_P: vehicle_action("PARK")
+        KEY_L: vehicle_action("LIGHT")
+        KEY_J: vehicle_action("SERVICE")
+        KEY_F5: vehicle_action("SAVE")
+        KEY_F9: vehicle_action("LOAD")
 
 func change_drive_mode() -> void:
     if linear_velocity.length() > 0.5:
@@ -211,7 +283,7 @@ func update_hud() -> void:
         + "Drive: " + drive_modes[drive_mode] + "\n"
         + "Clutch: %.0f%%\n" % (clutch_input * 100.0)
         + "Engine: " + ("ON" if motor.running else "OFF")
-        + "\nSurface: " + surface_name
+        + "\nSurface: " + surface_name + (" | PARK" if parking_brake else "")
         + "\nFuel: %.1f L | Temp: %.0f C | Health: %.0f%%" % [condition.fuel, condition.temperature, condition.health]
     )
 

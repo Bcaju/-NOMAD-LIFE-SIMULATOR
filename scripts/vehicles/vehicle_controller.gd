@@ -74,6 +74,21 @@ func _physics_process(delta: float) -> void:
 
     brake += motor.engine_brake
 
+    # Resistance from a stopped engine in gear.
+    if not motor.running and motor.gear != 0:
+        var engagement := 1.0 - smoothstep(
+            0.15, 0.70, clutch_input
+        )
+
+        var gear_ratio: float = motor.GEAR_RATIOS[motor.gear]
+
+        brake += (
+            12.0
+            * absf(gear_ratio)
+            * range_ratio
+            * engagement
+        )
+
     if Input.is_physical_key_pressed(KEY_SPACE):
         brake = 100.0
 
@@ -150,6 +165,7 @@ func update_hud() -> void:
         + "Speed: %.1f km/h\n" % (linear_velocity.length() * 3.6)
         + "RPM: %.0f\n" % motor.rpm
         + "Gear: " + gear_text + "\n"
+        + "Drive: " + drive_modes[drive_mode] + "\n"
         + "Clutch: %.0f%%\n" % (clutch_input * 100.0)
         + "Engine: " + ("ON" if motor.running else "OFF")
     )

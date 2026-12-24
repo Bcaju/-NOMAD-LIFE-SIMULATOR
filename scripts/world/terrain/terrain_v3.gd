@@ -74,7 +74,11 @@ func terrain_height(x: float, z: float) -> float:
 
     var height := lerpf(road_height, natural_height(x, z), smoothstep(4.0, 55.0, distance))
     var lake_distance := Vector2(x + 220.0, z - 220.0).length()
-    return lerpf(-4.0, height, smoothstep(22.0, 48.0, lake_distance))
+    height = lerpf(-4.0, height, smoothstep(22.0, 48.0, lake_distance))
+    if z >= -400.0 and z <= 400.0:
+        var river_x := -360.0 + 12.0 * sin(z * 0.015)
+        height = lerpf(-5.0, height, smoothstep(4.0, 18.0, absf(x - river_x)))
+    return height
 
 func _process(_delta: float) -> void:
     if not is_instance_valid(vehicle):
@@ -295,6 +299,22 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     vegetation.visibility_range_end = 70.0
     vegetation.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     body.add_child(vegetation)
+    if key.x == 1 and key.y >= 1 and key.y <= 8:
+        var strip := SurfaceTool.new()
+        strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+        for i in range(10):
+            var z0 := float(i) * 10.0
+            var z1 := z0 + 10.0
+            var x0 := -360.0 + 12.0 * sin((origin.z + z0) * 0.015) - origin.x
+            var x1 := -360.0 + 12.0 * sin((origin.z + z1) * 0.015) - origin.x
+            var a := Vector3(x0 - 4.0, -3.8, z0)
+            var b := Vector3(x0 + 4.0, -3.8, z0)
+            var c := Vector3(x1 - 4.0, -3.8, z1)
+            var d := Vector3(x1 + 4.0, -3.8, z1)
+            for point in [a, b, c, b, d, c]:
+                strip.set_normal(Vector3.UP)
+                strip.add_vertex(point)
+        add_landmark(body, strip.commit(), Vector3.ZERO, Color(0.19, 0.40, 0.48))
     if key == Vector2i(2, 7):
         var lake := CylinderMesh.new()
         lake.top_radius = 23.0
@@ -321,6 +341,12 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
         var door := BoxMesh.new()
         door.size = Vector3(0.9, 1.5, 0.15)
         add_landmark(body, door, base + Vector3(0, 0.75, 3.0), Color(0.55, 0.23, 0.09))
+        for i in range(7):
+            var post := BoxMesh.new()
+            post.size = Vector3(0.16, 1.1, 0.16)
+            var px := x + float(i) * 2.0 - 6.0
+            var pz := z + 8.0
+            add_landmark(body, post, Vector3(px, terrain_height(origin.x + px, origin.z + pz) + 0.55, pz), Color(0.38, 0.25, 0.14))
 
 func add_landmark(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color) -> void:
     var mat := StandardMaterial3D.new()

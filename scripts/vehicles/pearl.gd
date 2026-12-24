@@ -1,0 +1,206 @@
+extends Node3D
+
+# Cross sections along +Z, in metres. Wheel physics stays on the shared chassis.
+const WHITE := Color("#e3e5e6")
+const BLACK := Color("#14181d")
+const GLASS := Color("#263343")
+const METAL := Color("#aeb6bf")
+const LENS := Color("#cedfeb")
+const RED := Color("#bc2332")
+var surfaces := {}
+var rims := []
+
+func face(col:Color,a:Vector3,b:Vector3,c:Vector3,out:Vector3) -> void:
+    if not surfaces.has(col):
+        var builder := SurfaceTool.new()
+        builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+        surfaces[col]=builder
+    var st:SurfaceTool=surfaces[col]
+    var n := (c-a).cross(b-a)
+    if n.length_squared()<1e-14: return
+    if n.dot(out)<0:
+        var tmp := b
+        b=c
+        c=tmp
+    for point in [a,b,c]: st.add_vertex(point)
+
+func quad(col:Color,a:Vector3,b:Vector3,c:Vector3,d:Vector3,out:Vector3) -> void:
+    face(col,a,b,c,out)
+    face(col,a,c,d,out)
+
+func finish(parent:Node3D) -> void:
+    var mesh := ArrayMesh.new()
+    for col in surfaces:
+        var st:SurfaceTool=surfaces[col]
+        var mat := StandardMaterial3D.new()
+        mat.albedo_color=col
+        mat.roughness=0.18 if col in [GLASS,LENS,METAL] else 0.39
+        mat.metallic=0.53 if col==METAL else 0.12
+        mat.emission_enabled=true
+        mat.emission=col
+        mat.emission_energy_multiplier=0.63 if col in [RED,LENS] else 0.17
+        st.set_material(mat)
+        st.generate_normals()
+        st.index()
+        st.commit(mesh)
+    var part := MeshInstance3D.new()
+    part.mesh=mesh
+    parent.add_child(part)
+    surfaces.clear()
+
+func point(z:float,x:float,y:float) -> Vector3:
+    return Vector3(x,y,z)
+
+func width(z:float) -> float:
+    return 1.025-0.18*pow(absf(z)/2.28,8)
+
+func belt(z:float) -> float:
+    return 0.445-0.053*z-0.15*pow(maxf(z,0)/2.28,5)
+
+func floor_at(z:float) -> float:
+    var dz := absf(absf(z)-1.35)
+    return -0.16+sqrt(maxf(0,0.45*0.45-dz*dz)) if dz<0.45 else -0.38
+
+func side_row(z:float,s:float) -> Array:
+    var w := width(z)
+    var h := belt(z)
+    var low := floor_at(z)
+    return [point(z,s*(w-0.105),low),point(z,s*(w-0.032),low+0.016),
+        point(z,s*w,lerpf(low,h,0.43)),point(z,s*w,lerpf(low,h,0.86)),
+        point(z,s*(w-0.042),h),point(z,s*(w-0.155),h+0.028)]
+
+# Z, roof height and glazing width at each station
+const ROOF := [[-2.27,0.57,0.68],[-2.05,0.63,0.78],[-1.59,0.81,0.825],
+    [-1.12,0.964,0.82],[-0.77,1.036,0.815],[-0.42,1.065,0.81],
+    [-0.15,1.058,0.80],[0.12,1.013,0.797],[0.32,0.954,0.795],
+    [0.65,0.817,0.812],[0.92,0.68,0.835],[1.29,0.436,0.866],
+    [1.74,0.359,0.83],[2.09,0.282,0.766],[2.28,0.221,0.69]]
+
+func roof_row(i:int,s:float) -> Array:
+    var r:Array=ROOF[i]
+    var z:float=r[0]
+    var h:float=r[1]
+    var w:float=r[2]
+    var row := side_row(z,s)
+    var shoulder:Vector3=row[4]
+    var edge := point(z,s*w,h)
+    return [shoulder,shoulder.lerp(edge,0.09),shoulder.lerp(edge,0.89),edge,
+        point(z,s*w*0.92,h+0.031),point(z,s*w*0.62,h+0.048),point(z,0,h+0.058)]
+
+func skin(s:float) -> void:
+    var prev := side_row(-2.27,s)
+    for i in range(1,229):
+        var z := lerpf(-2.27,2.28,i/228.0)
+        var row := side_row(z,s)
+        for j in 4:
+            quad(WHITE,prev[j],prev[j+1],row[j+1],row[j],Vector3(s,0.15,0))
+        quad(BLACK,prev[0],row[0],point(z,0,-0.34),point(z-0.02,0,-0.34),Vector3.DOWN)
+        prev=row
+    for i in range(1,ROOF.size()):
+        var a := roof_row(i-1,s)
+        var b := roof_row(i,s)
+        for j in 6:
+            var color := WHITE
+            if j==1 and i>=3 and i<=11: color=GLASS
+            if j>=4 and (i in [2,3,4,9,10,11]): color=GLASS
+            if j==0 and i in range(3,12): color=BLACK
+            quad(color,a[j],a[j+1],b[j+1],b[j],Vector3(s,0.22,0) if j<3 else Vector3.UP)
+    for i in [3,6,10]:
+        var a := roof_row(i,s)
+        var offset := Vector3(s*0.009,0,0)
+        var t := Vector3(0,0,0.042 if i==6 else 0.019)
+        quad(BLACK,a[1]+offset-t,a[2]+offset-t,a[2]+offset+t,a[1]+offset+t,Vector3.RIGHT*s)
+    for z in [-0.91,0.11,1.02]:
+        for j in 3:
+            var a := side_row(z,s)
+            var d := Vector3(s*0.004,0,0)
+            var t := Vector3.BACK*0.007
+            quad(BLACK,a[j+1]+d,a[j+2]+d,a[j+2]+d+t,a[j+1]+d+t,Vector3.RIGHT*s)
+    for z in [-0.75,0.0]:
+        oval(Vector3(s*1.024,belt(z)-0.083,z),Vector3(0.026,0.033,0.104),BLACK)
+        oval(Vector3(s*1.044,belt(z)-0.077,z),Vector3(0.025,0.024,0.108),WHITE)
+    oval(Vector3(s*1.015,0.489,0.879),Vector3(0.087,0.067,0.065),BLACK)
+    oval(Vector3(s*1.121,0.56,0.883),Vector3(0.143,0.079,0.096),WHITE)
+    oval(Vector3(s*1.123,0.555,0.826),Vector3(0.115,0.06,0.054),GLASS)
+
+func oval(p:Vector3,r:Vector3,col:Color) -> void:
+    for i in 8:
+        var a := PI*i/8-PI/2
+        var b := a+PI/8
+        for j in 16:
+            var q := TAU*j/16
+            var u := Vector3(cos(q),0,sin(q))
+            var v := Vector3(cos(q+TAU/16),0,sin(q+TAU/16))
+            var up := Vector3.UP
+            quad(col,p+r*(u*cos(a)+up*sin(a)),p+r*(v*cos(a)+up*sin(a)),p+r*(v*cos(b)+up*sin(b)),p+r*(u*cos(b)+up*sin(b)),u*cos(a+0.19)+up*sin(a+0.19))
+
+func end_panel(front:bool,s:float) -> void:
+    var z := 2.28 if front else -2.27
+    var out := Vector3.BACK if front else Vector3.FORWARD
+    var row := side_row(z,s)
+    var roof := roof_row(14 if front else 0,s)
+    var chain := row.slice(0,4)+roof
+    var center := point(z,0,-0.02)
+    for j in chain.size()-1: face(WHITE,center,chain[j],chain[j+1],out)
+    face(WHITE,center,chain[0],point(z,0,-0.38),out)
+    if front:
+        quad(BLACK,point(2.288,0,-0.32),point(2.288,s*0.684,-0.32),point(2.288,s*0.524,-0.048),point(2.288,0,-0.048),out)
+        for i in 4:
+            var y := -0.295+i*0.061
+            var x := s*(0.638-i*0.035)
+            quad(GLASS,point(2.294,0,y),point(2.294,x,y),point(2.294,x,y+0.009),point(2.294,0,y+0.009),out)
+        quad(BLACK,point(2.29,s*0.085,0.123),point(2.29,s*0.126,0.072),point(2.29,s*0.41,0.102),point(2.29,s*0.456,0.148),out)
+        quad(GLASS,point(2.29,s*0.682,-0.055),point(2.29,s*0.793,-0.044),point(2.29,s*0.757,-0.237),point(2.29,s*0.728,-0.22),out)
+        oval(point(2.291,s*0.742,-0.117),Vector3(0.03,0.061,0.012),LENS)
+        var a := point(2.305,s*0.47,0.128)
+        var b := point(2.305,s*0.79,0.115)
+        var c := point(2.297,s*0.8,0.242)
+        var d := point(2.302,s*0.59,0.248)
+        quad(LENS,a,b,c,d,out)
+        quad(LENS,b,c,point(1.81,s*1.004,0.36),point(2.065,s*0.973,0.19),Vector3.RIGHT*s)
+        for x in [0.61,0.738]:
+            oval(point(2.307,s*x,0.184),Vector3(0.051,0.048,0.017),METAL)
+            oval(point(2.322,s*x,0.187),Vector3(0.03,0.031,0.009),Color.WHITE)
+    else:
+        quad(GLASS,point(-2.28,0,0.34),point(-2.28,s*0.642,0.34),point(-2.28,s*0.695,0.544),point(-2.28,0,0.544),out)
+        quad(RED,point(-2.29,s*0.63,0.05),point(-2.29,s*0.817,0.09),point(-2.29,s*0.788,0.532),point(-2.29,s*0.704,0.51),out)
+        quad(LENS,point(-2.3,s*0.668,0.17),point(-2.3,s*0.802,0.19),point(-2.3,s*0.795,0.35),point(-2.3,s*0.695,0.36),out)
+        quad(WHITE,point(-2.29,0,-0.08),point(-2.29,s*0.256,-0.08),point(-2.29,s*0.256,0.057),point(-2.29,0,0.057),out)
+
+func build(car:Node3D) -> void:
+    for s in [-1,1]:
+        skin(s)
+        end_panel(true,s)
+        end_panel(false,s)
+    oval(Vector3(0,0.129,2.302),Vector3(0.088,0.061,0.016),METAL)
+    oval(Vector3(0,0.129,2.308),Vector3(0.077,0.052,0.016),BLACK)
+    oval(Vector3(0,0.129,2.321),Vector3(0.014,0.049,0.008),METAL)
+    oval(Vector3(0,0.144,2.321),Vector3(0.058,0.009,0.008),METAL)
+    oval(Vector3(0,0.579,-2.217),Vector3(0.928,0.032,0.147),WHITE)
+    oval(Vector3(0,1.151,-0.82),Vector3(0.018,0.127,0.021),BLACK)
+    finish(self)
+    for key in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
+        var axle := car.get_node(key)
+        var rim := Node3D.new()
+        axle.add_child(rim)
+        rims.append(rim)
+        var sign_ := signf(axle.position.x)
+        var axis := Vector3.RIGHT*sign_
+        var p := axis*0.133
+        for i in 60:
+            var a := TAU*i/60
+            var u := Vector3(0,cos(a),sin(a))
+            var v := Vector3(0,cos(a+TAU/60),sin(a+TAU/60))
+            face(BLACK,p,p+u*0.249,p+v*0.249,axis)
+            quad(METAL,p+u*0.23,p+v*0.23,p+v*0.25,p+u*0.25,axis)
+            if i%12<5:
+                var o := p+axis*0.004
+                quad(WHITE,o+u*0.05,o+v*0.05,o+v*0.238,o+u*0.238,axis)
+        oval(p,Vector3(0.019,0.069,0.069),METAL)
+        finish(rim)
+    visibility_changed.connect(sync_rims)
+    sync_rims()
+
+func sync_rims() -> void:
+    for rim in rims:
+        if is_instance_valid(rim): rim.visible=is_visible_in_tree()

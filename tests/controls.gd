@@ -182,6 +182,28 @@ func _ready() -> void:
     v.freeze=true
     v.linear_velocity=Vector3.ZERO
     var nav = w.map
+    ui.perform("Prius 30")
+    var pearl = ui.models.models[4]
+    var mesh: ArrayMesh = pearl.get_child(0).mesh
+    check(mesh.get_surface_count()>=6 and mesh.get_aabb().size.z>4.5,"Prius pearl body and glazing")
+    check(pearl.rims.size()==4 and pearl.rims.all(func(r):return r.visible),"four mounted Prius alloys")
+    if gallery:
+        var preview := Camera3D.new()
+        v.add_child(preview)
+        preview.fov=24
+        preview.make_current()
+        var mask := get_viewport().canvas_cull_mask
+        get_viewport().canvas_cull_mask=0
+        var poses := [Vector3(-4.3,1.58,6.55),Vector3(-7.5,0.82,0),Vector3(4.6,1.6,-6.3)]
+        for i in 3:
+            preview.position=poses[i]
+            preview.look_at(v.to_global(Vector3.UP*0.26))
+            await capture("10-pearl"+str(i))
+        get_viewport().canvas_cull_mask=mask
+        cam.make_current()
+        preview.queue_free()
+    ui.perform("Porter")
+    check(pearl.rims.all(func(r):return not r.visible),"remove Prius alloys on vehicle switch")
     click(Vector2(84,65))
     check(nav.expanded and pad.blocked,"tap mini map")
     await capture("08-navigation")

@@ -140,7 +140,7 @@ func _ready() -> void:
     ui.perform("UAZ-469")
     await get_tree().process_frame
     await get_tree().process_frame
-    check(not ui.prius.visible and v.get_node("Cockpit").visible and not tx.hybrid and tx.ranges().size()==6,"other vehicles retain original cabin and ranges")
+    check(not ui.prius.visible and ui.fleet.active and ui.fleet.model==0 and not tx.hybrid and tx.ranges().size()==6,"UAZ cabin and original ranges")
     ui.perform("Mode")
     check(not tx.automatic and pad.clutch_area.size.x>0,"manual restores clutch")
     ui.perform("Exit")
@@ -152,7 +152,71 @@ func _ready() -> void:
     check(joy.axis.length()>0.5,"joystick remains held")
     touch(4,center,false)
     check(joy.axis==Vector2.ZERO,"release resets movement")
+    w.rider.global_position=v.global_position+Vector3.RIGHT*2
+    ui.perform("Exit")
+    ui.perform("Mode")
+    ui.perform("Porter")
+    v.global_position = Vector3(12,garage_height+1,-95)
+    v.angular_velocity=Vector3.ZERO
+    v.linear_velocity=Vector3.ZERO
+    v.freeze=false
+    for j in 100: await get_tree().physics_frame
+    var cam = v.get_node("Camera")
+    Settings.set_value("camera_mode",0)
+    cam.sync_mode()
+    for i in 3:
+        v.linear_velocity = Vector3.ZERO
+        ui.perform("Exit")
+        check(w.rider.walking and w.rider.camera.current,"Porter exit")
+        for j in 8: await get_tree().physics_frame
+        cam.dragging=true
+        cam.touches[7]=Vector2.ONE
+        cam.global_position=Vector3.UP*500
+        ui.perform("Exit")
+        check(cam.touches.is_empty() and not cam.dragging and cam.global_position.distance_to(v.global_position)<20,"immediate camera restore")
+        for j in 12: await get_tree().physics_frame
+        check(not w.rider.walking and cam.current and cam.is_position_in_frustum(v.global_position+Vector3.UP) and w.terrain.vehicle==v,"Porter re-entry camera")
+    await capture("07-return")
+    v.freeze=true
+    v.linear_velocity=Vector3.ZERO
+    var nav = w.map
+    click(Vector2(84,65))
+    check(nav.expanded and pad.blocked,"tap mini map")
+    await capture("08-navigation")
+    if nav.expanded:
+        var z:float = nav.zoom
+        click(Vector2(nav.size.x-46,107))
+        check(nav.zoom>z,"map zoom")
+        await get_tree().process_frame
+        await get_tree().process_frame
+        if gallery:
+            await RenderingServer.frame_post_draw
+            check(nav.pins.has("Fuel"),"fuel pin visible")
+            if nav.pins.has("Fuel"):
+                click(nav.pins["Fuel"].get_center())
+                check(w.gps and w.career.target=="Fuel" and not nav.expanded,"select GPS pin")
+        nav.open_map(false)
+    Settings.set_value("camera_mode",1)
+    cam.sync_mode()
+    var audio = v.get_node("EngineAudio")
+    var streams := {}
+    for idx in w.career.FLEET.size():
+        ui.perform(w.career.FLEET[idx])
+        for j in 3: await get_tree().process_frame
+        check(ui.prius.active if idx==4 else ui.fleet.active and ui.fleet.model==idx,"cabin "+str(idx))
+        check(audio.model==idx and audio.stream.loop and audio.stream.get_length()>1,"engine loop "+str(idx))
+        streams[audio.stream.resource_path]=true
+        await capture("09-model"+str(idx))
+    check(streams.size()==7,"unique fleet recordings")
     ui.perform("Controls")
     check(SettingsMenu.opened and SettingsMenu.active_tab=="Controls","controls shortcut")
     SettingsMenu.toggle_menu()
     get_tree().quit(failures)
+
+func click(p:Vector2) -> void:
+    for state in [true,false]:
+        var event := InputEventMouseButton.new()
+        event.button_index = MOUSE_BUTTON_LEFT
+        event.position = p
+        event.pressed = state
+        get_viewport().push_input(event,true)

@@ -244,6 +244,9 @@ func draw_panel() -> void:
         "%s  %dm" % [world.map.title,Vector2(car.position.x,car.position.z).distance_to(world.map.destination)],
         "%d RPM" % car.motor.rpm][page]
     draw_text(Vector2(0,11),readout,134,14,CYAN)
+    var strip := project(Vector3(0.304,-0.39,-0.84))
+    overlay.draw_set_transform(strip,0,Vector2.ONE*scale_)
+    draw_text(Vector2.ZERO,"COOLANT   %d°C     %s" % [car.condition.temperature,gear],170,12,CYAN)
     overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
 func _unhandled_input(event:InputEvent) -> void:

@@ -25,3 +25,9 @@ mono_crash.*.json
 # *.pck
 
 .godot/
+
+/build/
+*.apk
+*.aab
+*.jks
+*.keystore

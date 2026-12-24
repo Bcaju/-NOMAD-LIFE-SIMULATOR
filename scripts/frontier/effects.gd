@@ -70,4 +70,4 @@ func update(world, detailed: bool) -> void:
     bike.visible = motorcycle
     car.get_node("Visual").visible = not motorcycle and world.career.data.model not in ([1,2,3,4,6] if "drive_hud" in world else [3,4,6])
     for wheel in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
-        car.get_node(wheel + "/Mesh").visible = not motorcycle and not (world.career.data.model==4 and "drive_hud" in world)
+        car.get_node(wheel + "/Mesh").visible = not motorcycle and not (world.career.data.model in [3,4] and "drive_hud" in world)

@@ -123,6 +123,7 @@ func _ready() -> void:
     for model in [6,3,4]:
         ui.perform(w.career.FLEET[model])
         check(w.career.data.model==model and ui.models.models[model].visible and w.life.cash==money,"test drive "+w.career.FLEET[model])
+        if model==3: check(ui.models.models[3].second_gen and ui.models.models[3].rims.size()==4,"Prius 20 contour and wheels")
         if model!=3: await capture("04-car"+str(model))
     var cfg := ConfigFile.new()
     w.career.save(cfg)

@@ -16,14 +16,13 @@ func setup(scene) -> void:
 
 func build_model(model:int) -> void:
     if model in [1,2,3,4,6] and not models.has(model):
-        var body:Node3D = preload("res://scripts/vehicles/pearl.gd").new() if model==4 else Node3D.new()
+        var body:Node3D = preload("res://scripts/vehicles/pearl.gd").new() if model in [3,4] else Node3D.new()
         models[model] = body
         body.hide()
         add_child(body)
         if model==6: truck(body)
-        elif model==4: body.build(car)
+        elif model in [3,4]: body.build(car,model==3)
         elif model in [1,2]: cruiser(body,model==2)
-        else: hybrid(body)
 
 func part(body: Node3D,p: Vector3,size_: Vector3,tint: Color,angle:=0.0) -> void:
     world.block(body,p,size_,tint)
@@ -50,23 +49,6 @@ func truck(b: Node3D) -> void:
         part(b,Vector3(side*1.13,1.43,2.04),Vector3(0.19,0.31,0.14),DARK)
         part(b,Vector3(side*0.79,0.75,2.39),Vector3(0.32,0.22,0.06),Color.LIGHT_YELLOW)
         part(b,Vector3(side*0.7,0.39,-2.5),Vector3(0.41,0.18,0.06),Color.CRIMSON)
-
-func hybrid(b: Node3D) -> void:
-    var paint := Color("#5997b4")
-    var roof := 1.41
-    part(b,Vector3(0,0.47,0),Vector3(1.92,0.65,4.46),paint)
-    part(b,Vector3(0,0.84,1.49),Vector3(1.89,0.12,1.34),paint,10)
-    part(b,Vector3(0,1,-0.27),Vector3(1.75,0.58,1.74),GLASS)
-    part(b,Vector3(0,1.07,0.78),Vector3(1.74,0.1,1.09),GLASS,32)
-    part(b,Vector3(0,1.04,-1.45),Vector3(1.77,0.1,1.45),GLASS,-24)
-    part(b,Vector3(0,roof,-0.18),Vector3(1.78,0.11,1.79),paint)
-    part(b,Vector3(0,0.83,-2.13),Vector3(1.92,0.09,0.34),paint)
-    part(b,Vector3(0,0.36,2.25),Vector3(1.25,0.24,0.08),DARK)
-    for side in [-1,1]:
-        part(b,Vector3(side*0.87,1.06,-0.32),Vector3(0.1,0.62,0.1),DARK)
-        part(b,Vector3(side*1.01,0.99,0.55),Vector3(0.23,0.14,0.2),paint)
-        part(b,Vector3(side*0.76,0.65,2.22),Vector3(0.41,0.15,0.1),Color.LIGHT_YELLOW)
-        part(b,Vector3(side*0.82,0.62,-2.25),Vector3(0.21,0.42,0.09),Color.CRIMSON)
 
 func update() -> void:
     var model: int = world.career.data.model
@@ -128,15 +110,15 @@ func configure_trim(idx:int) -> void:
     last_paint=-1
     stop_lights.clear()
     mud_marks.clear()
-    var front:float=[2.23,2.39,2.48,2.29,2.34,1.13,2.46][idx]
+    var front:float=[2.23,2.39,2.48,2.34,2.34,1.13,2.46][idx]
     var rear:float=[2.24,2.36,2.45,2.31,2.34,1.18,2.59][idx]
-    var h:float=[0.49,0.54,0.54,0.65,0.18,0.96,0.75][idx]
+    var h:float=[0.49,0.54,0.54,0.18,0.18,0.96,0.75][idx]
     for i in car.lamps.size():
         car.lamps[i].position=Vector3((-1 if i==0 else 1)*(0.09 if idx==5 else 0.69),h,front)
     for i in car.signal_lamps.size():
         car.signal_lamps[i].position=Vector3((-1 if i%2==0 else 1)*(0.19 if idx==5 else 0.825),h,front if i>=2 else -rear)
     for s in [-1,1]:
-        part(details,Vector3(s*(0.1 if idx==5 else 0.736),[0.45,0.5,0.5,0.61,0.16,0.85,0.39][idx],-rear),Vector3(0.148,0.099,0.048),Color.RED)
+        part(details,Vector3(s*(0.1 if idx==5 else 0.736),[0.45,0.5,0.5,0.16,0.16,0.85,0.39][idx],-rear),Vector3(0.148,0.099,0.048),Color.RED)
         var lamp:MeshInstance3D=details.get_child(-1)
         lamp.mesh.material.emission_enabled=true
         lamp.mesh.material.emission=Color.RED
@@ -149,16 +131,16 @@ func configure_trim(idx:int) -> void:
         if idx==6:
             for i in 3: part(details,Vector3(s*0.956,0.75+i*0.116,-0.93),Vector3(0.065,0.027,3.01),DARK)
             part(details,Vector3(s*0.918,1.512,1.39),Vector3(0.068,0.904,0.085),Color.WHITE)
-        if idx==3:
-            part(details,Vector3(s*0.906,0.94,-1.802),Vector3(0.105,0.55,0.12),COLOR_BLUE,-27)
-            part(details,Vector3(s*0.93,0.49,-2.215),Vector3(0.124,0.69,0.084),Color.CRIMSON)
         if idx==0:
             part(details,Vector3(s*1.08,1.27,1.77),Vector3(0.148,0.263,0.074),DARK)
             part(details,Vector3(s*0.89,1.865,0),Vector3(0.057,0.092,3.56),DARK)
-    if idx==3:
-        part(details,Vector3(0,0.993,-2.08),Vector3(1.91,0.064,0.264),COLOR_BLUE)
-        part(details,Vector3(0,0.739,2.21),Vector3(1.49,0.064,0.053),CHROME)
     if idx==6:
+        for z in [-1.35,1.35]:
+            part(details,Vector3(0,-0.144,z),Vector3(1.91,0.166,0.18),DARK)
+            for side in [-1,1]:
+                part(details,Vector3(side*0.727,-0.033,z),Vector3(0.205,0.251,0.54),DARK)
+                part(details,Vector3(side*0.96,0.276,z),Vector3(0.264,0.112,1.05),DARK)
+                part(details,Vector3(side*0.98,-0.054,z-0.475),Vector3(0.225,0.63,0.085),DARK)
         for i in 4: part(details,Vector3(0,0.39+i*0.088,2.443),Vector3(1.15,0.025,0.033),CHROME)
         part(details,Vector3(0,0.21,2.409),Vector3(1.96,0.187,0.16),DARK)
     if idx==0:

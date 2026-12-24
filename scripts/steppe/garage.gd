@@ -102,6 +102,7 @@ func update(delta: float, state: Dictionary) -> void:
     visible = idx!=5 and not car.get_node("Visual").cockpit
     for child in get_children():
         if child is MeshInstance3D: child.visible=idx==0
+    plate.position=Vector3(-0.23 if idx==1 else 0.0,[0.25,0.44,0.44,0.48,0.0,0.2,0.35][idx],-[2.31,2.31,2.4,2.27,2.326,1.2,2.54][idx])
     plate.text = "%04d УБА" % state.plate
     paint.albedo_color = car.get_node("Visual/LowerBody").material_override.albedo_color
     if idx!=0 and "drive_hud" in world: paint.albedo_color=Color.hex(world.drive_hud.models.COLORS[idx])

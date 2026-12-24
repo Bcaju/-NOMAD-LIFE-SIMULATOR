@@ -153,6 +153,11 @@ func _ready() -> void:
     Settings.values.wipers=0
     w.life.clock=old_clock
     var screen: Vector2 = ui.prius.project(ui.prius.screen_pos)
+    check(not pad.hand_area.intersects(Rect2(screen-Vector2(66,36),Vector2(132,72))) and not pad.hand_area.intersects(pad.gear_area),"handbrake clear of Prius display")
+    var old_page:int=ui.prius.page
+    touch(14,pad.hand_area.get_center(),true)
+    touch(14,pad.hand_area.get_center(),false)
+    check(ui.prius.page==old_page,"handbrake independent of console")
     touch(8,screen,true)
     touch(8,screen,false)
     check(ui.prius.page==1,"touch console GPS")
@@ -255,6 +260,24 @@ func _ready() -> void:
             ui.perform(key)
             w.garage.update(0.5,w.household.s)
         await capture("12-fleet"+str(idx))
+        if gallery and idx in [1,2,3,6]:
+            var lens := Camera3D.new()
+            v.add_child(lens)
+            lens.position=Vector3(5.5,2.58,7.6)
+            lens.fov=27
+            lens.look_at(v.to_global(Vector3.UP*0.53))
+            lens.make_current()
+            var layers:=get_viewport().canvas_cull_mask
+            get_viewport().canvas_cull_mask=0
+            await capture("13-detail"+str(idx))
+            if idx==6:
+                lens.position=Vector3(35,22,35)
+                lens.fov=58
+                lens.look_at(v.to_global(Vector3(16,0,11)))
+                await capture("14-district")
+            get_viewport().canvas_cull_mask=layers
+            cam.make_current()
+            lens.queue_free()
     ui.perform("Porter")
     ui.perform("Prius 30")
     var pearl = ui.models.models[4]

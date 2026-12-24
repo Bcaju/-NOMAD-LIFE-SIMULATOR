@@ -252,6 +252,7 @@ func draw_panel() -> void:
 func _unhandled_input(event:InputEvent) -> void:
     if not active or not overlay.is_visible_in_tree() or event.device == -1: return
     if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):
+        if car.mobile_controls.hand_area.has_point(event.position): return
         if not event.pressed: return
         if event.position.distance_to(project(power_pos))<29:
             if car.linear_velocity.length()<0.45: car.vehicle_action("START")

@@ -104,6 +104,7 @@ func layout_controls() -> void:
     gear_area.position.y-=lift
     var height := 211 if not last_auto else (202 if vertical_gate else 273)
     hand_area=Rect2(Vector2(w-302*unit,h-height*unit-lift),Vector2(72,66)*unit)
+    if last_auto and vertical_gate: hand_area.position.x=w-193*unit
     var p := gear_area.position
     var s := gear_area.size
 

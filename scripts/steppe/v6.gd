@@ -33,6 +33,7 @@ func _ready() -> void:
     $UAZ.loaded.connect(household.restore)
     build_region()
     build_phone()
+    after_build()
     if get_tree().get_meta("resume_auto",false):
         get_tree().remove_meta("resume_auto")
         $UAZ.motor.stop_engine()
@@ -282,3 +283,6 @@ func _process(delta: float) -> void:
     var fmt := "Өдөр %d • %s • Цатгалан %d • Ус %d • Дулаан %d • Шагнал %d\nӨвс %d • Түлээ %d • Сүү %d • Ноос %d • Түлш ₮%d • Хонь ₮%d"
     if language=="en": fmt = "Day %d • %s • Food %d • Water %d • Warmth %d • Badges %d\nHay %d • Wood %d • Milk %d • Wool %d • Fuel ₮%d • Sheep ₮%d"
     phone.text = fmt % [household.day()+1, Labels.MN.get(current_event,current_event) if language=="mn" else current_event,state.hunger,state.water,state.warmth,state.badge,state.hay,state.wood,state.milk,state.wool,household.fuel_price(),household.sheep_price()]
+
+func after_build() -> void:
+    pass

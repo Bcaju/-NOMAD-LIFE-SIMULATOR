@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 
 varying vec3 world_pos;
+uniform float snow = 0.0;
 
 void vertex() {
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -67,6 +68,7 @@ void fragment() {
     float detail = sin(world_pos.x * 4.7 + world_pos.z * 2.1) * cos(world_pos.z * 5.3);
     float fade = 1.0 - smoothstep(35.0, 100.0, length(VERTEX));
     ALBEDO = mix(ground, road_color, road) * (1.0 + detail * 0.08 * fade);
+    ALBEDO = mix(ALBEDO, vec3(0.85,0.9,0.95),snow*(0.83-road*0.45));
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;
 }

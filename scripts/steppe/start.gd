@@ -1,6 +1,6 @@
 extends Control
 
-const SCENE := "res://scenes/world/open_world_v6.tscn"
+const SCENE := "res://scenes/world/open_world_v7.tscn"
 var language := "mn"
 var resume := false
 var waiting := false

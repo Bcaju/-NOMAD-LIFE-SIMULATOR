@@ -54,7 +54,9 @@ use_as_steering = true
 wheel_radius = 0.38
 wheel_rest_length = 0.25
 suspension_travel = 0.25
-suspension_stiffness = 35.0
+suspension_stiffness = 30.0
+damping_compression = 0.85
+damping_relaxation = 0.95
 suspension_max_force = 10000.0
 
 [node name="Mesh" type="MeshInstance3D" parent="FrontLeft"]
@@ -67,7 +69,9 @@ use_as_steering = true
 wheel_radius = 0.38
 wheel_rest_length = 0.25
 suspension_travel = 0.25
-suspension_stiffness = 35.0
+suspension_stiffness = 30.0
+damping_compression = 0.85
+damping_relaxation = 0.95
 suspension_max_force = 10000.0
 
 [node name="Mesh" type="MeshInstance3D" parent="FrontRight"]
@@ -80,7 +84,9 @@ use_as_traction = true
 wheel_radius = 0.38
 wheel_rest_length = 0.25
 suspension_travel = 0.25
-suspension_stiffness = 35.0
+suspension_stiffness = 30.0
+damping_compression = 0.85
+damping_relaxation = 0.95
 suspension_max_force = 10000.0
 
 [node name="Mesh" type="MeshInstance3D" parent="RearLeft"]
@@ -93,7 +99,9 @@ use_as_traction = true
 wheel_radius = 0.38
 wheel_rest_length = 0.25
 suspension_travel = 0.25
-suspension_stiffness = 35.0
+suspension_stiffness = 30.0
+damping_compression = 0.85
+damping_relaxation = 0.95
 suspension_max_force = 10000.0
 
 [node name="Mesh" type="MeshInstance3D" parent="RearRight"]

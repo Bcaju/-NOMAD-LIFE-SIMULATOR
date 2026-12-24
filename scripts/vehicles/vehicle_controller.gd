@@ -5,6 +5,13 @@ const EngineModel = preload(
 )
 
 var motor = EngineModel.new()
+
+var drive_mode: int = 0
+var drive_modes := ["2H", "4H", "4L"]
+var low_range_ratio: float = 1.94
+
+@onready var front_left: VehicleWheel3D = $FrontLeft
+@onready var front_right: VehicleWheel3D = $FrontRight
 var clutch_input: float = 1.0
 var keyboard_clutch: float = 1.0
 
@@ -37,14 +44,35 @@ func _physics_process(delta: float) -> void:
         rear_left.get_rpm() + rear_right.get_rpm()
     ) * 0.5
 
-    motor.update_engine(delta, wheel_rpm)
+    var range_ratio := 1.0
 
-    engine_force = motor.wheel_torque / 0.38 / 2.0
+    if drive_mode == 2:
+        range_ratio = low_range_ratio
+
+    if drive_mode != 0:
+        wheel_rpm = (
+            wheel_rpm * 2.0
+            + front_left.get_rpm()
+            + front_right.get_rpm()
+        ) / 4.0
+
+    motor.update_engine(
+        delta, wheel_rpm * range_ratio
+    )
+
+    var driven_wheels := 2.0 if drive_mode == 0 else 4.0
+
+    engine_force = (
+        motor.wheel_torque * range_ratio
+        / 0.38 / driven_wheels
+    )
 
     brake = maxf(
         45.0 if braking else 0.0,
         mobile_controls.braking * 45.0
     )
+
+    brake += motor.engine_brake
 
     if Input.is_physical_key_pressed(KEY_SPACE):
         brake = 100.0
@@ -87,11 +115,27 @@ func _unhandled_key_input(event: InputEvent) -> void:
             motor.shift_gear(0)
         KEY_R:
             motor.shift_gear(-1)
+        KEY_F:
+            change_drive_mode()
         KEY_I:
             if motor.running:
                 motor.stop_engine()
             else:
                 motor.start_engine()
+
+func change_drive_mode() -> void:
+    if linear_velocity.length() > 0.5:
+        return
+
+    if motor.gear != 0:
+        return
+
+    drive_mode = (drive_mode + 1) % 3
+
+    front_left.use_as_traction = drive_mode != 0
+    front_right.use_as_traction = drive_mode != 0
+
+    print("Drive mode: ", drive_modes[drive_mode])
 
 func update_hud() -> void:
     var gear_text := str(motor.gear)

@@ -4,6 +4,8 @@ const EngineModel = preload(
     "res://scripts/vehicles/manual_engine.gd"
 )
 
+const SurfaceProfile = preload("res://scripts/world/surfaces/surface_profile.gd")
+var surface_name := "AIR"
 var motor = EngineModel.new()
 
 var drive_mode: int = 0
@@ -145,6 +147,7 @@ func _physics_process(delta: float) -> void:
         delta * steering_rate
     )
 
+    update_surface_physics()
     apply_anti_roll()
     update_hud()
 
@@ -203,6 +206,7 @@ func update_hud() -> void:
         + "Drive: " + drive_modes[drive_mode] + "\n"
         + "Clutch: %.0f%%\n" % (clutch_input * 100.0)
         + "Engine: " + ("ON" if motor.running else "OFF")
+        + "\nSurface: " + surface_name
     )
 
 
@@ -235,3 +239,36 @@ func apply_anti_roll() -> void:
     torque = clampf(torque, -2500.0, 2500.0)
 
     apply_torque(forward * torque)
+
+
+func update_surface_physics() -> void:
+    var scene := get_tree().current_scene
+    if scene == null:
+        return
+    var terrain := scene.get_node_or_null("World/Terrain")
+    if terrain == null or not terrain.has_method("surface_at"):
+        return
+    var wheels: Array[VehicleWheel3D] = [front_left, front_right, rear_left, rear_right]
+    var resistance := 0.0
+    var grounded := 0
+    var counts := [0, 0, 0, 0, 0]
+    for wheel in wheels:
+        if not wheel.is_in_contact():
+            continue
+        var point := wheel.get_contact_point()
+        var kind: int = terrain.surface_at(point.x, point.z)
+        wheel.wheel_friction_slip = 10.5 * SurfaceProfile.GRIP[kind]
+        resistance += SurfaceProfile.RESISTANCE[kind]
+        counts[kind] += 1
+        grounded += 1
+    surface_name = "AIR"
+    if grounded == 0:
+        return
+    var dominant := 0
+    for i in range(1, counts.size()):
+        if counts[i] > counts[dominant]:
+            dominant = i
+    surface_name = SurfaceProfile.NAMES[dominant]
+    var velocity := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+    if velocity.length() > 0.1:
+        apply_central_force(-velocity.normalized() * mass * 9.81 * resistance / 4.0 * minf(velocity.length(), 1.0))

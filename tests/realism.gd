@@ -1,0 +1,72 @@
+extends Node
+
+var failures := 0
+
+func check(ok: bool, label: String) -> void:
+    print("PASS: " if ok else "FAIL: ",label)
+    if not ok: failures += 1
+
+func _ready() -> void:
+    var w = preload("res://scenes/world/open_world_v7.tscn").instantiate()
+    add_child(w)
+    var v = w.vehicle
+    v.freeze = true
+    v.linear_velocity = Vector3.ZERO
+    w.terrain.vehicle = v
+    var p = w.progress
+    var tx = v.transmission
+    w.toggle()
+    w.use("Automatic")
+    w.use("Lock")
+    w.use("Pressure -")
+    check(tx.automatic and tx.locked and tx.select_gear(24,1)==2 and tx.select_gear(12,2)==1 and tx.select_gear(12,-1)==-1,"auto up/down and reverse")
+    var base: float = tx.grip(1)
+    tx.wear = 80
+    check(tx.grip(1)<base and tx.pressure<2.2,"tyre wear and pressure")
+    w.career.data.land = true
+    var plot: Vector2 = w.career.SITES.Plot
+    p.d.stock = 10
+    check(p.build("Well",plot) and not p.build("Wall",plot) and not p.build("Table",Vector2.ZERO),"placement and overlap")
+    check(p.build("Grid",plot+Vector2(8,0)) and p.build("Farm",plot+Vector2(16,0)),"utilities")
+    v.position = w.ground(plot)
+    for action in ["Pump","Charge","Tractor","Plough","Sow","Combine","Harvest"]: w.use(action)
+    check(p.d.grain==0 and p.d.field==2,"early harvest blocked")
+    w.life.clock += 121
+    for action in ["Harvest","Mill","Mill"]: w.use(action)
+    check(p.d.grain==6 and p.d.flour==2 and p.d.power==2,"harvest and mill")
+    v.position = w.ground(w.career.SITES.Market)
+    var cash: int = w.life.cash
+    w.use("Sell")
+    w.use("Sell")
+    check(w.life.cash==cash+3200,"single sale payout")
+    w.use("Mode")
+    cash = w.life.cash
+    var routes := {}
+    for i in range(60):
+        var origin: String = p.stop()
+        v.position = w.ground(w.career.SITES[origin])
+        p.mission()
+        routes[origin+"-"+p.stop()] = true
+        v.position = w.ground(w.career.SITES[p.stop()])
+        p.mission()
+    p.mission()
+    check(p.d.quest==60 and routes.size()==60 and w.life.cash==cash+237000,"60 unique routes and final reward cap")
+    var cfg := ConfigFile.new()
+    p.save(cfg)
+    p.d.quest = 1
+    p.structures.clear()
+    p.restore(cfg)
+    check(p.d.quest==60 and p.has("Farm"),"mission and farm restore")
+    w.household.s.water = 0
+    p.tick(1)
+    check(p.d.sick and p.d.health<100,"dehydration")
+    w.life.clock = 2160
+    p.tick(10)
+    check(p.d.snow>0,"snow cover")
+    w.life.clock = 0
+    p.tick(100)
+    check(p.d.snow==0,"snow melts")
+    w.use("Map")
+    check(w.menu.visible and not w.screen.visible,"phone routes")
+    for i in range(8): await get_tree().process_frame
+    get_tree().quit(failures)

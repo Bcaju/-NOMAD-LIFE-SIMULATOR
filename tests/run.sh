@@ -15,6 +15,7 @@ run --quit-after 60 -- --smoke
 run tests/world.tscn
 run tests/frontier.tscn
 run tests/steppe.tscn
+run tests/realism.tscn
 run tests/convoy.tscn -- host &
 server=$!
 sleep 1

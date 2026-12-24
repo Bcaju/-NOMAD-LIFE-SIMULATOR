@@ -10,7 +10,6 @@ var sheet := PanelContainer.new()
 var sheet_title := Label.new()
 var grid := GridContainer.new()
 var gauge := Label.new()
-var instruments := Label.new()
 var route := Label.new()
 var engine: Button
 var mode: Button
@@ -23,6 +22,7 @@ var lan := false
 var old_lan
 var elapsed := 0.0
 var prius = preload("res://scripts/vehicles/prius_cabin.gd").new()
+var fleet = preload("res://scripts/vehicles/fleet_cabin.gd").new()
 var models = preload("res://scripts/vehicles/bodies.gd").new()
 var testing := -1
 var last_open := false
@@ -88,10 +88,12 @@ func setup(world) -> void:
     SettingsMenu.fps_label.position = Vector2(24,183)
     w.map.position = Vector2(14,9)
     w.map.scale = Vector2.ONE*0.88
+    w.map.enable_navigation(self)
     add_child(compact)
     compact.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     compact.mouse_filter = Control.MOUSE_FILTER_IGNORE
     prius.setup(w,compact)
+    fleet.setup(w,compact)
     var right := HBoxContainer.new()
     compact.add_child(right)
     anchor(right,Control.PRESET_TOP_RIGHT,-330,18,310,52)
@@ -105,14 +107,6 @@ func setup(world) -> void:
     route.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     route.clip_text = true
     route.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    compact.add_child(instruments)
-    instruments.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    instruments.size = Vector2(166,48)
-    instruments.add_theme_stylebox_override("normal",style(Color("#0a1721"),Color("#45626e")))
-    instruments.add_theme_font_size_override("font_size",17)
-    instruments.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    instruments.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    instruments.modulate = MINT
     car.get_node("Cockpit").dashboard.hide()
     car.get_node("Cockpit").tach.hide()
     compact.add_child(cluster)
@@ -239,21 +233,16 @@ func perform(action:String) -> void:
     refresh()
 
 func _process(delta: float) -> void:
-    var view: Camera3D = car.get_node("Camera")
-    var here: Vector3 = car.get_node("Cockpit").dashboard.global_position
-    instruments.visible = w.career.data.model!=4 and view.current and view.mode==1 and not view.is_position_behind(here)
-    if instruments.visible:
-        instruments.position = view.unproject_position(here)-instruments.size/2
     elapsed -= delta
-    if elapsed<=0 or last_open!=(sheet.visible or w.menu.visible or w.screen.visible):
+    if elapsed<=0 or last_open!=(sheet.visible or w.menu.visible or w.screen.visible or w.map.expanded):
         refresh()
         elapsed = 0.08
 
 func refresh() -> void:
     var walking: bool = w.rider.walking
-    last_open = sheet.visible or w.menu.visible or w.screen.visible
+    last_open = sheet.visible or w.menu.visible or w.screen.visible or w.map.expanded
     compact.visible = not last_open
-    w.map.visible = not last_open and not w.household.inside
+    w.map.visible = w.map.expanded or not last_open and not w.household.inside
     mobile.blocked = last_open or walking
     if mobile.blocked: mobile.clear_controls()
     w.rider.locked = last_open or w.household.inside
@@ -278,7 +267,6 @@ func refresh() -> void:
         if gear=="D": gear += str(car.motor.gear)
     elif car.parking_brake: gear+=" • P"
     gauge.text = "%03d km/h   %s\n%d rpm   %.1f L" % [car.linear_velocity.length()*3.6,gear,car.motor.rpm,car.condition.fuel]
-    instruments.text = "%s   %03d km/h" % [gear,car.linear_velocity.length()*3.6]
     route.text = w.notice if w.notice_time>0 else "%s   •   ₮%d" % [w.career.FLEET[w.career.data.model] if not walking else title("World"),w.life.cash]
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
     if w.career.data.fleet & (1<<w.career.data.model): testing = -1

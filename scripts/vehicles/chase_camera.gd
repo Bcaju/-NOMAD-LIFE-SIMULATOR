@@ -47,6 +47,8 @@ func next_mode() -> void:
     sync_mode()
 
 func reset_view() -> void:
+    touches.clear()
+    dragging = false
     yaw = 0.0
     pitch = 0.0
     zoom = 0.0
@@ -114,6 +116,15 @@ func _notification(what: int) -> void:
         touches.clear()
 
 func _physics_process(delta: float) -> void:
+    place_camera(delta)
+
+func resume_driving() -> void:
+    mode = -1
+    sync_mode()
+    place_camera(0.0, false)
+    reset_physics_interpolation()
+
+func place_camera(delta:float, collide:=true) -> void:
     sync_mode()
     idle += delta
     fov = clampf(float(Settings.values["camera_fov"]), 50.0, 110.0)
@@ -146,7 +157,7 @@ func _physics_process(delta: float) -> void:
         snap = false
     else:
         global_position = global_position.lerp(target, 1.0 - exp(-speed * delta))
-    if Settings.values["camera_collision"]:
+    if collide and Settings.values["camera_collision"]:
         var query := PhysicsRayQueryParameters3D.create(focus, global_position)
         query.exclude = [vehicle.get_rid()]
         var hit := get_world_3d().direct_space_state.intersect_ray(query)

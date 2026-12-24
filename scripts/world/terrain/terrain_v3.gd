@@ -91,7 +91,7 @@ func terrain_height(x: float, z: float) -> float:
     height = lerpf(-2.49, height, smoothstep(0, 10, bridge))
     height += 135.0 * smoothstep(2650.0, 3600.0, -z) * (1.0 - smoothstep(3700.0, 4750.0, -z))
     # A level service yard, eased into the hills outside the marked bays.
-    var edge := maxf(absf(x-20)-20,absf(z+80)-24)
+    var edge := maxf(absf(x-20)-20,maxf(-z-116,z+56))
     if edge < 25:
         var grade := mountains.get_noise_2d(20,-80)*35.0 + hills.get_noise_2d(20,-80)*4.0
         height = lerpf(grade,height,smoothstep(0,25,edge))

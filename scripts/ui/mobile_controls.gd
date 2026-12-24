@@ -20,7 +20,7 @@ var previous := Vector2.ZERO
 var blocked := false
 var tilt_unavailable := false
 var last_auto := false
-var last_hybrid := false
+var vertical_gate := false
 var mode := 0
 var plates := {}
 const MINT := Color("#65efc9")
@@ -43,6 +43,9 @@ func _ready() -> void:
 
     get_viewport().size_changed.connect(layout_controls)
     layout_controls()
+
+func use_vertical_gate() -> bool:
+    return vehicle.transmission.hybrid or vehicle.get_node("Camera").mode==1
 
 func layout_controls() -> void:
     var size := get_viewport().get_visible_rect().size
@@ -76,11 +79,11 @@ func layout_controls() -> void:
     )
 
     last_auto = vehicle.transmission.automatic
-    last_hybrid = vehicle.transmission.hybrid
+    vertical_gate = use_vertical_gate()
     if last_auto:
         clutch_area = Rect2()
         gear_area = Rect2(Vector2(w-338*unit,h-197*unit),Vector2(316,57)*unit)
-        if vehicle.transmission.hybrid:
+        if vertical_gate:
             gear_area = Rect2(Vector2(w-88*unit,h-417*unit),Vector2(65,278)*unit)
     else:
         clutch_area.position.x -= 9*unit
@@ -97,7 +100,7 @@ func layout_controls() -> void:
     }
 
 func _process(delta: float) -> void:
-    if last_hybrid!=vehicle.transmission.hybrid or last_auto!=vehicle.transmission.automatic or mode!=Settings.values.steering_mode:
+    if vertical_gate!=use_vertical_gate() or last_auto!=vehicle.transmission.automatic or mode!=Settings.values.steering_mode:
         clear_controls()
         mode = Settings.values.steering_mode
         layout_controls()
@@ -217,7 +220,7 @@ func end_touch(id: int, pos: Vector2) -> void:
     if fingers[id]=="gear" and vehicle.transmission.automatic:
         if gear_area.has_point(pos):
             var options: Array = vehicle.transmission.ranges()
-            var axis := 1 if vehicle.transmission.hybrid else 0
+            var axis := 1 if vertical_gate else 0
             var index := clampi(floori((pos[axis]-gear_area.position[axis])*options.size()/gear_area.size[axis]),0,options.size()-1)
             vehicle.transmission.select_range(vehicle,options[index])
     elif fingers[id] == "gear":
@@ -289,7 +292,7 @@ func draw_controls() -> void:
     plate(gear_area,BASE,EDGE)
     if vehicle.transmission.automatic:
         var options: Array = vehicle.transmission.ranges()
-        var axis := 1 if vehicle.transmission.hybrid else 0
+        var axis := 1 if vertical_gate else 0
         for i in options.size():
             var cell := gear_area
             cell.size[axis] /= options.size()

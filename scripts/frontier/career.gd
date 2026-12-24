@@ -46,6 +46,8 @@ func restore(config: ConfigFile) -> void:
     apply_car()
 
 func apply_car() -> void:
+    var audio = car.get_node_or_null("EngineAudio") if car is Node else null
+    if audio: audio.select_engine(data.model)
     car.drive_power = POWER[data.model]
     car.tyre_grip = 0.48 if data.flat else 1.0
 

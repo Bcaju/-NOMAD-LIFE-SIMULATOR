@@ -90,6 +90,8 @@ func set_walking(value: bool) -> void:
     if value:
         if car.transmission.automatic: car.transmission.switch(car,true)
         car.freeze = true
+        car.linear_velocity = Vector3.ZERO
+        car.angular_velocity = Vector3.ZERO
         car.engine_force = 0
         car.parking_brake = true
         car.motor.stop_engine()
@@ -97,8 +99,7 @@ func set_walking(value: bool) -> void:
         camera.make_current()
     else:
         car.freeze = false
-        car.get_node("Camera").mode = -1
-        car.get_node("Camera").sync_mode()
+        car.get_node("Camera").resume_driving()
 
 func toggle() -> String:
     if walking:

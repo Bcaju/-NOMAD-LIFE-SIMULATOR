@@ -262,6 +262,19 @@ func climate() -> void:
     $World/Sun.rotation_degrees.x = -360.0 * fmod(life.clock / 240.0 + 0.1, 1)
 
 func build_service(site:String, p:Vector3) -> void:
+    # GPS coordinates mark the open forecourt. Keep a chase camera length clear.
+    if site in ["Garage","Town"]:
+        p.z -= 14
+        var wall := StaticBody3D.new()
+        wall.name = site+"Wall"
+        var shape := CollisionShape3D.new()
+        shape.shape = BoxShape3D.new()
+        shape.shape.size = Vector3(10,4.5,6.4)
+        wall.add_child(shape)
+        wall.position = p + Vector3.UP*2.05
+        add_child(wall)
+        for side in [-1,1]:
+            block(self,p+Vector3(side*2,0.035,14),Vector3(0.13,0.04,6),Color.WHITE)
     var accent := Color("#1c847d") if site!="Fuel" else Color("#d77632")
     var height := 4.4 if site=="Garage" else 3.6
     if site=="Fuel":

@@ -72,11 +72,9 @@ func terrain_height(x: float, z: float) -> float:
         + hills.get_noise_2d(center, z) * 4.0
     )
 
-    return lerpf(
-        road_height,
-        natural_height(x, z),
-        smoothstep(4.0, 55.0, distance)
-    )
+    var height := lerpf(road_height, natural_height(x, z), smoothstep(4.0, 55.0, distance))
+    var lake_distance := Vector2(x + 220.0, z - 220.0).length()
+    return lerpf(-4.0, height, smoothstep(22.0, 48.0, lake_distance))
 
 func _process(_delta: float) -> void:
     if not is_instance_valid(vehicle):
@@ -274,6 +272,36 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     scatter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     scatter.visibility_range_end = 120.0
     body.add_child(scatter)
+    var grass := MultiMesh.new()
+    grass.transform_format = MultiMesh.TRANSFORM_3D
+    var blade := PrismMesh.new()
+    blade.size = Vector3(0.22, 0.35, 0.18)
+    var green := StandardMaterial3D.new()
+    green.albedo_color = Color(0.35, 0.43, 0.19)
+    blade.material = green
+    grass.mesh = blade
+    var plants: Array[Transform3D] = []
+    for i in range(36):
+        var x := rng.randf_range(4.0, 96.0)
+        var z := rng.randf_range(4.0, 96.0)
+        if surface_at(origin.x + x, origin.z + z) != 1:
+            continue
+        plants.append(Transform3D(Basis.IDENTITY, Vector3(x, terrain_height(origin.x + x, origin.z + z) + 0.12, z)))
+    grass.instance_count = plants.size()
+    for i in range(plants.size()):
+        grass.set_instance_transform(i, plants[i])
+    var vegetation := MultiMeshInstance3D.new()
+    vegetation.multimesh = grass
+    vegetation.visibility_range_end = 70.0
+    vegetation.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    body.add_child(vegetation)
+    if key == Vector2i(2, 7):
+        var lake := CylinderMesh.new()
+        lake.top_radius = 23.0
+        lake.bottom_radius = 23.0
+        lake.height = 0.1
+        lake.radial_segments = 32
+        add_landmark(body, lake, Vector3(80.0, -2.8, 20.0), Color(0.19, 0.40, 0.48))
     if key == Vector2i(6, 5):
         var x := 50.0
         var z := 50.0

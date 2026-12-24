@@ -58,9 +58,9 @@ func _ready() -> void:
 
     # Interior viewpoint
     interior_camera = Camera3D.new()
-    interior_camera.position = Vector3(0.43, 1.43, 1.2)
+    interior_camera.position = Vector3(0.43, 1.48, 0.75)
     interior_camera.rotation_degrees = Vector3(0, 180, 0)
-    interior_camera.fov = 80.0
+    interior_camera.fov = 85.0
     add_child(interior_camera)
 
 func part(

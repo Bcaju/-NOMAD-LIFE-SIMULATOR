@@ -132,7 +132,7 @@ func show_tab(tab: String) -> void:
         child.queue_free()
 
     var heading := Label.new()
-    heading.text = tab.to_upper() + " SETTINGS"
+    heading.text = tr(tab) + " • " + tr("SETTINGS")
     heading.add_theme_font_size_override("font_size", 18)
     content.add_child(heading)
 
@@ -239,7 +239,7 @@ func add_slider(
     minimum: float, maximum: float, step: float
 ) -> void:
     var label := Label.new()
-    label.text = title + ": " + str(Settings.values[key])
+    label.text = tr(title) + ": " + str(Settings.values[key])
     content.add_child(label)
 
     var slider := HSlider.new()
@@ -252,7 +252,7 @@ func add_slider(
 
     slider.value_changed.connect(
         func(value: float):
-            label.text = title + ": " + str(int(value))
+            label.text = tr(title) + ": " + str(int(value))
             Settings.set_value(key, int(value))
     )
 

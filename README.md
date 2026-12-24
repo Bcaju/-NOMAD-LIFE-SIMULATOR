@@ -1,3 +1,84 @@
+# Nomad Life Simulator • Realism 0.40 preview
+
+**Q эсвэл V7 • 31–40** товчоор шинэ цэсээ нээнэ. M товчоор өмнөх цэс,
+E товчоор машинд суух ба буух үйлдэл хийнэ. Гарахаасаа өмнө F5 дарж
+гараар хадгалаарай. Туршилтын хувилбарыг суулгахын өмнө хуучин хадгалалтаа нөөцөлнө үү.
+
+Press Q or tap V7 for five new pages. M opens the previous menus.
+The game keeps earlier saves and writes a separate rolling autosave. Back up
+user data before installing debug builds because debug keys can change.
+
+## Drive and explore
+
+* Stop in the car to switch AT/MT, toggle rear axle assistance, or adjust tyre
+  pressure between 1.2 and 3.0 bar. Start the engine and release the parking
+  brake. Use Tyres at Garage for ₮1200 to service wear and impact damage.
+* V7 covers 20 km per side. GPS destinations include Capital (a fictional
+  compact district inspired by Ulaanbaatar), Cafe, Hotel and Station.
+  A signal by the main northern road fines a red-light crossing once a day.
+* Visit the forest to see stylized animals. Snow accumulates during snowfall.
+  Shadows use the existing graphics settings. Mobile exports reduce grass
+  density. No target FPS or device compatibility is guaranteed.
+
+## Life, farming and challenges
+
+* Life → Mode cycles free roam, courier story and hardcore survival.
+  Use Mission at rest within 18 metres to collect, then deliver at the next
+  stop. The 60 routes combine twelve origins and five goods. They are
+  procedural delivery contracts. The story HUD shows the active contract.
+* Talk near a villager on foot. Family at Ger restores energy once a day.
+  Keep hunger, thirst and warmth above 10. Hardcore changes health drain
+  and the treatment fee. Use Hotel to recover.
+* Enter a timed car or trail race at Town and drive to the marked finish.
+  Try archery or wrestling on foot in Town when the meter crosses the middle.
+  The horse event remains under M → Life.
+* Buy land via M. Buy Materials in Town. Face the desired spot on foot
+  within 65 m of Plot. Build places an item 4 m ahead. Leave 4 m between
+  structures. A Well, Grid and Farm cost nine units total. Pump and Charge
+  supply water and power. Select Tractor, Plough, Sow, wait 120 game
+  seconds, then Combine and Harvest. Process grain or milk and sell at
+  Market. Car restores normal driving. Machinery uses the vehicle chassis.
+* Phone links to messages, GPS, banking, listings, weather and room invites.
+  Camera saves a PNG to Godot user data on a graphical client. Commercial
+  pages reuse the existing local garage and property menus.
+
+## Private team ranch
+
+One invitation code identifies a SQLite-backed ranch. Reconnect to the same
+server with the code to recover its herd, feed and production total after all
+players leave. Up to 32 sockets per room. Feed costs 5 coins, each extra
+sheep costs 25. Produce consumes two feed and adds five coins per sheep to
+the shared sales total once per minute. Personal balances and team sales
+are distinct. Never publish invitation codes or tokens.
+
+There is no hosted public world. The trusted-test service persists the ranch
+and previous account state, not player positions or every simulation entity.
+Movement and economy validation are limited. Reconnect after a legitimate
+long-distance respawn if the movement filter rejects it. Cloud snapshots
+exclude the new local buildings, farm and route state.
+
+## Verification and distribution
+
+Run bash tests/run.sh and bash tests/online.sh. The former uses temporary
+user data, the latter an isolated SQLite server. The route test moves the
+vehicle directly to each stop. It does not verify driveability. CI builds a
+debug APK, portable Windows binary, per-user NSIS installer and Linux binary.
+Windows packaging is checked by file type. Only Linux is booted headlessly.
+Test Windows install/uninstall, Android upgrades, actual driving, live graphics,
+touch layout, translation coverage and cross-device networking before release.
+The installer writes to LocalAppData and puts a shortcut in the Start menu.
+Its uninstaller preserves saves.
+
+### Scope
+
+This is a prototype. Vehicle and character meshes remain stylized, impact
+damage and axle locking approximate, housing and farming are placement and
+production systems, and NPC dialogue and relationships use simple counters.
+Some messages remain bilingual or English. No release keys, public hosting,
+full server authority or store publication are included. Earlier notes below
+describe the features as introduced. The current capacity is 32 and the
+Android version code is 40.
+
 # NOMAD LIFE SIMULATOR • Steppe 0.30.0-dev
 
 The V6 start screen selects Mongolian or English, a new journey, or the last

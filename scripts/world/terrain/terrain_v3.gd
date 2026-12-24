@@ -20,8 +20,17 @@ var vehicle: Node3D
 var previous_chunk := Vector2i(-999, -999)
 var previous_radius := -1
 var previous_quality := -1
+var grass_material := ShaderMaterial.new()
 
 func _ready() -> void:
+    var sway := Shader.new()
+    sway.code = """shader_type spatial;
+    render_mode diffuse_lambert, specular_disabled;
+    void vertex(){
+        VERTEX.x += max(0.0,VERTEX.y)*sin(TIME*2.1+MODEL_MATRIX[3].x)*0.4;
+    }
+    void fragment(){ ALBEDO=vec3(0.35,0.43,0.19); }"""
+    grass_material.shader = sway
     mountains.seed = 2026
     mountains.frequency = 0.0025
     mountains.fractal_octaves = 2
@@ -287,12 +296,10 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     grass.transform_format = MultiMesh.TRANSFORM_3D
     var blade := PrismMesh.new()
     blade.size = Vector3(0.22, 0.35, 0.18)
-    var green := StandardMaterial3D.new()
-    green.albedo_color = Color(0.35, 0.43, 0.19)
-    blade.material = green
+    blade.material = grass_material
     grass.mesh = blade
     var plants: Array[Transform3D] = []
-    for i in range(36):
+    for i in range(12 if OS.has_feature("mobile") else 36):
         var x := rng.randf_range(4.0, 96.0)
         var z := rng.randf_range(4.0, 96.0)
         if surface_at(origin.x + x, origin.z + z) != 1:

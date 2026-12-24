@@ -47,6 +47,8 @@ signal changed
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
     load_settings()
+    preload("res://scripts/realism/language.gd").install()
+    TranslationServer.set_locale(values.language)
     get_tree().node_added.connect(on_node_added)
     apply_settings.call_deferred()
 
@@ -59,6 +61,7 @@ func set_value(key: String, value: Variant) -> void:
         return
 
     values[key] = value
+    if key == "language": TranslationServer.set_locale(value)
     apply_settings()
     save_settings()
     changed.emit()

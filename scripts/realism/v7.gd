@@ -48,6 +48,13 @@ func build_screen() -> void:
     open.offset_bottom = 180
     open.pressed.connect(toggle)
     layer.add_child(screen)
+    var frame := StyleBoxFlat.new()
+    frame.bg_color = Color("#f20e2732")
+    frame.set_corner_radius_all(14)
+    frame.set_content_margin_all(14)
+    frame.set_border_width_all(2)
+    frame.border_color = Color("#489d9d")
+    screen.add_theme_stylebox_override("panel",frame)
     screen.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
     screen.grow_horizontal = Control.GROW_DIRECTION_BOTH
     screen.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -145,6 +152,8 @@ func use(key: String) -> void:
 func _process(delta: float) -> void:
     super(delta)
     progress.tick(delta)
+    if progress.d.mode==1 and progress.d.quest<60 and not find_sheep and progress.challenge=="" and notice_time<=0:
+        info.text = progress.task()+" • ₮"+str(life.cash)
     region.update(delta)
     var d: Dictionary = progress.d
     if d.machine>0: $UAZ.drive_power *= 0.58

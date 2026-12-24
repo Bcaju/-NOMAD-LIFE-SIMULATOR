@@ -57,6 +57,8 @@ func stop() -> String:
 
 func task() -> String:
     if d.quest>=60: return "60/60 ✓"
+    if world.language=="en":
+        return "%d/60 • %s • %s → %s" % [d.quest+1,["Medicine","Mail","Food","Feed","Tools"][floori(d.quest/12.0)],"Deliver" if d.carrying else "Collect",stop()]
     return "%d/60 • %s • %s → %s" % [d.quest+1,LOADS[floori(d.quest/12.0)],"Хүргэх" if d.carrying else "Авах",stop()]
 
 func mission() -> String:

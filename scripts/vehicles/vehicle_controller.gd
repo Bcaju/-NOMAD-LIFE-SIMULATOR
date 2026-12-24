@@ -346,6 +346,14 @@ func update_hud() -> void:
     elif motor.gear == -1:
         gear_text = "R"
 
+    gear_text += " AT" if transmission.automatic else " MT"
+    if transmission.locked: gear_text += " • LOCK"
+    if Settings.values.language == "mn":
+        hud.text = "NOMAD LIFE SIMULATOR\nХурд %.1f км/ц\nЭргэлт %.0f\nАраа %s\nХөтлөгч %s\nАвцуулах %.0f%%\nМотор %s\n%s%s\n%.1f л • %.0f°C • %.0f%%" % [
+            linear_velocity.length()*3.6,motor.rpm,gear_text,drive_modes[drive_mode],clutch_input*100.0,
+            "Асаалттай" if motor.running else "Унтарсан",tr(surface_name)," • P" if parking_brake else "",
+            condition.fuel,condition.temperature,condition.health]
+        return
     hud.text = (
         "NOMAD LIFE SIMULATOR\n"
         + "Speed: %.1f km/h\n" % (linear_velocity.length() * 3.6)

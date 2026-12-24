@@ -1,0 +1,80 @@
+extends Node
+
+var failures := 0
+
+func check(ok: bool, label: String) -> void:
+    print("PASS: " if ok else "FAIL: ",label)
+    if not ok: failures += 1
+
+func _ready() -> void:
+    if OS.get_environment("NOMAD_TEST") != "1":
+        get_tree().quit(1)
+        return
+    var w = preload("res://scenes/world/open_world_v6.tscn").instantiate()
+    add_child(w)
+    w.terrain.vehicle = w.vehicle
+    for i in range(5): await get_tree().physics_frame
+    var h = w.household
+    var v = w.vehicle
+    v.freeze = true
+    v.linear_velocity = Vector3.ZERO
+    v.motor.stop_engine()
+    w.choose("Door")
+    w.choose("Trailer")
+    w.choose("Plate")
+    w.choose("Suspension")
+    w.garage.update(1.0,h.s)
+    check(w.garage.panels.Door.rotation.y < -1 and w.garage.trailer.visible and h.s.plate == 2027 and v.front_left.suspension_stiffness == 38,"garage actions")
+    w.life.cash = 30000
+    v.position = w.ground(w.career.SITES.Town)
+    w.choose("Deel")
+    w.choose("Bankhar")
+    w.choose("Job offer")
+    w.choose("Work")
+    w.choose("Work")
+    check(h.s.Deel and h.s.Bankhar and w.life.cash == 30500,"clothes, dog, once daily wage")
+    v.position = w.ground(w.career.SITES.Ger)
+    w.choose("Wool")
+    w.choose("Wool")
+    w.choose("Feed")
+    w.choose("Daily")
+    w.choose("Daily")
+    check(h.s.wool == 3 and h.s.badge == 1,"wool and daily reward")
+    v.position = w.ground(w.career.SITES.Plot)
+    w.choose("Buy plot")
+    w.choose("Build ger")
+    w.choose("Chair")
+    w.choose("Solar")
+    w.rider.set_walking(true)
+    w.rider.position = v.position
+    w.choose("Enter ger")
+    w.choose("Stove")
+    w.choose("Move chair")
+    check(h.inside and w.interior.visible and h.s.heat > 0 and w.chair.position.x < 0,"interior, stove and furniture")
+    w.choose("Enter ger")
+    check(not h.inside and w.rider.position.distance_to(v.position) < 3,"leave ger")
+    w.rider.set_walking(false)
+    v.freeze = true
+    v.linear_velocity = Vector3.ZERO
+    w.life.clock = 2400
+    h.tick(10)
+    check(h.s.warmth < 100 and h.s.hunger < 100 and h.s.water < 100,"cold and hunger")
+    w.countdown = 0
+    await get_tree().process_frame
+    await get_tree().process_frame
+    h.s.wool = 0
+    w.choose("Restore auto")
+    check(h.s.wool == 3 and h.s.Solar and h.s.Deel,"separate autosave restore")
+    w.choose("MN / EN")
+    check(w.language=="en" and Settings.values.language=="en","language setting")
+    w.choose("Trailer")
+    w.traffic[0].position = v.position + Vector3.RIGHT*4
+    w.choose("Tow")
+    check(w.tow_target==0, "attach nearby traffic")
+    w.choose("Tow")
+    check(w.tow_target==-1,"release tow")
+    w.life.clock = 260
+    await get_tree().process_frame
+    await get_tree().process_frame
+    check(w.flood.visible,"seasonal flooding")
+    get_tree().quit(failures)

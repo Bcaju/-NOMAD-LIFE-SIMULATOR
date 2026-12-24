@@ -12,6 +12,9 @@ var stride := 0.0
 var legs: Array[Node3D] = []
 var body := Node3D.new()
 var locked := false
+var sprint := false
+var jump := false
+var stamina := 1.0
 
 func setup(world, layer: CanvasLayer) -> void:
     car = world.vehicle
@@ -123,14 +126,17 @@ func _physics_process(delta: float) -> void:
         return
     heading += (held(0, KEY_A) - held(3, KEY_D)) * delta * 2.3
     rotation.y = heading
-    var speed := (held(1, KEY_W) - held(2, KEY_S)) * (11.0 if mounted else 4.5)
+    var speed := (held(1, KEY_W) - held(2, KEY_S)) * (11.0 if mounted else (7.5 if sprint or Input.is_physical_key_pressed(KEY_SHIFT) else 4.5)) * stamina
     velocity.x = -sin(heading) * speed
     velocity.z = -cos(heading) * speed
+    if is_on_floor() and (jump or Input.is_action_just_pressed("ui_accept")):
+        velocity.y = 6.5
+    jump = false
     velocity.y -= 20 * delta
     move_and_slide()
     stride += delta * absf(speed) * 2
     legs[0].rotation.x = sin(stride) * 0.42 if speed else 0.0
     legs[1].rotation.x = -legs[0].rotation.x
-    if position.y < -80 or maxf(absf(position.x), absf(position.z)) > 2490:
+    if position.y < -80 or maxf(absf(position.x), absf(position.z)) > 4990:
         position = car.position + Vector3.UP * 3
         velocity = Vector3.ZERO

@@ -5,9 +5,9 @@ const SurfaceProfile = preload("res://scripts/world/surfaces/surface_profile.gd"
 func surface_at(x: float, z: float) -> int:
     return SurfaceProfile.classify(x, z)
 
-const MAP_SIZE := 5000.0
+const MAP_SIZE := 10000.0
 const CHUNK_SIZE := 100.0
-const CHUNK_COUNT := 50
+const CHUNK_COUNT := 100
 const RESOLUTION := 25
 
 var mountains := FastNoiseLite.new()
@@ -44,7 +44,7 @@ func _ready() -> void:
     ))
 
     print("TERRAIN V3 READY")
-    print("Map: 5000 x 5000 meters")
+    print("Map: 10000 x 10000 meters")
 
 func road_center(z: float) -> float:
     return (
@@ -80,6 +80,7 @@ func terrain_height(x: float, z: float) -> float:
         var river_x := -360.0 + 12.0 * sin(z * 0.015)
         height = lerpf(-5.0, height, smoothstep(4.0, 18.0, absf(x - river_x)))
     height = lerpf(-2.49, height, smoothstep(0, 10, bridge))
+    height += 135.0 * smoothstep(2650.0, 3600.0, -z) * (1.0 - smoothstep(3700.0, 4750.0, -z))
     return height
 
 func _process(_delta: float) -> void:
@@ -252,7 +253,7 @@ func build_mesh(key: Vector2i, resolution: int) -> ArrayMesh:
 
 func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     var rng := RandomNumberGenerator.new()
-    key -= Vector2i(20, 20)
+    key -= Vector2i(45, 45)
     rng.seed = 2026 + key.x * 101 + key.y
     var origin := body.position
     var rocks := MultiMesh.new()

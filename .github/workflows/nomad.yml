@@ -54,8 +54,9 @@ jobs:
           godot --headless --export-debug Linux build/nomad.x86_64
           file build/nomad.exe | grep PE32
           chmod +x build/nomad.x86_64
-          (cd /tmp && "$GITHUB_WORKSPACE/build/nomad.x86_64" --headless --quit-after 45) 2>&1 | tee /tmp/linux.log
+          (cd /tmp && "$GITHUB_WORKSPACE/build/nomad.x86_64" --headless --quit-after 90 -- --smoke) 2>&1 | tee /tmp/linux.log
           if grep -q 'ERROR:' /tmp/linux.log; then exit 1; fi
+          grep -q "STEPPE V6 READY" /tmp/linux.log
           sha256sum build/nomad.exe build/nomad.x86_64 > build/desktop.sha256
       - uses: actions/upload-artifact@v4
         with:

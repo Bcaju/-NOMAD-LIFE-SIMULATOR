@@ -64,8 +64,8 @@ func _ready() -> void:
     for i in range(2): c.perform("Collect",c.SITES.Town,0,false)
     check(w.life.cash == 3500, "business pays once")
     w.life.cash = 17000
-    w.terrain.update_chunks(Vector3(2400,0,2400))
-    check(w.terrain.chunks.has(Vector2i(49,49)), "5 km edge streams")
+    w.terrain.update_chunks(Vector3(4900,0,4900))
+    check(w.terrain.chunks.has(Vector2i(99,99)), "10 km edge streams")
     w.life.clock = 2580
     w.climate()
     check(w.storm and v.weather_grip < 0.58, "winter storm")

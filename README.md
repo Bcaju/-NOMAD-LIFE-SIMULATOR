@@ -1,3 +1,56 @@
+# NOMAD LIFE SIMULATOR • Steppe 0.30.0-dev
+
+The V6 start screen selects Mongolian or English, a new journey, or the last
+local autosave. A new session overwrites the rolling autosave after 90 seconds.
+Use F5 in a parked vehicle for a separate manual save, F9 with the engine off
+to restore it. Back up the user directory before installing a new build.
+Only the start screen, household summary and selected menus are localized.
+
+## First route
+
+1. Near Town, stop, exit with E and walk with WASD. Hold Shift to run and
+   Space to jump. The mobile Run button toggles running. In Life buy clothes
+   or a Bankhar. Phone → Job offer and Work pay once each game day.
+2. In the vehicle, stop before using Auto. Toggle panels, change colour and
+   plate, adjust suspension or attach a trailer. Tow selects traffic within
+   10 metres. A trailer and a towed vehicle cannot be used together.
+3. At the ger use Feed then Daily. Gather wool or milk and sell at Market.
+   On foot, approach the horse east of the ger and use Lasso. Mount with G,
+   start Race at Ger and reach Market in 48 seconds. Find marks a stray sheep.
+4. Buy land and build the ger at Plot before constructing improvements.
+   Enter on foot. Use the Ger button to leave. Harvest wood at Forest and
+   light the stove inside. The campsite is separate from the original ger.
+5. Travel north past Aimag toward Pass or south to Gobi. A day is four
+   minutes. Town enforces 50 km/h once per day. Seasons affect survival,
+   travel and harvests. Carry hay before winter and use Free car if stuck.
+
+## Multiplayer and operations
+
+Use the private room instructions below. Each account starts with one
+online truck title. List car offers a title to the selected peer for 50
+coins. The buyer selects the seller and confirms Buy. Co-op wool commits
+one wool each from two players and pays 15 coins each. Rank sorts players
+in the room by coins. Run python3 server/dashboard.py from the server working
+directory for a read-only economy report. Trades and balances use SQLite.
+Local vehicles, buildings and survival state are separate from room inventory.
+The earlier cloud snapshot covers the original career only. Keep local saves.
+
+## Validation boundaries
+
+Run bash tests/run.sh and bash tests/online.sh. Builds are debug packages
+for device QA. Verify Windows launch, Android install and upgrade, controls,
+layout, physics, memory, frame time, localized strings and cross-device play
+before release. A public service requires hosting, TLS, abuse protection,
+moderation, account recovery, backups and operating approval. The room service
+uses token-based identities. No hosted endpoint or production key is included.
+
+Vehicle panels and towed models are visual approximations. The cabin is a
+separate fixed view. Construction uses fixed slots. Character options are
+stylized variants. Wildlife and hazards use scripted movement and proximity.
+Town pedestrians, signs and traffic have limited simulation. Phone shortcuts
+use the existing finance and garage menus. Multiplayer cooperation and title
+trading do not replicate an entire household or its vehicles.
+
 # NOMAD LIFE SIMULATOR • Frontier 0.21.0-dev
 
 Godot 4.8 • V5 experimental branch • Android, Windows x64 and Linux x64 debug builds

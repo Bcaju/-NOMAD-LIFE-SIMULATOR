@@ -19,6 +19,10 @@ var rider_home := Vector3.ZERO
 var hour := 0.0
 var enemy_day := -1
 var language := "mn"
+const Labels = preload("res://scripts/steppe/labels.gd")
+var tow_target := -1
+var flood := Node3D.new()
+var previous_event := ""
 
 func _ready() -> void:
     super()
@@ -33,15 +37,20 @@ func _ready() -> void:
         get_tree().remove_meta("resume_auto")
         $UAZ.motor.stop_engine()
         $UAZ.load_vehicle(household.AUTO)
+    Labels.apply(layer,language=="mn")
+    add_child(flood)
+    flood.position = Vector3(-120,-1.9,220)
+    block(flood,Vector3.ZERO,Vector3(55,0.1,55),Color.STEEL_BLUE)
+    flood.hide()
     print("STEPPE V6 READY")
 
 func build_phone() -> void:
     var box := menu.get_child(0)
     var tabs: TabContainer = box.get_child(1)
-    var pages := {"Auto":["Door","Hood","Boot","Paint","Plate","Suspension","Parts","Trailer","Free car"],
+    var pages := {"Auto":["Door","Hood","Boot","Paint","Plate","Suspension","Parts","Trailer","Free car","Tow"],
         "Life":["Character","Deel","Hat","Boots","Eat","Drink","Hay","Feed","Milk","Wool","Sell goods","Bankhar","Find","Lasso","Race"],
         "Build":["Fence","House","Barn","Solar","Garage+","Chair","Enter ger","Move chair","Wood","Stove"],
-        "Phone":["Job offer","Work","Daily","Festival","Save","Restore auto","MN / EN"]}
+        "Phone":["Bank","Listings","Company","Job offer","Work","Daily","Festival","Save","Restore auto","MN / EN"]}
     for tab in pages:
         var grid := GridContainer.new()
         grid.columns = 4
@@ -182,6 +191,25 @@ func choose(action: String) -> void:
         "MN / EN":
             language = "en" if language=="mn" else "mn"
             Settings.set_value("language",language)
+            Labels.apply(layer,language=="mn")
+        "Bank","Listings","Company":
+            menu.show()
+            rider.locked = true
+            var tabs: TabContainer = menu.get_child(0).get_child(1)
+            tabs.current_tab = 1 if action=="Listings" else 3
+        "Tow":
+            if rider.walking or actor_speed() > 0.5 or household.s.trailer:
+                tell("Stop beside car • detach trailer")
+                return
+            if tow_target >= 0:
+                tow_target = -1
+                tell("Released")
+            else:
+                for i in traffic.size():
+                    if vehicle.position.distance_to(traffic[i].position)<10:
+                        tow_target = i
+                        break
+                tell("Towing" if tow_target >= 0 else "Move within 10 m")
         _: tell(household.act(action))
 
 func update_flock(dt: float) -> void:
@@ -216,7 +244,23 @@ func update_flock(dt: float) -> void:
 func _process(delta: float) -> void:
     super(delta)
     household.tick(delta)
+    if tow_target >= 0:
+        if household.s.trailer or career.data.model==5: tow_target = -1
+        else:
+            var towed: Node3D = traffic[tow_target]
+            var back: Vector3 = vehicle.position-vehicle.basis.z*5.4
+            towed.position = ground(Vector2(back.x,back.z))
+            towed.rotation.y = vehicle.rotation.y
+            $UAZ.drive_power *= 0.58
     garage.update(delta,household.s)
+    var current_event: String = household.event()
+    if current_event != previous_event:
+        previous_event = current_event
+        flood.visible = current_event=="Flood"
+        tell(Labels.MN.get(current_event,current_event) if language=="mn" else current_event)
+    if flood.visible and household.near("Lake",45): $UAZ.drive_power *= 0.45
+    if current_event=="Fire" and household.near("Forest",24):
+        life.energy = maxf(0,life.energy-delta*3)
     countdown -= delta
     if countdown <= 0 and not household.inside:
         countdown = 90
@@ -237,4 +281,4 @@ func _process(delta: float) -> void:
         villagers[i].position = ground(point+Vector2(6+i%2*4, sin(life.clock*0.15+i)*15))
     var fmt := "Өдөр %d • %s • Цатгалан %d • Ус %d • Дулаан %d • Шагнал %d\nӨвс %d • Түлээ %d • Сүү %d • Ноос %d • Түлш ₮%d • Хонь ₮%d"
     if language=="en": fmt = "Day %d • %s • Food %d • Water %d • Warmth %d • Badges %d\nHay %d • Wood %d • Milk %d • Wool %d • Fuel ₮%d • Sheep ₮%d"
-    phone.text = fmt % [household.day()+1, household.event(),state.hunger,state.water,state.warmth,state.badge,state.hay,state.wood,state.milk,state.wool,household.fuel_price(),household.sheep_price()]
+    phone.text = fmt % [household.day()+1, Labels.MN.get(current_event,current_event) if language=="mn" else current_event,state.hunger,state.water,state.warmth,state.badge,state.hay,state.wood,state.milk,state.wool,household.fuel_price(),household.sheep_price()]

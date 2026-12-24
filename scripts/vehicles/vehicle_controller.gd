@@ -18,6 +18,33 @@ var drive_power := 1.0
 var tyre_grip := 1.0
 var hud_timer := 0.0
 var parking_brake := false
+var parked := false
+var parking_pose := Transform3D.IDENTITY
+
+# Keep the suspension in rigid-body mode. Changing from static back to dynamic
+# while the wheels contact the ground can invalidate wheel state.
+func park_for_walk(value:bool) -> void:
+    if value==parked: return
+    parked=value
+    if parked:
+        parking_pose=global_transform
+        engine_force=0
+        for axle in [front_left,front_right,rear_left,rear_right]:
+            axle.engine_force=0
+        brake=100
+    else:
+        global_transform=parking_pose
+    linear_velocity=Vector3.ZERO
+    angular_velocity=Vector3.ZERO
+    sleeping=value
+
+func _integrate_forces(state:PhysicsDirectBodyState3D) -> void:
+    if parked:
+        state.transform=parking_pose
+        state.linear_velocity=Vector3.ZERO
+        state.angular_velocity=Vector3.ZERO
+        state.sleeping=true
+
 var high_beam := false
 var headlights := false
 var indicator := 0
@@ -161,7 +188,7 @@ var keyboard_clutch: float = 1.0
 
 func _physics_process(delta: float) -> void:
     # Never accumulate torque or tire forces on a temporarily static chassis.
-    if freeze: return
+    if freeze or parked: return
     if mobile_controls.blocked or get_viewport().gui_get_focus_owner() is LineEdit:
         engine_force = 0
         brake = 45

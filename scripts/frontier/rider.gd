@@ -97,16 +97,14 @@ func set_walking(value: bool) -> void:
     car.actions.visible = not value and not get_parent().has_method("build_screen")
     if value:
         if car.transmission.automatic: car.transmission.switch(car,true)
-        car.freeze = true
-        car.linear_velocity = Vector3.ZERO
-        car.angular_velocity = Vector3.ZERO
+        car.park_for_walk(true)
         car.engine_force = 0
         car.parking_brake = true
         car.motor.stop_engine()
         car.get_node("Visual").set_cockpit(false)
         camera.make_current()
     else:
-        car.freeze = false
+        car.park_for_walk(false)
         car.get_node("Camera").resume_driving()
 
 func toggle() -> String:

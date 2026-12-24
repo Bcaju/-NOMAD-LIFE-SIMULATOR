@@ -227,11 +227,14 @@ func _ready() -> void:
     var wall = w.get_node("GarageWall")
     check(wall.position.z+3.2<cam.global_position.z and cam.global_position.z<v.global_position.z,"garage forecourt clear of buildings")
     await capture("07-return")
-    v.freeze=true
-    for frame in 45: await get_tree().physics_frame
-    v.freeze=false
+    var parked_at:Vector3=v.global_position
+    ui.perform("Exit")
+    for frame in 60: await get_tree().physics_frame
+    check(w.rider.walking and v.parked and v.global_position.distance_to(parked_at)<0.05,"park remains stationary")
+    ui.perform("Exit")
+    check(not w.rider.walking and not v.parked,"resume from walking")
     for frame in 18: await get_tree().physics_frame
-    check(v.global_transform.is_finite() and v.angular_velocity.is_finite() and is_finite(v.front_left.get_rpm()),"resume after sustained parked freeze")
+    check(v.global_transform.is_finite() and v.angular_velocity.is_finite() and is_finite(v.front_left.get_rpm()),"resume after sustained park")
     v.parking_brake=true
     v.linear_velocity=Vector3.ZERO
     var nav = w.map

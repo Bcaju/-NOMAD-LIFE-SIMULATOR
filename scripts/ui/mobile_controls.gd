@@ -16,6 +16,16 @@ var gear_area: Rect2
 
 var gear_positions: Dictionary = {}
 var gear_cursor := Vector2.ZERO
+var previous := Vector2.ZERO
+var blocked := false
+var tilt_unavailable := false
+var last_auto := false
+var mode := 0
+var plates := {}
+const MINT := Color("#65efc9")
+const BASE := Color("#10202dce")
+const EDGE := Color("#89a5b777")
+const ROTATION := 2.35
 
 @onready var vehicle = get_parent()
 
@@ -64,6 +74,12 @@ func layout_controls() -> void:
         Vector2(185, 170) * unit
     )
 
+    last_auto = vehicle.transmission.automatic
+    if last_auto:
+        clutch_area = Rect2()
+        gear_area = Rect2(Vector2(w-338*unit,h-197*unit),Vector2(316,57)*unit)
+    else:
+        clutch_area.position.x -= 9*unit
     var p := gear_area.position
     var s := gear_area.size
 
@@ -77,7 +93,11 @@ func layout_controls() -> void:
     }
 
 func _process(delta: float) -> void:
-    surface.visible = Settings.values["mobile_controls"]
+    if last_auto!=vehicle.transmission.automatic or mode!=Settings.values.steering_mode:
+        clear_controls()
+        mode = Settings.values.steering_mode
+        layout_controls()
+    surface.visible = Settings.values["mobile_controls"] and not blocked
     surface.modulate.a = float(
         Settings.values["control_opacity"]
     ) / 100.0
@@ -95,7 +115,12 @@ func _process(delta: float) -> void:
     if not fingers.values().has("brake"):
         braking = move_toward(braking, 0.0, delta * 8.0)
 
-    if not fingers.values().has("wheel"):
+    if mode==2 and not fingers.values().has("wheel"):
+        var g := Input.get_gravity()
+        if g.length()<1: g = Input.get_accelerometer()
+        tilt_unavailable = g.length()<1
+        steering_input = lerpf(steering_input,tilt_axis(g.x),1-exp(-delta*8))
+    elif not fingers.values().has("wheel"):
         steering_input = move_toward(
             steering_input, 0.0, delta * 3.0
         )
@@ -103,7 +128,7 @@ func _process(delta: float) -> void:
     surface.queue_redraw()
 
 func _input(event: InputEvent) -> void:
-    if not Settings.values["mobile_controls"]:
+    if blocked or not visible or event.device == -1 or not Settings.values["mobile_controls"]:
         return
 
     if event is InputEventScreenTouch:
@@ -145,6 +170,10 @@ func begin_touch(id: int, pos: Vector2) -> void:
     if target == "" or fingers.values().has(target):
         return
 
+    if target=="wheel":
+        if mode==2 and not tilt_unavailable: return
+        if mode!=0 and pos.y < wheel_area.get_center().y: return
+        previous = pos-wheel_area.get_center()
     fingers[id] = target
     move_touch(id, pos)
 
@@ -154,11 +183,14 @@ func move_touch(id: int, pos: Vector2) -> void:
 
     match fingers[id]:
         "wheel":
-            steering_input = clampf(
-                -(pos.x - wheel_area.get_center().x)
-                / (wheel_area.size.x * 0.5),
-                -1.0, 1.0
-            )
+            var now := pos-wheel_area.get_center()
+            if mode!=0:
+                steering_input = 1.0 if now.x<0 else -1.0
+            else:
+                var dead := wheel_area.size.x * 0.16
+                if previous.length()>dead and now.length()>dead:
+                    steering_input = clampf(steering_input-previous.angle_to(now)/ROTATION,-1,1)
+                previous = now
         "clutch":
             clutch = pedal_value(clutch_area, pos)
         "brake":
@@ -178,7 +210,11 @@ func end_touch(id: int, pos: Vector2) -> void:
     if not fingers.has(id):
         return
 
-    if fingers[id] == "gear":
+    if fingers[id]=="gear" and vehicle.transmission.automatic:
+        if gear_area.has_point(pos):
+            var index := clampi(floori((pos.x-gear_area.position.x)*6/gear_area.size.x),0,5)
+            vehicle.transmission.select_range(vehicle,vehicle.transmission.RANGES[index])
+    elif fingers[id] == "gear":
         var nearest: int = 0
         var distance: float = INF
 
@@ -199,113 +235,78 @@ func end_touch(id: int, pos: Vector2) -> void:
 
     fingers.erase(id)
 
+func tilt_axis(x: float) -> float:
+    return -signf(x)*clampf((absf(x)-0.42)/4.2,0,1)
+
+func plate(area: Rect2, tint: Color, edge: Color, radius := 14) -> void:
+    var key := str(tint)+str(edge)+str(radius)
+    if not plates.has(key):
+        var box := StyleBoxFlat.new()
+        box.bg_color = tint
+        box.border_color = edge
+        box.set_border_width_all(2)
+        box.set_corner_radius_all(radius)
+        plates[key] = box
+    surface.draw_style_box(plates[key],area)
+
+func label(area: Rect2, title: String, color: Color, px := 18) -> void:
+    surface.draw_string(ThemeDB.fallback_font,area.position+Vector2(0,area.size.y*0.5+px*0.35),title,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,px,color)
+
 func draw_controls() -> void:
-    var center := wheel_area.get_center()
-    var radius := wheel_area.size.x * 0.44
-    var angle := -steering_input * 1.6
-
-    surface.draw_arc(
-        center, radius, 0, TAU, 48,
-        Color("#202622"), radius * 0.19, true
-    )
-
-    for i in range(3):
-        var a := angle + float(i) * TAU / 3.0
-        var tip := center + Vector2.from_angle(a) * radius
-        surface.draw_line(
-            center, tip, Color("#252b26"),
-            radius * 0.12, true
-        )
-
-    surface.draw_circle(
-        center, radius * 0.27, Color("#343c35")
-    )
-
-    draw_pedal(clutch_area, "CLUTCH", clutch)
-    draw_pedal(brake_area, "BRAKE", braking)
-    draw_pedal(gas_area, "GAS", gas)
-
-    surface.draw_rect(
-        gear_area, Color(0.08, 0.11, 0.09, 0.8)
-    )
-
-    var line_color := Color("#899187")
-
-    surface.draw_line(
-        gear_positions[1], gear_positions[2],
-        line_color, 5.0, true
-    )
-
-    surface.draw_line(
-        gear_positions[3], gear_positions[4],
-        line_color, 5.0, true
-    )
-
-    var left: Vector2 = (
-        gear_positions[1] + gear_positions[2]
-    ) * 0.5
-
-    var right := Vector2(
-        gear_positions[-1].x, gear_positions[0].y
-    )
-
-    surface.draw_line(left, right, line_color, 5.0, true)
-    surface.draw_line(
-        right, gear_positions[-1], line_color, 5.0, true
-    )
-
+    var c := wheel_area.get_center()
+    var r := wheel_area.size.x*0.43
+    if mode==0:
+        var a := -steering_input*ROTATION
+        surface.draw_circle(c,r,Color("#111a2148"))
+        surface.draw_arc(c,r,0,TAU,72,BASE,20,true)
+        surface.draw_arc(c,r+10,0,TAU,72,EDGE,2,true)
+        for offset in [0.0,PI,PI/2]:
+            var tip := c+Vector2.from_angle(a+offset)*r
+            surface.draw_line(c,tip,BASE,15,true)
+            surface.draw_line(c,tip,EDGE,2,true)
+        surface.draw_arc(c,r,a-PI/2-0.1,a-PI/2+0.1,8,MINT,16,true)
+        surface.draw_circle(c,28,BASE)
+        surface.draw_arc(c,28,0,TAU,40,EDGE,2,true)
+        label(wheel_area,"N",MINT,21)
+    elif mode==1 or tilt_unavailable:
+        for side in [-1,1]:
+            var area := Rect2(c+Vector2(side*r*0.61-48,0),Vector2(96,86))
+            plate(area,BASE,MINT if side*steering_input<0 else EDGE)
+            label(area,"◀" if side<0 else "▶",Color.WHITE,29)
+        if mode==2: label(Rect2(c-Vector2(100,50),Vector2(200,36)),"Tilt unavailable",Color.WHITE)
+    else:
+        label(wheel_area,"TILT",Color.WHITE)
+        surface.draw_line(c+Vector2(-r,35),c+Vector2(r,35),EDGE,4)
+        surface.draw_circle(c+Vector2(-steering_input*r,35),10,MINT)
+    draw_pedal(brake_area,"STOP",braking,Color("#ff907a"))
+    draw_pedal(gas_area,"GAS",gas,MINT)
+    plate(gear_area,BASE,EDGE)
+    if vehicle.transmission.automatic:
+        for i in 6:
+            var cell := Rect2(gear_area.position+Vector2(i*gear_area.size.x/6,0),Vector2(gear_area.size.x/6,gear_area.size.y))
+            var name_: String = vehicle.transmission.RANGES[i]
+            var selected: bool = name_==vehicle.transmission.selector
+            if selected: plate(cell.grow(-5),MINT,MINT,10)
+            label(cell,name_,BASE if selected else Color.WHITE,21)
+        return
+    draw_pedal(clutch_area,"CLUTCH",clutch,Color.SKY_BLUE)
+    for pair in [[1,2],[3,4],[0,-1]]:
+        var tip: Vector2 = gear_positions[pair[1]]
+        surface.draw_line(Vector2(tip.x,gear_positions[pair[0]].y),tip,EDGE,5,true)
+    surface.draw_line(Vector2(gear_positions[1].x,gear_positions[0].y),Vector2(gear_positions[-1].x,gear_positions[0].y),EDGE,5)
     for gear in gear_positions:
-        var label := str(gear)
-        if gear == -1:
-            label = "R"
-        elif gear == 0:
-            label = "N"
+        var p: Vector2 = gear_positions[gear]
+        var selected: bool = vehicle.motor.gear==gear
+        surface.draw_circle(p,21,MINT if selected else Color("#243846"))
+        label(Rect2(p-Vector2.ONE*21,Vector2.ONE*42),"N" if gear==0 else ("R" if gear==-1 else str(gear)),BASE if selected else Color.WHITE)
+    if fingers.values().has("gear"): surface.draw_circle(gear_cursor,14,Color("#65efc9aa"))
 
-        surface.draw_string(
-            ThemeDB.fallback_font,
-            gear_positions[gear] + Vector2(9, -7),
-            label, HORIZONTAL_ALIGNMENT_LEFT,
-            -1, 14, Color.WHITE
-        )
-
-    var knob: Vector2 = gear_positions.get(
-        vehicle.motor.gear, gear_positions[0]
-    )
-
-    if fingers.values().has("gear"):
-        knob = gear_cursor
-
-    surface.draw_circle(knob, 12, Color("#c0c7bc"))
-    surface.draw_circle(knob, 7, Color("#303630"))
-
-func draw_pedal(
-    area: Rect2,
-    title: String,
-    value: float
-) -> void:
-    surface.draw_rect(area, Color(0.08, 0.10, 0.09, 0.8))
-
-    var fill_area := Rect2(
-        area.position + Vector2(0, area.size.y * (1.0 - value)),
-        Vector2(area.size.x, area.size.y * value)
-    )
-
-    surface.draw_rect(fill_area, Color(0.3, 0.6, 0.35, 0.7))
-
-    for i in range(5):
-        var y := area.position.y + area.size.y * (i + 1) / 7.0
-        surface.draw_line(
-            Vector2(area.position.x + 10, y),
-            Vector2(area.end.x - 10, y),
-            Color("#7c847a"), 3.0
-        )
-
-    surface.draw_string(
-        ThemeDB.fallback_font,
-        area.position + Vector2(5, area.size.y - 7),
-        title, HORIZONTAL_ALIGNMENT_LEFT,
-        -1, 12, Color.WHITE
-    )
+func draw_pedal(area: Rect2,title: String,value: float,tint: Color) -> void:
+    plate(area,BASE,tint if value>0.03 else EDGE)
+    for i in 6:
+        var offset := Vector2(17,area.size.y*(0.68-i*0.1))
+        surface.draw_line(area.position+offset,area.position+offset+Vector2(area.size.x-34,0),tint if value*6>i else EDGE,5,true)
+    label(Rect2(area.position+Vector2(0,area.size.y-37),Vector2(area.size.x,32)),title,Color.WHITE,15)
 
 func clear_controls() -> void:
     fingers.clear()

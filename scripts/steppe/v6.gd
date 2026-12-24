@@ -64,6 +64,7 @@ func build_phone() -> void:
     box.add_child(phone)
     box.move_child(phone,2)
     var run := HBoxContainer.new()
+    run.name = "WalkActions"
     layer.add_child(run)
     run.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
     run.offset_left = -250

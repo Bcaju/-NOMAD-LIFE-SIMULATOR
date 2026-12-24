@@ -11,7 +11,14 @@ var heading := 0.0
 var stride := 0.0
 var legs: Array[Node3D] = []
 var body := Node3D.new()
-var locked := false
+var joystick = preload("res://scripts/ui/joystick.gd").new()
+var look_id := -1
+var locked := false:
+    set(value):
+        locked = value
+        if value:
+            joystick.reset()
+            look_id = -1
 var sprint := false
 var jump := false
 var stamina := 1.0
@@ -46,6 +53,8 @@ func setup(world, layer: CanvasLayer) -> void:
     add_child(camera)
     camera.position = Vector3(0, 3, 5)
     camera.rotation.x = -0.31
+    joystick.owner_rider = self
+    layer.add_child(joystick)
     layer.add_child(controls)
     controls.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
     controls.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -63,17 +72,23 @@ func set_walking(value: bool) -> void:
     walking = value
     visible = value
     controls.visible = value
+    controls.modulate.a = 0
+    for b in buttons: b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    joystick.visible = value
+    joystick.reset()
+    look_id = -1
     $CollisionShape3D.disabled = not value
     car.set_physics_process(not value)
     car.set_process_unhandled_key_input(not value)
     car.get_node("MobileControls").clear_controls()
     car.get_node("MobileControls").process_mode = PROCESS_MODE_DISABLED if value else PROCESS_MODE_INHERIT
     car.get_node("MobileControls").visible = not value
-    car.get_node("HUD").visible = not value
+    car.get_node("HUD").visible = not value and not get_parent().has_method("build_screen")
     car.get_node("Camera").process_mode = PROCESS_MODE_DISABLED if value else PROCESS_MODE_INHERIT
-    car.get_node("Camera").camera_button.visible = not value
-    car.actions.visible = not value
+    car.get_node("Camera").camera_button.visible = not value and not get_parent().has_method("build_screen")
+    car.actions.visible = not value and not get_parent().has_method("build_screen")
     if value:
+        if car.transmission.automatic: car.transmission.switch(car,true)
         car.freeze = true
         car.engine_force = 0
         car.parking_brake = true
@@ -109,7 +124,7 @@ func toggle() -> String:
         heading = car.rotation.y + PI
         velocity = Vector3.ZERO
         set_walking(true)
-        return "Walk • WASD / arrows below"
+        return "Walk • WASD / joystick"
     return "No safe exit"
 
 func mount() -> void:
@@ -127,8 +142,16 @@ func _physics_process(delta: float) -> void:
     heading += (held(0, KEY_A) - held(3, KEY_D)) * delta * 2.3
     rotation.y = heading
     var speed := (held(1, KEY_W) - held(2, KEY_S)) * (11.0 if mounted else (7.5 if sprint or Input.is_physical_key_pressed(KEY_SHIFT) else 4.5)) * stamina
-    velocity.x = -sin(heading) * speed
-    velocity.z = -cos(heading) * speed
+    var stick: Vector2 = joystick.axis
+    var movement := Vector3(stick.x,0,stick.y) * (11.0 if mounted else (7.5 if sprint else 4.5))*stamina
+    if stick.length()<0.01: movement = Vector3(0,0,-speed)
+    var direction := basis * movement
+    velocity.x = direction.x
+    velocity.z = direction.z
+    var angle := atan2(-stick.x,-stick.y) if stick.length()>0.01 else 0.0
+    body.rotation.y = lerp_angle(body.rotation.y,angle,minf(1,delta*14))
+    horse.rotation.y = body.rotation.y
+    speed = movement.length()
     if is_on_floor() and (jump or Input.is_action_just_pressed("ui_accept")):
         velocity.y = 6.5
     jump = false
@@ -140,3 +163,13 @@ func _physics_process(delta: float) -> void:
     if position.y < -80 or maxf(absf(position.x), absf(position.z)) > 9990:
         position = car.position + Vector3.UP * 3
         velocity = Vector3.ZERO
+
+func _unhandled_input(event: InputEvent) -> void:
+    if not walking or locked: return
+    if event is InputEventScreenTouch:
+        if event.pressed and event.position.x>get_viewport().get_visible_rect().size.x*0.34 and look_id==-1:
+            look_id = event.index
+        elif not event.pressed and event.index==look_id: look_id = -1
+    if event is InputEventScreenDrag and event.index==look_id:
+        heading -= event.relative.x*0.006
+        camera.rotation.x = clampf(camera.rotation.x-event.relative.y*0.003,-0.8,0.1)

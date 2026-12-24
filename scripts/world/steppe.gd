@@ -76,6 +76,7 @@ func build_places() -> void:
 
 func build_menu() -> void:
     var layer := CanvasLayer.new()
+    layer.name = "ContractHUD"
     layer.layer = 13
     add_child(layer)
     var panel := PanelContainer.new()

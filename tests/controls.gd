@@ -1,0 +1,117 @@
+extends Node
+
+var failures := 0
+var gallery := false
+var w
+var v
+var ui
+var pad
+var tx
+
+func check(ok:bool,name_:String) -> void:
+    print("PASS: " if ok else "FAIL: ",name_)
+    if not ok: failures += 1
+
+func capture(key:String) -> void:
+    if not gallery: return
+    for i in range(3): await get_tree().process_frame
+    await RenderingServer.frame_post_draw
+    var shot := get_viewport().get_texture().get_image()
+    check(shot.save_png("res://build/"+key+".png")==OK,"capture "+key)
+
+func touch(id:int, p:Vector2, pressed:bool) -> void:
+    var e := InputEventScreenTouch.new()
+    e.index=id
+    e.position=p
+    e.pressed=pressed
+    get_viewport().push_input(e,true)
+
+func _ready() -> void:
+    gallery = "--gallery" in OS.get_cmdline_user_args()
+    w = preload("res://scenes/world/open_world_v7.tscn").instantiate()
+    add_child(w)
+    v = w.vehicle
+    ui = w.drive_hud
+    pad = v.mobile_controls
+    tx = v.transmission
+    w.terrain.vehicle = v
+    for i in range(5): await get_tree().physics_frame
+    v.freeze = true
+    v.linear_velocity = Vector3.ZERO
+    ui.refresh()
+    var garage_height: float = w.terrain.terrain_height(12,-95)
+    check(is_equal_approx(garage_height,w.terrain.terrain_height(8,-65)) and w.terrain.surface_at(20,-80)==0,"flat service area")
+    check(not v.actions.visible and not v.get_node("HUD").visible and not w.get_node("ContractHUD").visible,"collapsed HUD")
+    await capture("01-manual")
+    var c: Vector2 = pad.wheel_area.get_center()
+    touch(3,c+Vector2.RIGHT*80,true)
+    check(pad.fingers.has(3) and pad.steering_input==0,"wheel grabs without snapping")
+    pad.move_touch(3,c+Vector2.DOWN*80)
+    check(pad.steering_input < -0.6,"clockwise wheel turns right")
+    pad.move_touch(3,c+Vector2.RIGHT*80)
+    check(absf(pad.steering_input)<0.001,"wheel drag returns to start")
+    touch(3,c,false)
+    Settings.values.steering_mode=1
+    pad._process(0.01)
+    pad.begin_touch(1,c-Vector2.RIGHT*50)
+    pad.begin_touch(2,pad.gas_area.get_center())
+    check(pad.steering_input==1 and pad.gas>0,"arrow and pedal multitouch")
+    pad.clear_controls()
+    Settings.values.steering_mode=2
+    pad._process(0.01)
+    check(pad.tilt_axis(0.3)==0 and pad.tilt_axis(5)==-1 and pad.tilt_axis(-5)==1,"tilt dead zone and limit")
+    Settings.values.steering_mode=0
+    pad._process(0.01)
+    var old_clutch: Vector2 = pad.clutch_area.get_center()
+    ui.perform("Mode")
+    pad.begin_touch(1,old_clutch)
+    check(tx.automatic and pad.clutch_area.size==Vector2.ZERO and not pad.fingers.has(1),"AT removes clutch hitbox")
+    for i in [1,2,3,4,5,0]:
+        var center: Vector2 = pad.gear_area.position+pad.gear_area.size*Vector2((i+0.5)/6.0,0.5)
+        touch(2,center,true)
+        touch(2,center,false)
+        check(tx.selector==tx.RANGES[i],"select "+tx.RANGES[i])
+    check(v.parking_brake and v.motor.gear==0,"park holds")
+    tx.select_range(v,"D")
+    v.linear_velocity=Vector3.BACK*13
+    check(not tx.select_range(v,"R") and not tx.select_range(v,"P") and not tx.select_range(v,"L-1"),"reject unsafe changes")
+    check(tx.range_gear(70,3)==4,"D upshift")
+    v.linear_velocity=Vector3.ZERO
+    tx.select_range(v,"L-1")
+    check(tx.range_gear(45,1)==1,"low 1 limit")
+    tx.select_range(v,"L-2")
+    check(tx.range_gear(45,2)==2,"low 2 limit")
+    tx.select_range(v,"P")
+    await capture("02-automatic")
+    ui.perform("Garage")
+    check(pad.blocked and ui.sheet.visible,"garage blocks driving")
+    await capture("03-garage")
+    var money: int = w.life.cash
+    for model in [6,3,4]:
+        ui.perform(w.career.FLEET[model])
+        check(w.career.data.model==model and ui.models.models[model].visible and w.life.cash==money,"test drive "+w.career.FLEET[model])
+        if model!=3: await capture("04-car"+str(model))
+    var cfg := ConfigFile.new()
+    w.career.save(cfg)
+    ui.save_profile(cfg)
+    check(cfg.get_value("frontier","career").model==0 and w.career.data.model==4,"loaner does not replace owned vehicle")
+    ui.perform("Camera")
+    await get_tree().process_frame
+    await get_tree().process_frame
+    check(v.get_node("Visual").cockpit and not v.get_node("Cockpit").gear_lever.visible,"AT cabin")
+    await capture("05-cabin")
+    ui.perform("Mode")
+    check(not tx.automatic and pad.clutch_area.size.x>0,"manual restores clutch")
+    ui.perform("Exit")
+    var joy = w.rider.joystick
+    var center: Vector2 = joy.global_position+joy.size/2
+    touch(4,center+Vector2(58,-58),true)
+    check(w.rider.walking and joy.axis.x>0.6 and joy.axis.y< -0.6,"analog diagonal joystick")
+    await capture("06-walk")
+    check(joy.axis.length()>0.5,"joystick remains held")
+    touch(4,center,false)
+    check(joy.axis==Vector2.ZERO,"release resets movement")
+    ui.perform("Controls")
+    check(SettingsMenu.opened and SettingsMenu.active_tab=="Controls","controls shortcut")
+    SettingsMenu.toggle_menu()
+    get_tree().quit(failures)

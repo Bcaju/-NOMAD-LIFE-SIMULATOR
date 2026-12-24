@@ -68,6 +68,13 @@ void fragment() {
     float detail = sin(world_pos.x * 4.7 + world_pos.z * 2.1) * cos(world_pos.z * 5.3);
     float fade = 1.0 - smoothstep(35.0, 100.0, length(VERTEX));
     ALBEDO = mix(ground, road_color, road) * (1.0 + detail * 0.08 * fade);
+    vec2 yard = world_pos.xz - vec2(20.0,-80.0);
+    if (abs(yard.x)<19.0 && abs(yard.y)<22.0) {
+        ALBEDO = vec3(0.20,0.22,0.235) + vec3(detail*0.02);
+        if (yard.x>7.0 && yard.x<16.0 && abs(yard.y)<12.1 && mod(yard.y+12.1,4.0)<0.13)
+            ALBEDO = vec3(0.93,0.90,0.73);
+        if (abs(yard.x+2.0)<0.10 && mod(yard.y,4.0)<2.0) ALBEDO = vec3(0.94,0.64,0.18);
+    }
     ALBEDO = mix(ALBEDO, vec3(0.85,0.9,0.95),snow*(0.83-road*0.45));
     ROUGHNESS = 1.0;
     SPECULAR = 0.0;

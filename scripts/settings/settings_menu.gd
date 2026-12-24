@@ -12,6 +12,7 @@ func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
 
     var settings_button := Button.new()
+    settings_button.name = "SettingsButton"
     settings_button.text = "SETTINGS"
     add_child(settings_button)
 
@@ -179,6 +180,7 @@ func show_tab(tab: String) -> void:
                 [0, 1, 2])
 
         "Controls":
+            add_options("Steering", "steering_mode", ["Wheel", "Arrow", "Tilt"], [0,1,2])
             add_slider("Steering sensitivity",
                 "steering_sensitivity", 30, 150, 5)
 

@@ -12,6 +12,7 @@ func _ready() -> void:
     terrain = get_parent().get_node("World/Terrain")
 
     var layer := CanvasLayer.new()
+    layer.name = "RecoveryHUD"
     layer.layer = 10
     add_child(layer)
 

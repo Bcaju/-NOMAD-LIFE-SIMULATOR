@@ -6,6 +6,7 @@ var screen := PanelContainer.new()
 var display := Label.new()
 var tabs := TabContainer.new()
 var meter := ProgressBar.new()
+var drive_hud = preload("res://scripts/ui/drive_hud.gd").new()
 var ui_time := 0.0
 const PAGES := {
     "31":["Automatic","Lock","Pressure +","Pressure -","Tyres","Station","Hotel","Cafe"],
@@ -32,6 +33,8 @@ func after_build() -> void:
     $UAZ.saving.connect(progress.save)
     $UAZ.loaded.connect(progress.restore)
     build_screen()
+    add_child(drive_hud)
+    drive_hud.setup(self)
     print("REALISM V7 READY")
 
 func rebuild() -> void:
@@ -39,6 +42,7 @@ func rebuild() -> void:
 
 func build_screen() -> void:
     var open := Button.new()
+    open.name = "LegacyV7"
     open.text = "V7 • 31–40"
     layer.add_child(open)
     open.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -49,7 +53,7 @@ func build_screen() -> void:
     open.pressed.connect(toggle)
     layer.add_child(screen)
     var frame := StyleBoxFlat.new()
-    frame.bg_color = Color("#f20e2732")
+    frame.bg_color = Color("#0e2732f2")
     frame.set_corner_radius_all(14)
     frame.set_content_margin_all(14)
     frame.set_border_width_all(2)
@@ -99,6 +103,8 @@ func toggle() -> void:
     ui_time = 0
 
 func choose(action: String) -> void:
+    if drive_hud.sheet.visible: drive_hud.sheet.hide()
+    if action in career.FLEET and career.data.fleet & (1 << career.FLEET.find(action)): drive_hud.testing = -1
     if screen.visible: toggle()
     super(action)
 
@@ -116,7 +122,7 @@ func use(key: String) -> void:
                 tell("Зогс • Stop")
                 return
             match key:
-                "Automatic": tx.automatic = not tx.automatic
+                "Automatic": tx.switch($UAZ,not tx.automatic)
                 "Lock": tx.locked = not tx.locked
                 "Pressure +": tx.pressure = minf(3,tx.pressure+0.2)
                 "Pressure -": tx.pressure = maxf(1.2,tx.pressure-0.2)

@@ -9,8 +9,11 @@ static func road_distance(x: float, z: float) -> float:
     var branch := center + 65.0 * sin((z + 120.0) * 0.009)
     return minf(absf(x - center), absf(x - branch)) if z >= -120.0 and z <= 230.0 else absf(x - center)
 
+static func yard(x:float,z:float) -> bool:
+    return absf(x-20)<=19 and absf(z+80)<=22
+
 static func classify(x: float, z: float) -> int:
-    if road_distance(x, z) <= 3.0:
+    if road_distance(x, z) <= 3.0 or yard(x,z):
         return 0
     var field := sin(x * 0.025) * cos(z * 0.025)
     if field > 0.75:

@@ -179,6 +179,7 @@ func create_chunk(key: Vector2i) -> StaticBody3D:
     body.add_child(collision)
 
     add_child(body)
+    decorate_chunk(body, key)
 
     return body
 
@@ -241,3 +242,64 @@ func build_mesh(key: Vector2i, resolution: int) -> ArrayMesh:
 
     return surface.commit()
 
+
+func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 2026 + key.x * 101 + key.y
+    var origin := body.position
+    var rocks := MultiMesh.new()
+    rocks.transform_format = MultiMesh.TRANSFORM_3D
+    var rock_mesh := SphereMesh.new()
+    rock_mesh.radial_segments = 6
+    rock_mesh.rings = 3
+    var stone := StandardMaterial3D.new()
+    stone.albedo_color = Color(0.42, 0.40, 0.36)
+    rock_mesh.material = stone
+    rocks.mesh = rock_mesh
+    var transforms: Array[Transform3D] = []
+    for i in range(12):
+        var x := rng.randf_range(5.0, 95.0)
+        var z := rng.randf_range(5.0, 95.0)
+        var wx := origin.x + x
+        var wz := origin.z + z
+        if SurfaceProfile.road_distance(wx, wz) < 8.0:
+            continue
+        var size := rng.randf_range(0.3, 1.1)
+        transforms.append(Transform3D(Basis.from_scale(Vector3(size, size * 0.6, size)), Vector3(x, terrain_height(wx, wz), z)))
+    rocks.instance_count = transforms.size()
+    for i in range(transforms.size()):
+        rocks.set_instance_transform(i, transforms[i])
+    var scatter := MultiMeshInstance3D.new()
+    scatter.multimesh = rocks
+    scatter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    scatter.visibility_range_end = 120.0
+    body.add_child(scatter)
+    if key == Vector2i(6, 5):
+        var x := 50.0
+        var z := 50.0
+        var base := Vector3(x, terrain_height(origin.x + x, origin.z + z), z)
+        var wall := CylinderMesh.new()
+        wall.top_radius = 3.0
+        wall.bottom_radius = 3.0
+        wall.height = 1.8
+        wall.radial_segments = 16
+        add_landmark(body, wall, base + Vector3.UP * 0.9, Color(0.88, 0.84, 0.73))
+        var roof := CylinderMesh.new()
+        roof.top_radius = 0.45
+        roof.bottom_radius = 3.1
+        roof.height = 1.2
+        roof.radial_segments = 16
+        add_landmark(body, roof, base + Vector3.UP * 2.4, Color(0.92, 0.89, 0.80))
+        var door := BoxMesh.new()
+        door.size = Vector3(0.9, 1.5, 0.15)
+        add_landmark(body, door, base + Vector3(0, 0.75, 3.0), Color(0.55, 0.23, 0.09))
+
+func add_landmark(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color) -> void:
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = color
+    var visual := MeshInstance3D.new()
+    visual.mesh = mesh
+    visual.material_override = mat
+    visual.position = pos
+    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    parent.add_child(visual)

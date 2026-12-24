@@ -28,6 +28,9 @@ func setup(parent) -> void:
     message.placeholder_text = "Chat"
     message.max_length = 120
     status.text = "Offline • private rooms"
+    for line in [status, log_line]:
+        line.clip_text = true
+        line.custom_minimum_size.x = 560
     for item in [endpoint, room, status, log_line, message, players]:
         add_child(item)
     for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"]]:

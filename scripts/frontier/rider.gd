@@ -119,7 +119,7 @@ func held(index: int, key: Key) -> float:
     return 1.0 if buttons[index].button_pressed or Input.is_physical_key_pressed(key) else 0.0
 
 func _physics_process(delta: float) -> void:
-    if not walking or locked:
+    if not walking or locked or get_viewport().gui_get_focus_owner() is LineEdit:
         return
     heading += (held(0, KEY_A) - held(3, KEY_D)) * delta * 2.3
     rotation.y = heading

@@ -31,6 +31,13 @@ func _ready() -> void:
     w.rider.buttons[1].button_pressed = true
     for i in range(12): await get_tree().physics_frame
     check(w.rider.position.distance_to(before) > 0.4, "walk")
+    w.rider.buttons[1].button_pressed = false
+    w.rider.position = w.sheep[0].position + Vector3.RIGHT * 8
+    w.choose("Herd")
+    var old_sheep: Vector3 = w.sheep[0].position
+    await get_tree().process_frame
+    await get_tree().process_frame
+    check(w.following and old_sheep != w.sheep[0].position,"sheep follow")
     w.rider.position = v.position + Vector3.RIGHT * 2
     w.choose("Exit / Enter")
     check(not w.rider.walking and not v.freeze and v.parking_brake, "enter vehicle")
@@ -45,6 +52,18 @@ func _ready() -> void:
     c.perform("Graze",c.SITES.Ger,0,true)
     for i in range(2): c.perform("Breed",c.SITES.Ger,0,true)
     check(w.life.herd == 4,"one birth per day")
+    c.perform("Buy plot",c.SITES.Plot,0,true)
+    c.perform("Build ger",c.SITES.Plot,0,true)
+    c.perform("Fish",c.SITES.Lake,0,true)
+    c.perform("Hunt",c.SITES.Forest,0,true)
+    c.perform("Cook",c.SITES.Plot,0,true)
+    check(c.data.land and c.data.camp and c.data.food == 1,"plot, camp, food and cooking")
+    w.life.cash = 17000
+    c.perform("Business",c.SITES.Town,0,false)
+    w.life.clock += 240
+    for i in range(2): c.perform("Collect",c.SITES.Town,0,false)
+    check(w.life.cash == 3500, "business pays once")
+    w.life.cash = 17000
     w.terrain.update_chunks(Vector3(2400,0,2400))
     check(w.terrain.chunks.has(Vector2i(49,49)), "5 km edge streams")
     w.life.clock = 2580

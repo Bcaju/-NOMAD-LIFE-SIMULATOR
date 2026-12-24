@@ -284,6 +284,7 @@ func _physics_process(delta: float) -> void:
         update_hud()
 
 func _unhandled_key_input(event: InputEvent) -> void:
+    if get_viewport().gui_get_focus_owner() is LineEdit: return
     if not event.pressed or event.echo:
         return
 

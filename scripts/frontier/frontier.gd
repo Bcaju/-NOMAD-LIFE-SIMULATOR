@@ -14,7 +14,10 @@ var tracks: Array[MeshInstance3D] = []
 var track_index := 0
 var last_track := Vector3.ZERO
 var storm := false
+var following := false
+var sun_time := 0.0
 var online
+var effects = preload("res://scripts/frontier/effects.gd").new()
 
 func _ready() -> void:
     super()
@@ -30,6 +33,8 @@ func _ready() -> void:
     map.position = Vector2(8, 244)
     map.mouse_filter = Control.MOUSE_FILTER_IGNORE
     build_town()
+    add_child(effects)
+    effects.setup(self)
     build_panel()
 
 func actor() -> Node3D:
@@ -123,7 +128,7 @@ func build_panel() -> void:
     box.add_child(tabs)
     var groups := {"GPS":career.SITES.keys() + ["Job GPS"],
         "Garage":career.FLEET + ["Fuel","Wash","Repair"],
-        "Herd":career.SPECIES + ["Sell sheep","Graze","Breed","Cook","Sleep","Fish","Hunt"],
+        "Herd":career.SPECIES + ["Sell sheep","Graze","Herd","Breed","Cook","Sleep","Fish","Hunt"],
         "Town":["Loan","Repay","Shop","Taxi","Freight","Deliver","Business","Collect","Buy plot","Build ger","Move ger"]}
     for group in groups:
         var grid := GridContainer.new()
@@ -153,6 +158,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
                 if not rider.walking: super(event)
 
 func choose(action: String) -> void:
+    if action == "GPS":
+        menu.get_child(0).get_child(1).current_tab = 0
+        menu.hide()
     var p := actor().position
     notice_time = 3
     match action:
@@ -162,8 +170,17 @@ func choose(action: String) -> void:
             notice_time = 0
         "Exit / Enter":
             notice = rider.toggle()
+            if not rider.walking: following = false
             terrain.vehicle = actor()
             $VehicleRecovery.process_mode = PROCESS_MODE_DISABLED if rider.walking else PROCESS_MODE_INHERIT
+        "Herd":
+            if rider.walking and (following or rider.position.distance_to(sheep[0].position) < 22):
+                following = not following
+                notice = "Following" if following else "Stopped"
+            else:
+                notice = "Approach sheep on foot"
+            menu.hide()
+            rider.locked = false
         "Horse":
             if rider.walking and career.data.animals[1] > 0:
                 rider.mount()
@@ -185,11 +202,17 @@ func choose(action: String) -> void:
 func _process(delta: float) -> void:
     super(delta)
     var d: Dictionary = career.data
+    if following:
+        for i in life.herd:
+            var desired: Vector3 = rider.position + rider.basis * Vector3(i % 3 * 1.5 - 1.5, 0, 3 + floori(i / 3.0) * 1.7)
+            var step: Vector3 = sheep[i].position.move_toward(desired, delta * 5.5)
+            sheep[i].position = ground(Vector2(step.x,step.z))
     for i in traffic.size():
         var z := fposmod(life.clock * 8 + i * 150, 750) - 350
         traffic[i].position = ground(Vector2(terrain.road_center(z) + 1.6, z))
         traffic[i].rotation.y = atan(terrain.road_center(z + 1) - terrain.road_center(z))
     if refresh < 0.199: return
+    effects.update(self, not Settings.values.performance_mode)
     map.title = career.target if gps else "Job"
     map.destination = career.SITES[career.target] if gps else life.target()
     map.queue_redraw()
@@ -223,4 +246,9 @@ func climate() -> void:
         $UAZ.weather_grip *= 0.85
         $World/WorldEnvironment.environment.fog_density = 0.026
         precipitation.gravity = Vector3(8, -9, 0)
+    var sky: ProceduralSkyMaterial = $World/WorldEnvironment.environment.sky.sky_material
+    sun_time = fmod(life.clock / 240.0 + 0.35, 1)
+    var brightness := smoothstep(0.18,0.32,minf(sun_time,1.0 - sun_time))
+    sky.sky_top_color = Color("#050a19").lerp(Color("#3075bf"), brightness)
+    sky.sky_horizon_color = Color("#10142a").lerp(Color("#e98860"),brightness).lerp(Color("#c5daf0"),brightness * brightness)
     $World/Sun.rotation_degrees.x = -360.0 * fmod(life.clock / 240.0 + 0.1, 1)

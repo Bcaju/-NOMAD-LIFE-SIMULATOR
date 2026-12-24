@@ -1,5 +1,10 @@
 extends Node3D
 
+const SurfaceProfile = preload("res://scripts/world/surfaces/surface_profile.gd")
+
+func surface_at(x: float, z: float) -> int:
+    return SurfaceProfile.classify(x, z)
+
 const MAP_SIZE := 1000.0
 const CHUNK_SIZE := 100.0
 const CHUNK_COUNT := 10

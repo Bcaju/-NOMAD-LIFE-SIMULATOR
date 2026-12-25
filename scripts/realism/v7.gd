@@ -107,17 +107,30 @@ func toggle() -> void:
     ui_time = 0
 
 func choose(action: String) -> void:
+    if action in ["Bank","Listings","Company"] and not drive_hud.handset.net.connected():
+        tell("Сүлжээгүй")
+        return
     if drive_hud.sheet.visible: drive_hud.sheet.hide()
     if action in career.FLEET and career.data.fleet & (1 << career.FLEET.find(action)): drive_hud.testing = -1
     if screen.visible: toggle()
     super(action)
 
 func _unhandled_key_input(event: InputEvent) -> void:
+    if drive_hud.handset.visible:
+        if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_O]:
+            drive_hud.handset.close()
+        return
+    if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_O and not drive_hud.last_open and not get_viewport().gui_get_focus_owner() is LineEdit:
+        drive_hud.handset.open()
+        return
     if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_Q and not get_viewport().gui_get_focus_owner() is LineEdit:
         toggle()
     else: super(event)
 
 func use(key: String) -> void:
+    if key in ["Chat","Money","Cars","Real estate","Forecast","Invite"] and not drive_hud.handset.net.connected():
+        tell("Сүлжээгүй")
+        return
     var tx = $UAZ.transmission
     var result := ""
     match key:

@@ -1,0 +1,109 @@
+extends Node
+var failures:=0
+
+func check(ok:bool,label:String) -> void:
+    print("PASS: " if ok else "FAIL: ",label)
+    if not ok: failures+=1
+
+func _ready() -> void:
+    if OS.get_environment("NOMAD_TEST")!="1":
+        get_tree().quit(1)
+        return
+    var w=preload("res://scenes/world/open_world_v7.tscn").instantiate()
+    add_child(w)
+    var v=w.vehicle
+    var ui=w.drive_hud
+    var phone=ui.handset
+    var n=phone.net
+    var s=n.s
+    var sites=w.career.SITES
+    v.freeze=true
+    v.motor.stop_engine()
+    v.linear_velocity=Vector3.ZERO
+    w.life.cash=30000
+    check(n.cell(sites.Town)==4 and n.cell(sites.Town+Vector2(75,0))==1,"approach town from fringe")
+    check(n.cell(sites.Aimag)==4 and n.cell(sites.Capital)==4,"aimag and city coverage")
+    check(n.cell(sites.Pass)>0,"mountain pass service")
+    check(n.cell(sites.Plot)==0 and n.cell(sites.Ger)==0,"remote homes off grid")
+    v.position=w.ground(sites.Lake)+Vector3.UP*190
+    check(not n.connected(),"airtime does not grant service")
+    ui.perform("Phone")
+    phone.act("Банк")
+    phone.act("loan")
+    check(w.life.cash==30000 and w.career.data.debt==0,"bank blocked offline")
+    phone.act("Газрын зураг")
+    check(w.map.expanded and not phone.visible,"map available offline")
+    w.map.open_map(false)
+    n.link("buy")
+    check(not s.kit and w.life.cash==30000,"no remote purchase")
+    ui.perform("Phone")
+    phone.act("sat")
+    phone.act("gps")
+    check(w.gps and w.career.target=="Aimag","store navigation")
+    v.position=w.ground(sites.Aimag)
+    w.life.cash=5
+    n.link("buy")
+    check(not s.kit and w.life.cash==5,"no overdraft")
+    w.life.cash=30000
+    n.link("buy")
+    n.link("buy")
+    n.link("pay")
+    n.link("pay")
+    check(s.kit and w.life.cash==16500 and s.until==7200,"one kit and one prepaid month")
+    n.link("car")
+    v.position=w.ground(sites.Lake)
+    check(n.wifi() and n.connected(),"roof dish works off grid")
+    w.career.data.model=6
+    check(not n.wifi(),"kit stays on original vehicle")
+    w.career.data.model=0
+    w.rider.walking=true
+    w.rider.position=v.position+Vector3.RIGHT*45
+    n.link("pack")
+    check(not n.wifi() and s.mount==n.CAR,"no remote unmount or Wi-Fi out of range")
+    w.rider.walking=false
+    w.life.clock=100.0
+    n.tick()
+    check(is_equal_approx(s.auto_power,82),"parked car battery draw")
+    n.link("switch")
+    w.life.clock+=30
+    n.tick()
+    check(not n.wifi() and is_equal_approx(s.auto_power,82),"manual shutdown saves battery")
+    n.link("pack")
+    w.career.data.camp=true
+    w.career.data.land=true
+    v.position=w.ground(sites.Plot)
+    n.link("home")
+    check(s.mount==n.HOME and not n.wifi(),"flat home ACC")
+    s.Solar=true
+    w.life.clock=240
+    n.tick()
+    w.household.tick(1.0)
+    check(n.wifi(),"solar restores service")
+    w.household.inside=true
+    w.rider.walking=true
+    w.rider.position=w.interior.position
+    check(n.wifi() and n.cell(n.point())==0,"ger uses outdoor position")
+    w.household.inside=false
+    w.rider.walking=false
+    s.power=99.0
+    var cfg:=ConfigFile.new()
+    w.household.save(cfg)
+    w.household.restore(ConfigFile.new())
+    check(not s.kit and not n.wifi(),"legacy save starts without kit")
+    w.household.restore(cfg)
+    check(n.wifi() and s.mount==n.HOME and s.until==7200,"restore paid household")
+    w.life.clock+=500
+    n.tick()
+    check(not n.wifi() and s.power==0,"discharge while away")
+    w.life.clock=7200
+    n.tick()
+    s.power=100.0
+    n.link("pay")
+    check(not n.wifi() and w.life.cash==16500,"expired plan, no offline billing")
+    v.position=w.ground(sites.Town)
+    n.link("pay")
+    v.position=w.ground(sites.Plot)
+    check(n.wifi() and w.life.cash==15000,"renew from coverage")
+    w.queue_free()
+    for i in 4: await get_tree().process_frame
+    get_tree().quit(failures)

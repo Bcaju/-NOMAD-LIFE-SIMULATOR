@@ -5,6 +5,7 @@ const MINT := Color("#66efc5")
 var w
 var car
 var mobile
+var handset=preload("res://scripts/ui/steppe_phone.gd").new()
 var compact := Control.new()
 var sheet := PanelContainer.new()
 var sheet_title := Label.new()
@@ -28,6 +29,7 @@ var models = preload("res://scripts/vehicles/bodies.gd").new()
 var testing := -1
 var last_open := false
 const TITLES := {
+    "Phone":"Утас",
     "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Panels":"Кузов","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"V7","Settings":"Тохиргоо","Recover":"Босгох",
     "Jobs":"Ажил","Close":"Хаах","Back":"Буцах","Trial":"Турших","Buy":"Худалдан авах",
     "Enter":"Суух","Exit":"Буух","Camera":"Камер","Menu":"Цэс","Run":"Гүйх","Jump":"Үсрэх","Horse":"Морь","Ger":"Гэр",
@@ -153,6 +155,8 @@ func setup(world) -> void:
         if item is Label3D and item.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
             item.visibility_range_end = 55
             item.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+    add_child(handset)
+    handset.setup(self)
     car.saving.connect(save_profile)
     car.loaded.connect(func(_config): testing = -1)
     refresh()
@@ -168,8 +172,8 @@ func show_page(page:String) -> void:
         grid.remove_child(child)
         child.queue_free()
     sheet_title.text = title(page)
-    var keys := ["Drive","Garage","Jobs","World","V7","Map","Controls","Recover","Close"]
-    if page=="Menu" and w.rider.walking: keys=["Outfit","Jobs","World","V7","Map","Controls","Close"]
+    var keys := ["Drive","Garage","Jobs","World","V7","Phone","Map","Controls","Recover","Close"]
+    if page=="Menu" and w.rider.walking: keys=["Outfit","Jobs","World","V7","Phone","Map","Controls","Close"]
     if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
     if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Wash","Back"]
     if page=="Panels": keys=["Door","Hood","Boot","Paint","Plate","Back"]
@@ -191,6 +195,9 @@ func perform(action:String) -> void:
         show_page(action)
         return
     sheet.hide()
+    if action=="Phone":
+        handset.open()
+        return
     if action in w.career.FLEET:
         if w.rider.walking or car.linear_velocity.length()>0.45:
             w.tell("Машинаа зогсоо • Stop first")
@@ -249,13 +256,13 @@ func perform(action:String) -> void:
 
 func _process(delta: float) -> void:
     elapsed -= delta
-    if elapsed<=0 or last_open!=(sheet.visible or w.menu.visible or w.screen.visible or w.map.expanded):
+    if elapsed<=0 or last_open!=(sheet.visible or handset.visible or w.menu.visible or w.screen.visible or w.map.expanded):
         refresh()
         elapsed = 0.08
 
 func refresh() -> void:
     var walking: bool = w.rider.walking
-    last_open = sheet.visible or w.menu.visible or w.screen.visible or w.map.expanded
+    last_open = sheet.visible or handset.visible or w.menu.visible or w.screen.visible or w.map.expanded
     compact.visible = not last_open
     w.map.visible = w.map.expanded or not last_open and not w.household.inside
     mobile.blocked = last_open or walking

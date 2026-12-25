@@ -17,6 +17,11 @@ const SITES := {
 var data := {"fleet":1,"model":0,"debt":0,"food":0,"animals":[0,0,0,0],
     "business":false,"land":false,"camp":false,"trip":"","birth":-1,"fish":-1,
     "hunt":-1,"paid":-1,"flat":false,"dirt":0.0,"graze":-1,"fed":-1}
+var priced_start:=false
+
+func cost(index:int) -> int:
+    return 5000 if priced_start and index==0 else PRICE[index]
+
 var pump_price := 500
 var sale_price := 4000
 var target := "Town"
@@ -84,14 +89,14 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
         return "GPS → " + target
     if speed >= 0.5:
         return "Stop first"
-    if target in ["Fuel","Garage","Wash"] and (walking or car.motor.running):
+    if target in ["Fuel","Garage","Wash"] and (car.motor.running or (walking and not (priced_start and action in FLEET))):
         return "Park in vehicle • engine off"
     var day := floori(life.clock / 240.0)
     if action in FLEET:
         var model := FLEET.find(action)
         if not (data.fleet & (1 << model)):
-            if not pay(PRICE[model]):
-                return "Need ₮%d" % PRICE[model]
+            if not pay(cost(model)):
+                return "Need ₮%d" % cost(model)
             data.fleet |= 1 << model
         data.model = model
         apply_car()

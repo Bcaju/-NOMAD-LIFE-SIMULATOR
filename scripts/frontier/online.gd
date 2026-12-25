@@ -47,6 +47,9 @@ func send(data: Dictionary) -> void:
         socket.send_text(JSON.stringify(data))
 
 func action(title: String) -> void:
+    if title in ["Cloud save","Cloud load"] and "journey" in world and world.journey!=null and world.journey.mode!="":
+        log_line.text="Local profile • separate save"
+        return
     if title == "Connect":
         if connected: return
         server = endpoint.text.strip_edges()

@@ -106,13 +106,7 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
             data.animals[i] += 1
         return "Bought " + action
     match action:
-        "Loan":
-            if data.debt: return "Repay first"
-            life.cash += 20000
-            data.debt = 22000
-        "Repay":
-            if not data.debt or not pay(data.debt): return "Check debt and cash"
-            data.debt = 0
+        "Loan","Repay": return bank(action)
         "Taxi","Freight":
             if walking or data.trip != "": return "Need free vehicle"
             data.trip = action
@@ -174,5 +168,17 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
         "Wash":
             if not pay(200): return "Need ₮200"
             data.dirt = 0.0
+        _: return "Unknown action"
+    return action + " • OK"
+
+func bank(action:String) -> String:
+    match action:
+        "Loan":
+            if data.debt: return "Repay first"
+            life.cash += 20000
+            data.debt = 22000
+        "Repay":
+            if not data.debt or not pay(data.debt): return "Check debt and cash"
+            data.debt = 0
         _: return "Unknown action"
     return action + " • OK"

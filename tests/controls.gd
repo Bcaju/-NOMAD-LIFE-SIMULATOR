@@ -52,6 +52,13 @@ func _ready() -> void:
     Settings.values.small_hud=false
     ui.refresh()
     await capture("01-manual")
+    ui.perform("Phone")
+    check(ui.handset.visible and pad.blocked and not ui.compact.visible,"open phone blocks driving HUD")
+    await capture("18-phone")
+    ui.handset.act("sat")
+    await capture("19-starlink")
+    ui.handset.close()
+    check(not pad.blocked and ui.compact.visible,"phone restores driving controls")
     check(ui.models.models.is_empty(),"defer unselected bodies")
     check(w.get_node("District").people.size()==4 and w.career.SITES.has("Wash"),"district pedestrians and wash bay")
     check(v.road_audio.PAVED.loop and v.road_audio.GRAVEL.loop and v.road_audio.PAVED!=v.road_audio.GRAVEL,"separate rolling loops")

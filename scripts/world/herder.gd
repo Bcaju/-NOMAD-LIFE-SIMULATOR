@@ -10,7 +10,9 @@ const GRIP := [1.0, 0.78, 0.94, 0.58]
 const DAY := 240.0
 var clock := 0.0
 var stage := 0
-var cash := 5000
+var unlimited:=false
+var cash := 5000:
+    get: return 999999999 if unlimited else cash
 var deliveries := 0
 var energy := 100.0
 var herd := 3

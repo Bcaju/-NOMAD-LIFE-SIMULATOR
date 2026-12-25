@@ -18,6 +18,7 @@ run tests/steppe.tscn
 run tests/realism.tscn
 run tests/controls.tscn
 run tests/phone.tscn
+run tests/journey.tscn
 run --fixed-fps 60 tests/motion.tscn
 run tests/convoy.tscn -- host &
 server=$!

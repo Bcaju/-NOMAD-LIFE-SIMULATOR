@@ -215,7 +215,7 @@ func update_info() -> void:
             info.text="Цаг агаар\n\nОдоо  •  %s\nДараа  •  %s"%[["Цэлмэг","Бороо","Манан","Цас"][w.life.weather()],w.household.EVENTS[(w.household.day()+1)%12]]
         "Зар":
             info.text="Машины зар\n"
-            for i in range(1,w.career.FLEET.size()): info.text+="%s   ₮%d\n"%[w.career.FLEET[i],w.career.PRICE[i]]
+            for i in range(0 if w.career.priced_start else 1,w.career.FLEET.size()): info.text+="%s   ₮%d\n"%[w.career.FLEET[i],w.career.cost(i)]
         "Банк": info.text="Данс  •  ₮%d\n\nЗээлийн үлдэгдэл  ₮%d\nЗээлийн нийт төлбөр  ₮22,000"%[w.life.cash,w.career.data.debt]
 
 func act(action:String) -> void:

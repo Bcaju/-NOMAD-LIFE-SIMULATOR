@@ -4,6 +4,10 @@ const SCENE := "res://scenes/world/open_world_v7.tscn"
 var language := "mn"
 var resume := false
 var waiting := false
+var slot:=""
+var career:=Button.new()
+var free_mode:=Button.new()
+const SLOTS=preload("res://scripts/steppe/journey.gd").SLOTS
 var start := Button.new()
 var load_game := Button.new()
 var help := Label.new()
@@ -25,19 +29,21 @@ func _ready() -> void:
     icon.texture = preload("res://assets/nomad.svg")
     icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-    icon.custom_minimum_size.y = 132
+    icon.custom_minimum_size.y = 76
     column.add_child(icon)
     var title := Label.new()
-    title.text = "NOMAD LIFE   /   DRIVE  0.42"
+    title.text = "NOMAD LIFE   /   0.54"
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     title.add_theme_font_size_override("font_size",38)
     title.modulate = Color("#ffd082")
     column.add_child(title)
     var lang := Button.new()
     lang.text = "Монгол  /  English"
-    for button in [start,load_game,lang]:
+    for button in [career,free_mode,start,load_game,lang]:
         column.add_child(button)
         button.custom_minimum_size.y = 42
+    career.pressed.connect(select_slot.bind("career"))
+    free_mode.pressed.connect(select_slot.bind("free"))
     start.pressed.connect(begin.bind(false))
     load_game.pressed.connect(begin.bind(true))
     load_game.disabled = not FileAccess.file_exists("user://steppe_auto.cfg")
@@ -56,9 +62,16 @@ func switch_language() -> void:
 
 func translate_menu() -> void:
     var mn := language=="mn"
-    start.text = "Шинээр эхлэх" if mn else "New journey"
+    career.text=("Малчны амьдрал" if mn else "Career") + (("   •   Үргэлжлүүлэх" if mn else "   •   Continue") if FileAccess.file_exists(SLOTS.career) else "   •   ₮10,000")
+    free_mode.text="Чөлөөт горим   •   Бүх машин" if mn else "Free mode   •   All vehicles"
+    start.text="Хуучин горим   •   Шинээр" if mn else "Classic   •   New"
     load_game.text = "Автомат хадгалалтаас үргэлжлүүлэх" if mn else "Continue autosave"
-    help.text = "E • Машинаас буух   M • Цэс   G • Морь\nЦэс → Гарааш • Porter, Prius турших   |   MT / AT • Араа" if mn else "E • Exit car   M • Menu   G • Ride\nMenu → Garage • Try Porter or Prius   |   MT / AT • Gearbox"
+    help.text = "Малчин • Цэс → Ажил → Сүү авах\nСумын төв • Цэс → Гарааш   |   O • Утас" if mn else "Career • Menu → Jobs → Milk run\nTown • Menu → Garage   |   O • Phone"
+
+func select_slot(key:String) -> void:
+    if waiting: return
+    slot=key
+    begin(false)
 
 func begin(saved: bool) -> void:
     if waiting: return
@@ -73,6 +86,7 @@ func begin(saved: bool) -> void:
 func open_world() -> void:
     var tree := get_tree()
     tree.set_meta("resume_auto",resume)
+    if slot!="": tree.set_meta("nomad_slot",slot)
     if tree.change_scene_to_file(SCENE) != OK:
         waiting = false
         progress.hide()

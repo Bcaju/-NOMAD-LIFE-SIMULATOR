@@ -466,6 +466,16 @@ func _ready() -> void:
         check(not v.road_audio.ignition.playing,"shutdown sample completes")
     w.queue_free()
     for frame in 5: await get_tree().process_frame
+    if gallery:
+        get_tree().set_meta("nomad_slot","career")
+        var career_world=preload("res://scenes/world/open_world_v7.tscn").instantiate()
+        add_child(career_world)
+        for frame in 12: await get_tree().physics_frame
+        await capture("20-pasture")
+        career_world.drive_hud.perform("Supplies")
+        await capture("21-supplies")
+        career_world.queue_free()
+        for frame in 5: await get_tree().process_frame
     get_tree().quit(failures)
 
 func click(p:Vector2) -> void:

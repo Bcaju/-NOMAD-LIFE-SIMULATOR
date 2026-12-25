@@ -32,6 +32,7 @@ func _ready() -> void:
     layer.add_child(map)
     map.position = Vector2(8, 244)
     map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    career.priced_start=get_tree().get_meta("nomad_slot","")=="career"
     build_town()
     add_child(effects)
     effects.setup(self)
@@ -176,7 +177,7 @@ func build_panel() -> void:
         for label in groups[group]:
             var title: String = label
             if label in career.FLEET:
-                title += " ₮%s" % career.PRICE[career.FLEET.find(label)]
+                title += " ₮%s" % career.cost(career.FLEET.find(label))
             control(grid, title, ("@" if group == "GPS" else "") + label)
     online = preload("res://scripts/frontier/online.gd").new()
     online.name = "Online"

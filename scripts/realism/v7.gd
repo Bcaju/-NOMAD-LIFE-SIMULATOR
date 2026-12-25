@@ -1,5 +1,6 @@
 extends "res://scripts/steppe/v6.gd"
 
+var journey
 var progress
 var region = preload("res://scripts/realism/region.gd").new()
 var screen := PanelContainer.new()
@@ -38,7 +39,11 @@ func after_build() -> void:
     $UAZ.loaded.connect(progress.restore)
     build_screen()
     add_child(drive_hud)
+    journey=preload("res://scripts/steppe/journey.gd").new(self)
     drive_hud.setup(self)
+    journey.begin()
+    vehicle.allow_save=journey.can_save
+    drive_hud.refresh()
     print("REALISM V7 READY")
 
 func rebuild() -> void:
@@ -107,6 +112,14 @@ func toggle() -> void:
     ui_time = 0
 
 func choose(action: String) -> void:
+    if journey.mode=="career" and action=="Exit / Enter" and rider.walking and not journey.owns_car():
+        household.at("Garage")
+        tell("Цэс → Гарааш • Машин авна уу")
+        return
+    if action in career.FLEET and journey.mode=="career" and rider.walking and (rider.mounted or not household.near("Garage")):
+        household.at("Garage")
+        tell("Гарааш дээр мориноос бууна уу")
+        return
     if action in ["Bank","Listings","Company"] and not drive_hud.handset.net.connected():
         tell("Сүлжээгүй")
         return
@@ -114,6 +127,10 @@ func choose(action: String) -> void:
     if action in career.FLEET and career.data.fleet & (1 << career.FLEET.find(action)): drive_hud.testing = -1
     if screen.visible: toggle()
     super(action)
+    if journey.mode=="career" and action in career.FLEET and rider.walking and career.data.model==career.FLEET.find(action) and journey.owns_car() and household.near("Garage") and actor_speed()<0.5:
+        vehicle.global_position=ground(career.SITES.Garage)+Vector3.UP*0.69
+        vehicle.parking_pose=vehicle.global_transform
+        tell("Машин гараашийн урд байна • Суух")
 
 func _unhandled_key_input(event: InputEvent) -> void:
     if drive_hud.handset.visible:
@@ -174,6 +191,7 @@ func use(key: String) -> void:
 
 func _process(delta: float) -> void:
     super(delta)
+    journey.update()
     progress.tick(delta)
     if progress.d.mode==1 and progress.d.quest<60 and not find_sheep and progress.challenge=="" and notice_time<=0:
         info.text = progress.task()+" • ₮"+str(life.cash)

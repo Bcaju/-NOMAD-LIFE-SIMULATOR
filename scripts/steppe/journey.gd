@@ -1,0 +1,233 @@
+extends RefCounted
+
+const SLOTS:={"career":"user://nomad_career.cfg","free":"user://nomad_free.cfg"}
+const CAP:=[20,40]
+const COST:=[500,900]
+const NONE:=-3
+const BARN:=-2
+const HAND:=-1
+var w
+var mode:=""
+var place:=[NONE,NONE]
+var litres:=[0.0,0.0]
+var crates:Array[Node3D]=[]
+var base_mass:=0.0
+var can_save:=true
+var delivery:=false
+var paid_day:=-1
+
+func milk_run() -> String:
+    if w.actor_speed()>0.5 or w.household.inside: return "Гадаа зогсоно уу"
+    if paid_day==w.household.day(): return "Өнөөдрийн хүргэлт дууссан"
+    if not delivery:
+        if not w.household.at("Plot"): return "Гэрээс сүү авна • GPS"
+        if w.career.data.animals[2]<1: return "Саалийн үнээ хэрэгтэй"
+        delivery=true
+        w.household.at("Town")
+        return "Сүү авлаа • Сумын дэлгүүрт хүргэ"
+    if not w.household.at("Town"): return "Сумын дэлгүүр • GPS"
+    delivery=false
+    paid_day=w.household.day()
+    w.life.cash+=2500
+    return "Сүү хүргэлээ   +₮2500"
+
+
+func _init(world) -> void:
+    w=world
+    mode=w.get_tree().get_meta("nomad_slot","")
+    if not SLOTS.has(mode): mode=""
+    else: w.get_tree().remove_meta("nomad_slot")
+    var v=w.vehicle
+    base_mass=v.mass
+    if mode!="":
+        w.household.auto_path=SLOTS[mode]
+        v.profile_path=SLOTS[mode]
+        w.life.unlimited=mode=="free"
+        w.career.priced_start=mode=="career"
+    v.saving.connect(save)
+    v.loaded.connect(restore)
+    for i in 2:
+        var can:=Node3D.new()
+        w.add_child(can)
+        crates.append(can)
+        var color:=Color("#b63d27") if i==0 else Color("#636738")
+        w.block(can,Vector3(0,0.22,0),Vector3(0.34,0.44,0.19),color)
+        for side in [-1,1]:
+            w.block(can,Vector3(side*0.083,0.47,0),Vector3(0.038,0.07,0.056),color)
+        w.block(can,Vector3(0,0.515,0),Vector3(0.205,0.039,0.056),color)
+        w.block(can,Vector3(-0.13,0.46,0),Vector3(0.056,0.048,0.062),Color.BLACK)
+        var label:=Label3D.new()
+        label.text="%d L"%CAP[i]
+        label.position=Vector3(0,0.24,0.098)
+        label.pixel_size=0.0018
+        label.visibility_range_end=24
+        can.add_child(label)
+        can.hide()
+
+func begin() -> void:
+    if mode=="": return
+    var v=w.vehicle
+    if mode=="career":
+        for i in w.sheep.size(): w.sheep[i].position=w.ground(w.career.SITES.Plot+Vector2(-7-i*1.2,5+i%2))
+        for i in w.animals.size(): w.animals[i].position=w.ground(w.career.SITES.Plot+Vector2(7+i*1.8,5))
+    if FileAccess.file_exists(SLOTS[mode]):
+        can_save=false
+        v.motor.stop_engine()
+        v.load_vehicle()
+        if not can_save: w.tell("Хадгалалт уншигдсангүй")
+        return
+    var d:Dictionary=w.career.data
+    d.camp=true
+    d.land=true
+    w.household.s.Barn=true
+    place=[BARN,BARN if mode=="free" else NONE]
+    if mode=="free":
+        d.fleet=(1<<w.career.FLEET.size())-1
+        d.animals=[3,1,1,0]
+        w.life.herd=5
+        return
+    d.fleet=0
+    d.animals=[3,1,1,0]
+    w.life.herd=5
+    w.life.cash=10000
+    v.position=w.ground(w.career.SITES.Garage)+Vector3.UP*0.69
+    v.motor.stop_engine()
+    start_walk(w.career.SITES.Plot+Vector2(0,7),false)
+    w.career.target="Garage"
+    w.gps=true
+    w.tell("Цэс → Гарааш • Морь унаад сум руу явна уу")
+
+func start_walk(point:Vector2,horse:bool) -> void:
+    var rider=w.rider
+    rider.position=w.ground(point)+Vector3.UP*0.35
+    rider.velocity=Vector3.ZERO
+    rider.set_walking(true)
+    if rider.mounted!=horse: rider.mount()
+    w.terrain.vehicle=rider
+    w.terrain.update_chunks(rider.position)
+    w.get_node("VehicleRecovery").process_mode=Node.PROCESS_MODE_DISABLED
+
+func save(cfg:ConfigFile) -> void:
+    cfg.set_value("supplies","place",place.duplicate())
+    cfg.set_value("supplies","litres",litres.duplicate())
+    if mode=="": return
+    cfg.set_value("journey","delivery",delivery)
+    cfg.set_value("journey","paid_day",paid_day)
+    cfg.set_value("journey","mode",mode)
+    cfg.set_value("journey","walking",w.rider.walking)
+    cfg.set_value("journey","horse",w.rider.mounted)
+    var p:Vector3=w.rider_home if w.household.inside else w.rider.position
+    cfg.set_value("journey","location",Vector2(p.x,p.z))
+
+func restore(cfg:ConfigFile) -> void:
+    var at=cfg.get_value("supplies","place",[])
+    var fuel=cfg.get_value("supplies","litres",[])
+    place=[NONE,NONE]
+    litres=[0.0,0.0]
+    if at is Array and fuel is Array and at.size()==2 and fuel.size()==2:
+        for i in 2:
+            if not at[i] is int or at[i]<BARN or at[i]>=w.career.FLEET.size(): continue
+            if at[i]>=0 and not (w.career.data.fleet & (1<<at[i])): continue
+            if at[i]==HAND and HAND in place: continue
+            if not fuel[i] is float or not is_finite(fuel[i]): continue
+            place[i]=at[i]
+            litres[i]=clampf(fuel[i],0,CAP[i])
+    if mode=="": return
+    can_save=cfg.get_value("journey","mode","")==mode
+    if not can_save: return
+    delivery=cfg.get_value("journey","delivery",false)==true
+    var paid=cfg.get_value("journey","paid_day",-1)
+    paid_day=paid if paid is int else -1
+    if delivery: w.household.at("Town")
+    var v=w.vehicle
+    if mode=="free": w.career.data.fleet=127
+    if v.parked: v.parking_pose=v.global_transform
+    if cfg.get_value("journey","walking",false) or not owns_car():
+        var p=cfg.get_value("journey","location",null)
+        if not p is Vector2 or not p.is_finite() or absf(p.x)>9994 or absf(p.y)>9994:
+            p=w.career.SITES.Plot+Vector2(0,7)
+        start_walk(p,cfg.get_value("journey","horse",false)==true)
+    else:
+        if w.rider.mounted: w.rider.mount()
+        w.rider.set_walking(false)
+        w.terrain.vehicle=v
+        w.get_node("VehicleRecovery").process_mode=Node.PROCESS_MODE_INHERIT
+
+func owns_car() -> bool:
+    return bool(w.career.data.fleet & (1<<w.career.data.model))
+
+func near_car() -> bool:
+    return owns_car() and w.actor().position.distance_to(w.vehicle.position)<5 and w.vehicle.linear_velocity.length()<0.5
+
+func near_barn() -> bool:
+    return w.household.s.Barn and w.actor().position.distance_to(w.buildings.Barn.position)<12
+
+func describe(i:int) -> String:
+    var where:String={NONE:"Авах",BARN:"Амбаар",HAND:"Гарт"}.get(place[i],"")
+    if place[i]>=0: where=w.career.FLEET[place[i]]
+    return "%d L • %s • %.1f L"%[CAP[i],where,litres[i]]
+
+func use(i:int,action:String) -> String:
+    if i not in [0,1] or w.household.inside: return "Гадаа гарна уу"
+    var model:int=w.career.data.model
+    var car=w.vehicle
+    var carried:bool=place[i]==HAND or (place[i]==model and near_car())
+    if w.actor_speed()>0.5: return "Зогсоно уу"
+    if action in ["buy","fill"]:
+        if not w.household.at("Fuel"): return "ШТС • GPS"
+        if car.motor.running and near_car(): return "Хөдөлгүүрийг унтраана уу"
+    match action:
+        "buy":
+            if place[i]!=NONE: return "Савтай байна"
+            if HAND in place: return "Гараа суллана уу"
+            if not w.career.pay(COST[i]): return "Мөнгө хүрэхгүй"
+            place[i]=HAND
+        "hand":
+            if HAND in place: return "Гараа суллана уу"
+            if place[i]==BARN:
+                if not near_barn(): return "Амбаартаа очно уу"
+            elif place[i]!=model or not near_car(): return "Машиндаа ойртоно уу"
+            place[i]=HAND
+        "load":
+            if place[i]!=HAND or not near_car() or model==5: return "Саваа бариад машиндаа ойртоно уу"
+            place[i]=model
+        "store":
+            if not carried or not near_barn(): return "Саваа амбаарт авчирна уу"
+            place[i]=BARN
+        "fill":
+            if not carried: return "Саваа авчирна уу"
+            var needed:float=CAP[i]-litres[i]
+            if needed<=0.001: return "Сав дүүрэн"
+            var price:=ceili(needed*w.household.fuel_price()/20.0)
+            if not w.career.pay(price): return "₮%d хэрэгтэй"%price
+            litres[i]=float(CAP[i])
+            return "Дүүргэлээ • ₮%d"%price
+        "pour":
+            if not near_car() or not carried or car.motor.running: return "Зогссон машин • Мотор унтраа"
+            var amount:=minf(litres[i],car.condition.CAPACITY-car.condition.fuel)
+            if amount<=0: return "Сав хоосон эсвэл банк дүүрэн"
+            car.condition.refuel(amount)
+            litres[i]-=amount
+            return "Машинд %.1f L хийлээ"%amount
+        _: return ""
+    return describe(i)
+
+func update() -> void:
+    var payload:=0.0
+    for i in 2:
+        var node:=crates[i]
+        var slot:int=place[i]
+        var loaded:bool=slot==w.career.data.model
+        if loaded: payload+=2+i+litres[i]*0.8
+        node.visible=false
+        if slot==BARN and w.household.s.Barn:
+            node.position=w.buildings.Barn.position+Vector3(1.95+i*0.58,0,3.96)
+            node.rotation=Vector3.ZERO
+        elif slot==HAND and w.rider.walking and not w.rider.first_person and not w.household.inside:
+            node.global_transform=w.rider.body.global_transform*Transform3D(Basis.IDENTITY,Vector3(0.5,0.37,0))
+        elif loaded and slot==6:
+            node.global_transform=w.vehicle.global_transform*Transform3D(Basis.IDENTITY,Vector3(-0.59+i*0.5,0.695,-1.99))
+        else: continue
+        node.scale=Vector3.ONE*(1.22 if i else 1.0)
+        node.visible=true
+    if not is_equal_approx(w.vehicle.mass,base_mass+payload): w.vehicle.mass=base_mass+payload

@@ -95,7 +95,7 @@ func setup(world) -> void:
     compact.mouse_filter = Control.MOUSE_FILTER_IGNORE
     compact.add_child(windshield)
     windshield.setup(w)
-    compact.add_child(preload("res://scripts/ui/rear_view.gd").new(w))
+    compact.add_child(preload("res://scripts/ui/rear_view.gd").new(w,route))
     prius.setup(w,compact)
     fleet.setup(w,compact)
     var right := HBoxContainer.new()

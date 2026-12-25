@@ -150,6 +150,7 @@ func _ready() -> void:
     var mirror=ui.compact.get_node("RearMirror")
     mirror._process(0.2)
     check(mirror.visible and mirror.feed!=null and mirror.flip_h,"live cabin mirror")
+    check(not mirror.get_global_rect().intersects(ui.route.get_global_rect()),"rear feed clears route")
     check(ui.prius.gloves.visible,"gloves on Prius wheel")
     Settings.values.performance_mode=true
     mirror._process(0.2)
@@ -167,6 +168,11 @@ func _ready() -> void:
     v.motor.throttle=0
     tx.select_range(v,"P")
     await capture("05-cabin")
+    Settings.values.small_hud=true
+    ui.refresh()
+    await capture("17-compact")
+    Settings.values.small_hud=false
+    ui.refresh()
     var old_clock:float=w.life.clock
     w.life.clock=65
     ui.windshield._process(0.2)

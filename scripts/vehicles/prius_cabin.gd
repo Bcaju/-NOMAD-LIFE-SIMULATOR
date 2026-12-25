@@ -296,6 +296,8 @@ func fit_hands(radius:float) -> void:
             oval(gloves,palm+Vector3(side*0.017,0.031-i*0.019,-0.019),Vector3(0.038,0.018,0.054),BLACK)
         var cuff:=oval(gloves,palm+Vector3(side*0.014,-0.051,0.03),Vector3(0.064,0.091,0.064),GUN)
         cuff.rotation.x=-0.66
+        var sleeve:=oval(gloves,palm+Vector3(side*0.054,-0.134,0.082),Vector3(0.084,0.244,0.09),Color("#293544"))
+        sleeve.rotation=Vector3(-0.51,0,side*0.39)
     batch(gloves)
 
 func update_hands() -> void:

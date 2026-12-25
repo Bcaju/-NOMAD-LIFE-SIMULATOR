@@ -1,11 +1,13 @@
 extends TextureRect
 
+var route:Label
 var world
 var feed:SubViewport
 var lens:Camera3D
 var elapsed:=0.0
 
-func _init(scene) -> void:
+func _init(scene,info:Label) -> void:
+    route=info
     world=scene
     name="RearMirror"
     mouse_filter=MOUSE_FILTER_IGNORE
@@ -34,11 +36,23 @@ func _process(dt:float) -> void:
         lens.far=115
         feed.add_child(lens)
         texture=feed.get_texture()
-    var width:=minf(256,get_viewport_rect().size.x*0.20)
-    size=Vector2(width,width/4)
-    position=Vector2((get_viewport_rect().size.x-width)/2,15)
+    var screen:=get_viewport_rect().size.x
+    var left:=route.position.x+route.size.x+12 if route.visible else 187.0
+    var right:=screen-342.0
+    var width:=minf(256,screen*0.20)
+    if right-left<width:
+        position=Vector2((screen-width)/2,82)
+    else:
+        position=Vector2(clampf((screen-width)/2,left,right-width),15)
+    if size.x!=width:
+        size=Vector2(width,width/4)
+        queue_redraw()
     elapsed+=dt
     if elapsed<1.0/(10 if Settings.values.quality<2 else 20): return
     elapsed=0
     lens.global_transform=car.global_transform*Transform3D(Basis(Vector3.RIGHT,-0.089),Vector3(0,1.38,-2.66))
     feed.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func _draw() -> void:
+    draw_rect(Rect2(Vector2.ZERO,size),Color("#151c22"),false,7,true)
+    draw_line(Vector2(0,size.y),size,Color("#555f67"),1.5,true)

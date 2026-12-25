@@ -36,26 +36,37 @@ void fragment(){
         rough=.26;
     } else if (id==2){
         base=vec3(.012,.022,.032);
-        glow=sky*(.13+.32*edge)+vec3(.04,.052,.062)*smoothstep(.75,1.35,local.y);
+        float horizon=smoothstep(.02,.23,r.y+.047*sin(16.*r.x)+.025*cos(39.*r.z));
+        float streak=smoothstep(.77,1.,cos(7.*r.x+2.3*r.y));
+        glow=sky*(.06+.2*edge)+vec3(.095,.12,.15)*horizon*(.4+.6*streak)
+            +vec3(.08,.095,.115)*smoothstep(.75,1.35,local.y);
         rough=.12;
     } else if (id==3){
         base*=.36;
-        glow=sky*(.53+edge*.2);
+        glow=vec3(.18)+sky*(.62+edge*.2);
         rough=.18;
     } else if (id>=4 && id<=8){
         float strength=lamps;
         if(id==6){strength=braking;}
         if(id==7){strength=turn_left;}
         if(id==8){strength=turn_right;}
-        float rib=.79+.21*cos(local.x*360.);
-        glow=base*(.22+strength*1.67)*rib;
+        float rib=.85+.15*cos(local.x*360.);
+        if (id==4 || id==5) {
+            base=vec3(.35,.28,.19);
+            glow=(id==4 ? vec3(1.,.68,.315) : vec3(1.,.47,.105))*(.10+strength*1.03)*rib;
+        } else {
+            base=id==6 ? vec3(.52,.017,.006) : vec3(.83,.25,.016);
+            glow=base*(.2+strength*.96)*rib;
+        }
         rough=.19;
     }
     if(dirt>.001 && id<4){
         vec2 uv=vec2(local.x+local.z,local.y);
         float splatter=grain(floor(uv*110.));
-        float coverage=clamp(.75-local.y*.84,0.,1.)*dirt;
-        float mud=coverage*.54+smoothstep(.91,1.,splatter)*coverage;
+        float band=grain(floor(uv*vec2(18.,24.)));
+        float coverage=clamp(.67-local.y*.86+band*.21,0.,1.)*dirt;
+        float mud=coverage*.29+smoothstep(.71,1.,splatter)*coverage;
+        mud+=smoothstep(.92,1.,band)*dirt*max(.0,.75-local.y);
         base=mix(base,vec3(.215,.129,.066),clamp(mud,0.,1.));
         glow*=1.-coverage*.6;
     }

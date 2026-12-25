@@ -16,7 +16,11 @@ func setup(scene) -> void:
 
 func build_model(model:int) -> void:
     if model in [1,2,3,4,6] and not models.has(model):
-        var body:Node3D = preload("res://scripts/vehicles/expedition.gd").new() if model==1 else preload("res://scripts/vehicles/pearl.gd").new() if model in [3,4] else Node3D.new()
+        var body:Node3D
+        match model:
+            1: body=preload("res://scripts/vehicles/expedition.gd").new()
+            3,4: body=preload("res://scripts/vehicles/pearl.gd").new()
+            _: body=Node3D.new()
         models[model] = body
         body.hide()
         add_child(body)
@@ -108,6 +112,7 @@ func cruiser(b:Node3D,luxury:bool) -> void:
 func configure_trim(idx:int) -> void:
     if not details.get_parent(): add_child(details)
     for item in details.get_children(): item.free()
+    details.visible=idx!=1
     last_paint=-1
     stop_lights.clear()
     mud_marks.clear()

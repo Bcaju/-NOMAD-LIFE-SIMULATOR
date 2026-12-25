@@ -22,6 +22,7 @@ var wheels:Array[MeshInstance3D]=[]
 var panels := {}
 var car
 var home
+var contact := MeshInstance3D.new()
 var last_light := -1
 var last_signal := -1
 var last_brake := false
@@ -149,9 +150,17 @@ func build(vehicle,world) -> void:
     var spare:=MeshInstance3D.new()
     spare.mesh=first.mesh
     spare.material_override=shader
-    spare.rotation.z=PI/2
+    spare.rotation.z=-PI/2
     spare.position=Vector3(-0.346,1.715,0.047)
     add_child(spare)
+    var plane:=PlaneMesh.new()
+    plane.size=Vector2(3,6)
+    contact.mesh=plane
+    contact.material_override=ShaderMaterial.new()
+    contact.material_override.shader=preload("res://scripts/vehicles/lc80_shadow.gdshader")
+    contact.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    contact.hide()
+    add_child(contact)
     visibility_changed.connect(sync_wheels)
     sync_wheels()
 
@@ -161,6 +170,18 @@ func sync_wheels() -> void:
 
 func _process(_delta:float) -> void:
     if not is_visible_in_tree(): return
+    var ground:=0.0
+    var count:=0
+    for rim in wheels:
+        var hub:=rim.get_parent() as VehicleWheel3D
+        # VehicleWheel3D may reverse its local X when suspension updates.
+        var sign_axle:=signf(hub.position.x)
+        rim.rotation.y=PI if hub.transform.basis.x.x*sign_axle>0 else 0.0
+        if hub.is_in_contact():
+            ground+=to_local(hub.get_contact_point()).y
+            count+=1
+    contact.visible=count==4
+    if count==4: contact.position.y=ground*0.25+0.026
     for key in panels:
         panels[key].rotation=home.garage.panels[key].rotation
     var light:=int(car.headlights)+int(car.high_beam)
@@ -235,7 +256,14 @@ func chassis() -> void:
             soft(Vector3(s*0.428,0.702,seat),Vector3(0.629,0.642,0.146),0.095,RUBBER)
             soft(Vector3(s*0.428,1.047,seat),Vector3(0.286,0.168,0.125),0.047,INK)
     for x in [-0.374,0.393]:
-        pipe([Vector3(x-0.258,0.814,1.136),Vector3(x,0.843,1.118),Vector3(x+0.341,0.846,1.113)],0.012,INK)
+        pipe([Vector3(x-0.258,0.842,1.183),Vector3(x,0.864,1.156),Vector3(x+0.341,0.871,1.147)],0.012,INK)
+    # Fixed washer jets, rain deflectors and side trim.
+    for side in [-1,1]:
+        tube(Vector3(side*0.878,1.322,-2.074),Vector3(side*0.878,1.322,0.727),0.016,INK)
+        tube(Vector3(side*0.868,1.332,0.727),Vector3(side*0.922,0.797,1.158),0.017,INK)
+        box(Vector3(side*0.994,0.647,1.174),Vector3(0.019,0.031,0.214),SILVER,CHROME)
+        box(Vector3(side*0.981,0.192,-0.048),Vector3(0.014,0.025,1.574),RUBBER)
+        box(Vector3(side*0.859,0.765,-0.44),Vector3(0.066,0.019,2.412),RUBBER)
     # Raised intake on the passenger A pillar.
     pipe([Vector3(-0.971,0.561,1.525),Vector3(-1.013,0.681,1.357),Vector3(-0.964,0.899,1.072),Vector3(-0.908,1.364,0.762),Vector3(-0.901,1.499,0.759)],0.061,RUBBER)
     soft(Vector3(-0.906,1.521,0.786),Vector3(0.155,0.16,0.221),0.036,INK)
@@ -406,9 +434,9 @@ func tire() -> void:
     for j in 8:
         var a:=TAU*j/8
         var u:=Vector3(0,cos(a),sin(a))
-        box(-X*0.14+u*0.137,Vector3(0.037,0.139,0.047),STEEL,0,Basis(X,a))
+        box(-X*0.14+u*0.137,Vector3(0.037,0.139,0.047),EDGE,0,Basis(X,a))
         tube(-X*0.164+u*0.196,-X*0.17+u*0.196,0.008,SILVER,CHROME,6)
-    tube(-X*0.17,-X*0.104,0.099,STEEL,0,24)
+    tube(-X*0.17,-X*0.104,0.099,EDGE,0,24)
     tube(-X*0.192,-X*0.168,0.05,INK,0,16)
     for i in 6:
         var u:=Vector3(0,cos(i*PI/3),sin(i*PI/3))

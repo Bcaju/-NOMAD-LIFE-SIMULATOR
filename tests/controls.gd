@@ -285,11 +285,11 @@ func _ready() -> void:
             get_viewport().canvas_cull_mask=0
             await capture("13-detail"+str(idx))
             if idx==1:
-                var views := [Vector3(-4.95,1.44,7.93),Vector3(-8.94,1.02,0.28),Vector3(5.2,1.96,-7.2),Vector3(-2.91,0.88,6.05)]
+                var views := [Vector3(-4.95,1.44,7.93),Vector3(-8.94,1.02,0.28),Vector3(5.2,1.96,-7.2),Vector3(-3.6,0.89,6.91)]
                 for n in views.size():
                     lens.position=views[n]
-                    lens.fov=[20.5,23,21.5,23][n]
-                    lens.look_at(v.to_global(Vector3.UP*0.61))
+                    lens.fov=[21.5,23,22.5,27][n]
+                    lens.look_at(v.to_global(Vector3.UP*0.59))
                     if n==3:
                         w.career.data.dirt=80
                         ui.models.update()
@@ -379,6 +379,33 @@ func _ready() -> void:
             for frame in 3: await get_tree().process_frame
             check(not audio.playing,"release engine audio before changing model")
     check(streams.size()==7,"unique fleet recordings")
+    if gallery:
+        Settings.set_value("camera_mode",0)
+        cam.sync_mode()
+        v.linear_velocity=Vector3.ZERO
+        ui.perform("LC 80")
+        v.position=w.ground(Vector2(-13.5,-40))+Vector3.UP*1.15
+        v.rotation=Vector3(0,PI*0.83,0)
+        v.angular_velocity=Vector3.ZERO
+        v.freeze=false
+        v.parking_brake=true
+        w.career.data.dirt=48
+        if not v.headlights: ui.perform("Light")
+        for frame in 86: await get_tree().physics_frame
+        var lc=ui.models.models[1]
+        check(lc.wheels.all(func(wheel):return wheel.global_basis.x.dot(v.global_basis.x)*wheel.get_parent().position.x<0),"LC80 wheel faces point outward")
+        var hero:=Camera3D.new()
+        v.add_child(hero)
+        hero.position=Vector3(-5.18,1.07,7.35)
+        hero.fov=22.5
+        hero.look_at(v.to_global(Vector3.UP*0.563))
+        hero.make_current()
+        var hud_layers:=get_viewport().canvas_cull_mask
+        get_viewport().canvas_cull_mask=0
+        await capture("16-expedition")
+        get_viewport().canvas_cull_mask=hud_layers
+        cam.make_current()
+        hero.queue_free()
     ui.perform("Controls")
     check(SettingsMenu.opened and SettingsMenu.active_tab=="Controls","controls shortcut")
     SettingsMenu.toggle_menu()

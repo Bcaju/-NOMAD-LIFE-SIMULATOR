@@ -9,6 +9,8 @@ func check(ok: bool, label: String) -> void:
 func _ready() -> void:
     var w = preload("res://scenes/world/open_world_v7.tscn").instantiate()
     add_child(w)
+    for title in ["Сургууль","Эмнэлэг","Банк"]:
+        check(w.get_node("District").get_node(title) is StaticBody3D, title+" town building")
     var v = w.vehicle
     v.freeze = true
     v.linear_velocity = Vector3.ZERO

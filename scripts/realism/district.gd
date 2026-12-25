@@ -67,11 +67,43 @@ func setup(scene) -> void:
                 w.block(self,base+Vector3(0,y,s*7),Vector3(15,0.14,0.14),Color.SADDLE_BROWN)
             for x in range(-7,8,3):
                 w.block(self,base+Vector3(x,0.65,s*7),Vector3(0.17,1.3,0.17),Color.SADDLE_BROWN)
+    civic_building("Сургууль", Vector2(40,-137), Color("#c78b51"), 7)
+    civic_building("Эмнэлэг", Vector2(62,-137), Color("#4f998c"), 5)
+    civic_building("Банк", Vector2(80,-137), Color("#486985"), 4)
     for bot in w.traffic:
         for s in [-1,1]:
             for end in [-1,1]:
                 w.block(bot,Vector3(s*0.86,0.32,end*1.28),Vector3(0.27,0.57,0.55),Color.BLACK)
                 w.block(bot,Vector3(s*0.61,0.65,end*2.02),Vector3(0.35,0.16,0.05),Color.RED if end<0 else Color.IVORY)
+
+func civic_building(title: String, location: Vector2, trim: Color, bays: int) -> void:
+    var building := StaticBody3D.new()
+    building.name = title
+    add_child(building)
+    building.position = w.ground(location)
+    var width := bays * 2.0
+    var size := Vector3(width, 4, 7)
+    w.block(building, Vector3.UP * 2, size, Color("#e2d7bb"))
+    var collision := CollisionShape3D.new()
+    var shell := BoxShape3D.new()
+    shell.size = size
+    collision.shape = shell
+    collision.position.y = 2
+    building.add_child(collision)
+    w.block(building, Vector3.UP * 4, Vector3(width+0.6,0.35,7.6), trim)
+    for bay in bays:
+        var x := 2.0 * bay - width / 2 + 1
+        if bay == 0:
+            w.block(building, Vector3(x,1.1,3.53),Vector3(1.25,2.2,0.12),trim)
+        else:
+            w.block(building, Vector3(x,1.95,3.53),Vector3(1.45,1.25,0.12),Color("#536d79"))
+    var sign := Label3D.new()
+    sign.text = title
+    sign.position = Vector3(0,3.45,3.57)
+    sign.pixel_size = 0.013
+    sign.modulate = Color("#26333c")
+    sign.visibility_range_end = 90
+    building.add_child(sign)
 
 func _process(dt:float) -> void:
     if w==null: return

@@ -74,6 +74,7 @@ func natural_height(x: float, z: float) -> float:
         mountains.get_noise_2d(x, z) * 35.0
         + hills.get_noise_2d(x, z) * 8.0
         + details.get_noise_2d(x, z) * 0.6
+        + smoothstep(85.0,230.0,absf(x))*smoothstep(0.1,0.62,mountains.get_noise_2d(x,z))*16.0
     )
 
 func terrain_height(x: float, z: float) -> float:
@@ -313,12 +314,12 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     grass.transform_format = MultiMesh.TRANSFORM_3D
     grass.mesh=shared_blade
     var plants: Array[Transform3D] = []
-    for i in range(12 if OS.has_feature("mobile") or Settings.values.performance_mode else 36):
+    for i in range(12 if OS.has_feature("mobile") or Settings.values.performance_mode else [36,74,135,216][Settings.values.quality]):
         var x := rng.randf_range(4.0, 96.0)
         var z := rng.randf_range(4.0, 96.0)
         if surface_at(origin.x + x, origin.z + z) != 1:
             continue
-        plants.append(Transform3D(Basis.IDENTITY, Vector3(x, terrain_height(origin.x + x, origin.z + z) + 0.12, z)))
+        plants.append(Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*rng.randf_range(0.7,1.45)), Vector3(x, terrain_height(origin.x + x, origin.z + z) + 0.12, z)))
     grass.instance_count = plants.size()
     for i in range(plants.size()):
         grass.set_instance_transform(i, plants[i])

@@ -33,6 +33,7 @@ void fragment() {
         variation * 0.5 + 0.5
     );
 
+    ground *= 0.94 + 0.06*sin(world_pos.x*0.13+sin(world_pos.z*0.06)*3.0)*cos(world_pos.z*0.21);
     float field = sin(world_pos.x * 0.025) * cos(world_pos.z * 0.025);
     if (field > 0.75) {
         ground = vec3(0.42, 0.41, 0.38);

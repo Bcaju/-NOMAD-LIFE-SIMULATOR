@@ -95,6 +95,7 @@ func setup(world) -> void:
     compact.mouse_filter = Control.MOUSE_FILTER_IGNORE
     compact.add_child(windshield)
     windshield.setup(w)
+    compact.add_child(preload("res://scripts/ui/rear_view.gd").new(w))
     prius.setup(w,compact)
     fleet.setup(w,compact)
     var right := HBoxContainer.new()
@@ -282,6 +283,9 @@ func refresh() -> void:
         if gear=="D": gear += str(car.motor.gear)
     elif car.parking_brake: gear+=" • P"
     gauge.text = "%03d km/h   %s\n%d rpm   %.1f L" % [car.linear_velocity.length()*3.6,gear,car.motor.rpm,car.condition.fuel]
+    gauge.custom_minimum_size.x=116 if Settings.values.small_hud else 184
+    if Settings.values.small_hud: gauge.text="%d km/h  %s"%[car.linear_velocity.length()*3.6,gear]
+    route.visible=not Settings.values.small_hud or w.notice_time>0 or w.progress.d.mode==1
     route.text = w.notice if w.notice_time>0 else "%s   •   ₮%d" % [w.career.FLEET[w.career.data.model] if not walking else title("World"),w.life.cash]
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
     if w.career.data.fleet & (1<<w.career.data.model): testing = -1

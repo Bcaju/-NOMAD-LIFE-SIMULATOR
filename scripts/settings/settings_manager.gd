@@ -31,6 +31,7 @@ const DEFAULTS = {
     "wheel_inset":0,
     "pedal_lift":0,
     "wipers":0,
+    "small_hud":false, "rear_view":true, "hands":true,
     "mobile_controls": true,
     "clutch_speed": 80,
     "camera_mode": 0,
@@ -140,6 +141,7 @@ func apply_settings() -> void:
         )
 
     if values["performance_mode"]:
+        Engine.max_fps = 30
         window.scaling_3d_scale = 0.5
         window.msaa_3d = Viewport.MSAA_DISABLED
 

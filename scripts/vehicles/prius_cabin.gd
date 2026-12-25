@@ -187,6 +187,7 @@ func assemble() -> void:
         mesh_part(tree,leaf,Vector3(0,-0.137-i*0.023,0),Color("#173e43"))
     box(tree,Vector3(0,-0.24,0),Vector3(0.019,0.022,0.005),GUN)
 
+    fit_hands(0.19)
     for parent in [self,wheel,lever,tree]:
         batch(parent)
 
@@ -272,6 +273,7 @@ func _process(delta:float) -> void:
     if not active: return
     car.get_node("Cockpit").hide()
     wheel.rotation.z = lerpf(wheel.rotation.z,car.steering*5.22,1-exp(-delta*13))
+    update_hands()
     var lateral: float = (car.linear_velocity-last_velocity).dot(car.global_basis.x)/maxf(delta,0.001)
     last_velocity = car.linear_velocity
     var dt := minf(delta,0.045)
@@ -280,3 +282,23 @@ func _process(delta:float) -> void:
     tree.rotation.z = swing
     lever.rotation.z = lerpf(lever.rotation.z,{"R":0.32,"D":-0.21,"B":-0.4}.get(car.transmission.selector,0.0),minf(1,dt*12))
     overlay.queue_redraw()
+
+# Finger pads wrap the rim. Counter-rotate above lock so the wrists regrip.
+var gloves:Node3D
+func fit_hands(radius:float) -> void:
+    gloves=Node3D.new()
+    wheel.add_child(gloves)
+    for side in [-1,1]:
+        var palm:=Vector3(side*radius,0,0.021)
+        oval(gloves,palm,Vector3(0.062,0.092,0.056),RUBBER)
+        oval(gloves,palm+Vector3(-side*0.025,0.021,0.014),Vector3(0.028,0.054,0.029),BLACK)
+        for i in 4:
+            oval(gloves,palm+Vector3(side*0.017,0.031-i*0.019,-0.019),Vector3(0.038,0.018,0.054),BLACK)
+        var cuff:=oval(gloves,palm+Vector3(side*0.014,-0.051,0.03),Vector3(0.064,0.091,0.064),GUN)
+        cuff.rotation.x=-0.66
+    batch(gloves)
+
+func update_hands() -> void:
+    if not is_instance_valid(gloves): return
+    gloves.visible=Settings.values.hands
+    gloves.rotation.z=clampf(wheel.rotation.z,-0.78,0.78)-wheel.rotation.z

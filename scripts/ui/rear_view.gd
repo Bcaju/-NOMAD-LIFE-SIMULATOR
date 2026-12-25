@@ -1,0 +1,44 @@
+extends TextureRect
+
+var world
+var feed:SubViewport
+var lens:Camera3D
+var elapsed:=0.0
+
+func _init(scene) -> void:
+    world=scene
+    name="RearMirror"
+    mouse_filter=MOUSE_FILTER_IGNORE
+    expand_mode=EXPAND_IGNORE_SIZE
+    flip_h=true
+    hide()
+
+func _process(dt:float) -> void:
+    var car=world.vehicle
+    var view=car.get_node("Camera")
+    visible=Settings.values.rear_view and not Settings.values.performance_mode and view.current and view.mode==1 and world.career.data.model!=5 and absf(view.yaw)<0.55
+    if not visible:
+        if feed and (Settings.values.performance_mode or not Settings.values.rear_view):
+            texture=null
+            feed.queue_free()
+            feed=null
+        return
+    if not feed:
+        feed=SubViewport.new()
+        feed.size=Vector2i(320,80)
+        feed.render_target_update_mode=SubViewport.UPDATE_DISABLED
+        add_child(feed)
+        lens=Camera3D.new()
+        lens.keep_aspect=Camera3D.KEEP_WIDTH
+        lens.fov=85
+        lens.far=115
+        feed.add_child(lens)
+        texture=feed.get_texture()
+    var width:=minf(256,get_viewport_rect().size.x*0.20)
+    size=Vector2(width,width/4)
+    position=Vector2((get_viewport_rect().size.x-width)/2,15)
+    elapsed+=dt
+    if elapsed<1.0/(10 if Settings.values.quality<2 else 20): return
+    elapsed=0
+    lens.global_transform=car.global_transform*Transform3D(Basis(Vector3.RIGHT,-0.089),Vector3(0,1.38,-2.66))
+    feed.render_target_update_mode=SubViewport.UPDATE_ONCE

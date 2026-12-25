@@ -185,6 +185,9 @@ func show_tab(tab: String) -> void:
             add_slider("Wheel inset","wheel_inset",0,70,5)
             add_slider("Pedal lift","pedal_lift",0,36,3)
             add_options("Wipers","wipers",["Auto","Off","On"],[0,1,2])
+            add_toggle("Жижиг HUD" if Settings.values.language=="mn" else "Compact HUD","small_hud")
+            add_toggle("Арын толь" if Settings.values.language=="mn" else "Rear mirror","rear_view")
+            add_toggle("Жолоочийн гар" if Settings.values.language=="mn" else "Driver hands","hands")
             add_slider("Steering sensitivity",
                 "steering_sensitivity", 30, 150, 5)
 

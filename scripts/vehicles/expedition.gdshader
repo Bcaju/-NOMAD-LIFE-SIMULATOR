@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec3 paint : source_color = vec3(0.82,0.74,0.61);
+uniform float impact = 0.0;
 uniform float compression = 0.0;
 uniform float dirt = 0.0;
 uniform float lamps = 0.0;
@@ -23,6 +24,9 @@ void vertex(){
         VERTEX += up*load*compression;
         VERTEX.x *= 1.0+load*compression*2.2;
     }
+    float crush=smoothstep(1.69,2.39,VERTEX.z)*impact;
+    VERTEX.z-=crush*(0.15+0.043*sin(VERTEX.x*12.0));
+    VERTEX.y+=crush*0.047*cos(VERTEX.x*17.0);
     local=VERTEX;
     wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 }

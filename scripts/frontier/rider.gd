@@ -170,7 +170,7 @@ func _physics_process(delta: float) -> void:
     body.rotation.x=lerpf(body.rotation.x,-0.16 if airborne or speed>5 else 0.0,minf(delta*9,1.0))
     if first_person: camera.position.y=1.61+(0.68 if mounted else 0.0)+(0.025*sin(stride*2) if speed and not airborne else 0.0)
     legs[1].rotation.x = -legs[0].rotation.x
-    if position.y < -80 or maxf(absf(position.x), absf(position.z)) > 9990:
+    if position.y < -80 or absf(position.x)>9990 or position.z< -9990 or position.z>15990:
         position = car.position + Vector3.UP * 3
         velocity = Vector3.ZERO
 

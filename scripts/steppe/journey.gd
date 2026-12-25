@@ -13,6 +13,8 @@ var litres:=[0.0,0.0]
 var crates:Array[Node3D]=[]
 var base_mass:=0.0
 var can_save:=true
+var lift_time:=0.0
+var locks:=0
 var delivery:=false
 var paid_day:=-1
 
@@ -86,6 +88,7 @@ func begin() -> void:
         d.animals=[3,1,1,0]
         w.life.herd=5
         return
+    w.household.s.female=w.get_tree().get_meta("avatar_female",false)
     d.fleet=0
     d.animals=[3,1,1,0]
     w.life.herd=5
@@ -108,11 +111,13 @@ func start_walk(point:Vector2,horse:bool) -> void:
     w.get_node("VehicleRecovery").process_mode=Node.PROCESS_MODE_DISABLED
 
 func save(cfg:ConfigFile) -> void:
+    cfg.set_value("supplies","locks",locks)
     cfg.set_value("supplies","place",place.duplicate())
     cfg.set_value("supplies","litres",litres.duplicate())
     if mode=="": return
     cfg.set_value("journey","delivery",delivery)
     cfg.set_value("journey","paid_day",paid_day)
+    cfg.set_value("journey","valley",w.career.SITES.Plot.y>10000)
     cfg.set_value("journey","mode",mode)
     cfg.set_value("journey","walking",w.rider.walking)
     cfg.set_value("journey","horse",w.rider.mounted)
@@ -120,6 +125,8 @@ func save(cfg:ConfigFile) -> void:
     cfg.set_value("journey","location",Vector2(p.x,p.z))
 
 func restore(cfg:ConfigFile) -> void:
+    var mask=cfg.get_value("supplies","locks",0)
+    locks=(mask & w.career.data.fleet & 127) if mask is int else 0
     var at=cfg.get_value("supplies","place",[])
     var fuel=cfg.get_value("supplies","litres",[])
     place=[NONE,NONE]
@@ -144,7 +151,7 @@ func restore(cfg:ConfigFile) -> void:
     if v.parked: v.parking_pose=v.global_transform
     if cfg.get_value("journey","walking",false) or not owns_car():
         var p=cfg.get_value("journey","location",null)
-        if not p is Vector2 or not p.is_finite() or absf(p.x)>9994 or absf(p.y)>9994:
+        if not p is Vector2 or not p.is_finite() or absf(p.x)>9994 or p.y< -9994 or p.y>15994:
             p=w.career.SITES.Plot+Vector2(0,7)
         start_walk(p,cfg.get_value("journey","horse",false)==true)
     else:
@@ -210,9 +217,11 @@ func use(i:int,action:String) -> String:
             litres[i]-=amount
             return "Машинд %.1f L хийлээ"%amount
         _: return ""
+    lift_time=0.44
     return describe(i)
 
 func update() -> void:
+    lift_time=maxf(0,lift_time-w.get_process_delta_time())
     var payload:=0.0
     for i in 2:
         var node:=crates[i]
@@ -224,10 +233,43 @@ func update() -> void:
             node.position=w.buildings.Barn.position+Vector3(1.95+i*0.58,0,3.96)
             node.rotation=Vector3.ZERO
         elif slot==HAND and w.rider.walking and not w.rider.first_person and not w.household.inside:
-            node.global_transform=w.rider.body.global_transform*Transform3D(Basis.IDENTITY,Vector3(0.5,0.37,0))
+            node.global_transform=w.rider.body.global_transform*Transform3D(Basis.IDENTITY,Vector3(0.47,0.255-0.22*lift_time/0.44,-0.24))
         elif loaded and slot==6:
-            node.global_transform=w.vehicle.global_transform*Transform3D(Basis.IDENTITY,Vector3(-0.59+i*0.5,0.695,-1.99))
+            node.global_transform=w.vehicle.global_transform*Transform3D(Basis.IDENTITY,Vector3(-0.59+i*0.5,0.695+sin(PI*lift_time/0.44)*0.48,-1.99-lift_time*2.35))
         else: continue
         node.scale=Vector3.ONE*(1.22 if i else 1.0)
         node.visible=true
     if not is_equal_approx(w.vehicle.mass,base_mass+payload): w.vehicle.mass=base_mass+payload
+
+func ride_route() -> String:
+    if not w.rider.mounted or not w.rider.walking or w.household.inside: return "Мориндоо мордоно уу"
+    if w.online.connected or w.following: return "Онлайн эсвэл мал тууж байх үед зам товчлохгүй"
+    var to_town:bool=w.household.near("Plot",32)
+    if not to_town and not w.household.near("Town",55): return "Гэр эсвэл суманд очно уу"
+    var goal:Vector2=w.career.SITES.Town+Vector2(-6,8) if to_town else w.career.SITES.Plot+Vector2(0,7)
+    var next:Vector3=w.ground(goal)+Vector3.UP*0.35
+    w.terrain.update_chunks(next)
+    w.rider.velocity=Vector3.ZERO
+    w.rider.position=next
+    w.rider.reset_physics_interpolation()
+    w.life.clock+=20.0
+    w.household.at("Town" if to_town else "Plot")
+    return "Сумын төв • 2 цаг" if to_town else "Гэр • 2 цаг"
+
+func context() -> String:
+    if w.household.inside: return "Horse"
+    if w.rider.mounted and (w.household.near("Plot",32) or w.household.near("Town",55)): return "Ride"
+    if w.household.near("Fuel",10) or near_barn(): return "Supplies"
+    if w.household.near("Garage",10): return "Garage"
+    if mode=="career" and (w.household.near("Town",12) or w.household.near("Plot",10)) and paid_day!=w.household.day(): return "Milk run"
+    if w.rider.walking and near_car(): return "Key"
+    return ""
+
+func switch_lock() -> String:
+    if not near_car() or not w.rider.walking or w.household.inside: return "Машиндаа ойртоно уу"
+    var bit:int=1<<w.career.data.model
+    locks^=bit
+    return "Түгжлээ" if locks & bit else "Тайлагдлаа"
+
+func locked() -> bool:
+    return bool(locks & (1<<w.career.data.model))

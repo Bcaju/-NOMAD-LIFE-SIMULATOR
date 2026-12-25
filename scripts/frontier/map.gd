@@ -59,7 +59,7 @@ func _gui_input(event:InputEvent) -> void:
             match int(p.y/71):
                 0: open_map(false)
                 1: zoom = minf(zoom*2,8)
-                2: zoom = maxf(zoom/2,0.05)
+                2: zoom = maxf(zoom/2,0.02)
                 3: focus = actor_pos()
         elif p.x<212 and p.y>size.y-68:
             world.gps = false
@@ -84,9 +84,12 @@ func _draw() -> void:
     var k := zoom if expanded else 0.32
     var origin := center-(focus if expanded else pos)*k
     var area := Rect2(Vector2.ZERO,size)
-    draw_rect(area,LAND)
+    draw_rect(area,LAND if expanded else Color("#223d40"))
+    if not expanded:
+        draw_circle(center,68,Color("#325150"))
+        draw_arc(center,69,0,TAU,48,Color("#72a295"),1,true)
     var a := maxf(-9995,-origin.y/k-25)
-    var b := minf(9995,(size.y-origin.y)/k+25)
+    var b := minf(15995,(size.y-origin.y)/k+25)
     draw_circle(origin+Vector2(-120,220)*k,34*k,WATER)
     draw_circle(origin+Vector2(-460,20)*k,78*k,Color("#aed5a6"))
     draw_rect(Rect2(origin+Vector2(1,-114)*k,Vector2(38,56)*k),Color("#ccd0ce"))
@@ -96,7 +99,7 @@ func _draw() -> void:
     for line in 3:
         var path := PackedVector2Array()
         var lo := maxf(a,[-9995,-120,-400][line])
-        var hi := minf(b,[9995,230,400][line])
+        var hi := minf(b,[15995,230,400][line])
         for i in range(ceili((hi-lo)/8)+1):
             var z := minf(hi,lo+i*8)
             var x:float = world.terrain.road_center(z)
@@ -109,11 +112,21 @@ func _draw() -> void:
         else:
             var width := maxf(4,k*6)
             draw_polyline(path,Color("#b2bfb9"),width+2,true)
-            draw_polyline(path,Color.WHITE,width,true)
+            draw_polyline(path,Color.WHITE if expanded else Color("#96aca7"),width,true)
     var me := origin+pos*k
     var pin := origin+destination*k
     if not expanded: pin=center+(pin-center).limit_length(70)
-    draw_dashed_line(me,pin,BLUE,3,maxf(8,me.distance_to(pin)/150))
+    if world.gps and absf(pos.y-destination.y)>320 and title in ["Garage","Town","Plot","Fuel"]:
+        var path:=PackedVector2Array([me])
+        var end:=destination.y if expanded else move_toward(pos.y,destination.y,212)
+        var steps:=clampi(ceili(absf(end-pos.y)/16),1,1100)
+        for i in range(1,steps+1):
+            var z:=lerpf(pos.y,end,float(i)/steps)
+            path.append(origin+Vector2(world.terrain.road_center(z),z)*k)
+        if expanded: path.append(pin)
+        draw_polyline(path,BLUE,4,true)
+    else:
+        draw_dashed_line(me,pin,BLUE,3,maxf(8,me.distance_to(pin)/150))
     pins.clear()
     for site in world.career.SITES:
         var point:Vector2 = origin+world.career.SITES[site]*k
@@ -132,7 +145,7 @@ func _draw() -> void:
     draw_circle(pin,9,Color("#df5040"))
     draw_circle(pin,4,Color.WHITE)
     var f:Vector3 = world.actor_basis().z
-    var dir := Vector2(f.x,f.z).normalized()
+    var dir := Vector2(f.x,f.z).normalized()*(-1 if world.rider.walking else 1)
     draw_circle(me,15,Color.WHITE)
     draw_colored_polygon([me+dir*15,me-dir*10+dir.orthogonal()*10,me-dir*6,me-dir*10-dir.orthogonal()*10],BLUE)
     var dist := pos.distance_to(destination)

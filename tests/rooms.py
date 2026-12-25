@@ -31,6 +31,9 @@ async def test():
     await extra.close()
     await send(a, op="chat", text="Сайн уу")
     assert "Сайн уу" in (await receive(b, "chat"))["chat"]
+    await send(b, op="pose", p=[24, 20, 14905, 0])
+    assert (await receive(a,"p"))["p"][2] == 14905
+    assert (await receive(b, "p"))["player"] == second["me"]
     await send(a, op="pose", p=[10, 20, 30, 0])
     assert (await receive(b, "p"))["p"][0] == 10
     await send(a, op="pose", p=[9000, 20, 30, 0])

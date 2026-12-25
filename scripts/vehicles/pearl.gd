@@ -41,7 +41,11 @@ func finish(parent:Node3D) -> void:
         if col==WHITE:
             mat.metallic=0.31
             mat.roughness=0.23
-        if col==GLASS: mat.metallic=0.52
+        if col==GLASS:
+            mat.metallic=0.52
+            mat.rim_enabled=true
+            mat.rim=0.28
+            mat.rim_tint=0.33
         mat.emission_enabled=true
         mat.emission=mat.albedo_color
         mat.emission_energy_multiplier=0.63 if col in [RED,LENS] else 0.17

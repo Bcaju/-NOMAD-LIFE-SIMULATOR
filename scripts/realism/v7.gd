@@ -1,6 +1,7 @@
 extends "res://scripts/steppe/v6.gd"
 
 var journey
+var pasture=preload("res://scripts/steppe/pasture.gd").new()
 var progress
 var region = preload("res://scripts/realism/region.gd").new()
 var screen := PanelContainer.new()
@@ -41,6 +42,8 @@ func after_build() -> void:
     add_child(drive_hud)
     journey=preload("res://scripts/steppe/journey.gd").new(self)
     drive_hud.setup(self)
+    add_child(pasture)
+    pasture.setup(self)
     journey.begin()
     vehicle.allow_save=journey.can_save
     drive_hud.refresh()
@@ -112,6 +115,9 @@ func toggle() -> void:
     ui_time = 0
 
 func choose(action: String) -> void:
+    if action=="Exit / Enter" and rider.walking and journey.locked():
+        tell("Түгжээтэй • Цэс → Түлхүүр")
+        return
     if journey.mode=="career" and action=="Exit / Enter" and rider.walking and not journey.owns_car():
         household.at("Garage")
         tell("Цэс → Гарааш • Машин авна уу")

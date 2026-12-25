@@ -173,6 +173,7 @@ func sync_wheels() -> void:
 
 func _process(_delta:float) -> void:
     if not is_visible_in_tree(): return
+    shader.set_shader_parameter("impact",car.transmission.damage*0.01)
     var ground:=0.0
     var count:=0
     for rim in wheels:

@@ -12,6 +12,7 @@ func setup(scene) -> void:
     world = scene
     car = scene.vehicle
     car.add_child(self)
+    build_rims()
     update()
 
 func build_model(model:int) -> void:
@@ -72,6 +73,8 @@ func update() -> void:
         active = model
         configure_trim(model)
     visible = not car.get_node("Visual").cockpit
+    for rim in steel_rims: rim.visible=visible and model in [0,2,6]
+    for lamp in running_lights: lamp.visible=car.headlights
     update_trim(model)
     car.get_node("Visual").visible = not models.has(model) and model!=5
 
@@ -123,6 +126,7 @@ func configure_trim(idx:int) -> void:
     for item in details.get_children(): item.free()
     details.visible=idx!=1
     last_paint=-1
+    running_lights.clear()
     stop_lights.clear()
     mud_marks.clear()
     var front:float=[2.23,2.39,2.48,2.34,2.34,1.13,2.46][idx]
@@ -141,6 +145,22 @@ func configure_trim(idx:int) -> void:
         lamp.mesh.material.emission_energy_multiplier=2.4
         stop_lights.append(lamp)
         if idx==1: lamp.position=Vector3(s*0.836,0.55,-2.268)
+        if idx in [0,3,4,6]:
+            var lens:=MeshInstance3D.new()
+            var glass:=SphereMesh.new()
+            glass.radial_segments=12
+            glass.rings=4
+            lens.mesh=glass
+            lens.scale=Vector3(0.198,0.198,0.052) if idx==0 else Vector3(0.238,0.094,0.027)
+            lens.position=Vector3(s*(0.79 if idx==6 else 0.7),h,front)
+            var m:=StandardMaterial3D.new()
+            m.albedo_color=Color("#fbe7bc")
+            m.emission_enabled=true
+            m.emission=Color("#ffdaa1")
+            m.emission_energy_multiplier=1.3
+            lens.material_override=m
+            details.add_child(lens)
+            running_lights.append(lens)
         if idx==5: continue
         for i in 8:
             part(details,Vector3(s*1.025,0.016+(i*7%5)*0.026,-0.81+i*0.222),Vector3(0.023,0.05+i%3*0.035,0.19),Color("#64452c"))
@@ -186,3 +206,21 @@ func update_trim(idx:int) -> void:
                 if mat and mat.albedo_color in [Color.hex(COLORS[idx]),Color.WHITE,COLOR_BLUE]:
                     if not mesh.get_surface_override_material(slot): mesh.set_surface_override_material(slot,mat.duplicate())
                     mesh.get_surface_override_material(slot).albedo_color=shade.lerp(Color.SADDLE_BROWN,world.career.data.dirt*0.006)
+
+# Shared steel rims ride the existing physics hubs, including independent suspension.
+var steel_rims:Array[MeshInstance3D]=[]
+var running_lights:Array[MeshInstance3D]=[]
+func build_rims() -> void:
+    var f=preload("res://scripts/steppe/forms.gd").new()
+    for side in [-1,1]:
+        f.part("tube",Vector3(side*0.133,0,0),Vector3(0.488,0.02,0.488),CHROME,Vector3(0,0,PI/2))
+        f.part("tube",Vector3(side*0.15,0,0),Vector3(0.194,0.055,0.194),DARK,Vector3(0,0,PI/2))
+        for i in 8:
+            var spoke:=Vector3(0,cos(i*PI/4),sin(i*PI/4))
+            f.oval(spoke*0.179+Vector3.RIGHT*side*0.147,Vector3(0.02,0.062,0.062),DARK)
+            f.oval(spoke*0.068+Vector3.RIGHT*side*0.18,Vector3.ONE*0.023,CHROME)
+    for i in 32:
+        var angle:=TAU*i/32
+        f.part("box",Vector3(0,cos(angle),sin(angle))*0.378,Vector3(0.257,0.017,0.047),Color("#292a2d"),Vector3(angle,0.17*(-1 if i%2 else 1),0))
+    for hub in [car.front_left,car.front_right,car.rear_left,car.rear_right]:
+        steel_rims.append(f.finish(hub,"steel",45))

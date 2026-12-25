@@ -53,7 +53,7 @@ func _physics_process(delta: float) -> void:
         respawn_vehicle()
     elif absf(pos.x) > MAP_LIMIT:
         respawn_vehicle()
-    elif absf(pos.z) > MAP_LIMIT:
+    elif pos.z < -MAP_LIMIT or pos.z > 15995:
         respawn_vehicle()
 
 func _unhandled_key_input(event: InputEvent) -> void:

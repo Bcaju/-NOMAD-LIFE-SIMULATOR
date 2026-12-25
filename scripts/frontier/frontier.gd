@@ -33,6 +33,7 @@ func _ready() -> void:
     map.position = Vector2(8, 244)
     map.mouse_filter = Control.MOUSE_FILTER_IGNORE
     career.priced_start=get_tree().get_meta("nomad_slot","")=="career"
+    career.place_homestead()
     build_town()
     add_child(effects)
     effects.setup(self)

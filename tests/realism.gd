@@ -11,6 +11,12 @@ func _ready() -> void:
     add_child(w)
     for title in ["Сургууль","Эмнэлэг","Банк"]:
         check(w.get_node("District").get_node(title) is StaticBody3D, title+" town building")
+    var fx = w.effects
+    for i in 170:
+        fx.mark_tyre(0,Vector3(i,0,0),Vector3.UP)
+    check(fx.tracks.multimesh.visible_instance_count==160 and fx.next_mark==9,"bounded tire tracks")
+    fx.mark_tyre(0,Vector3(1000,0,0),Vector3.UP)
+    check(fx.next_mark==9,"no tire trail across teleport")
     var v = w.vehicle
     v.freeze = true
     v.linear_velocity = Vector3.ZERO

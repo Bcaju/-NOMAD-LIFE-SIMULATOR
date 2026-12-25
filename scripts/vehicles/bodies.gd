@@ -45,6 +45,15 @@ func truck(b: Node3D) -> void:
     part(b,Vector3(0,0.16,0),Vector3(1.67,0.36,4.84),DARK)
     part(b,Vector3(0,0.63,1.55),Vector3(1.96,0.94,1.66),Color.WHITE)
     part(b,Vector3(0,1.47,1.48),Vector3(1.8,0.91,1.44),GLASS)
+    part(b,Vector3(0,1.5,2.225),Vector3(1.77,0.87,0.055),GLASS,-12)
+    part(b,Vector3(0,0.22,2.42),Vector3(1.94,0.19,0.16),CHROME)
+    for row in 4:
+        part(b,Vector3(0,0.46+row*0.073,2.44),Vector3(1.17,0.018,0.028),CHROME)
+    for side in [-1,1]:
+        part(b,Vector3(side*1.025,1.38,2.04),Vector3(0.22,0.045,0.05),DARK)
+        part(b,Vector3(side*1.13,1.43,1.966),Vector3(0.16,0.27,0.015),CHROME)
+        part(b,Vector3(side*0.96,0.12,1.05),Vector3(0.21,0.07,0.61),DARK)
+        part(b,Vector3(side*0.82,0.13,-1.98),Vector3(0.32,0.53,0.05),DARK)
     part(b,Vector3(0,1.96,1.48),Vector3(1.95,0.14,1.63),Color.WHITE)
     part(b,Vector3(0,0.62,-0.94),Vector3(1.98,0.14,3.25),CHROME)
     part(b,Vector3(0,0.92,-2.51),Vector3(2,0.55,0.11),Color.WHITE)

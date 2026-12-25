@@ -246,6 +246,16 @@ func _ready() -> void:
     var nav = w.map
     for idx in [0,1,2,3,4,6]:
         ui.perform(w.career.FLEET[idx])
+        if idx==1:
+            var lc=ui.models.models[1]
+            check(lc.wheels.size()==4 and lc.wheels.all(func(wheel):return wheel.visible and wheel.mesh==lc.wheels[0].mesh),"LC80 linked axle meshes")
+            check(lc.get_node("Shell").mesh.get_aabb().size.y>2.1 and lc.get_node("Shell").mesh.get_surface_count()==1,"LC80 batched body and rack")
+            check(lc.panels.size()==3,"LC80 three panel pivots")
+            ui.perform("Light")
+            lc._process(0.01)
+            check(lc.shader.get_shader_parameter("lamps")>0.5,"LC80 illuminated lamps")
+        elif idx==2:
+            check(ui.models.models[1].wheels.all(func(wheel):return not wheel.visible),"LC100 excludes LC80 wheels")
         w.career.data.dirt=50
         v.brake=8
         ui.models.update()
@@ -257,6 +267,9 @@ func _ready() -> void:
         for key in ["Door","Hood","Boot"]:
             ui.perform(key)
             w.garage.update(0.5,w.household.s)
+            if idx==1:
+                ui.models.models[1]._process(0.01)
+                check(ui.models.models[1].panels[key].rotation.length()>1,"LC80 animated "+key)
             check(w.garage.panels[key].visible and w.garage.panels[key].rotation.length()>1,"panel "+key+" "+str(idx))
             ui.perform(key)
             w.garage.update(0.5,w.household.s)
@@ -271,6 +284,18 @@ func _ready() -> void:
             var layers:=get_viewport().canvas_cull_mask
             get_viewport().canvas_cull_mask=0
             await capture("13-detail"+str(idx))
+            if idx==1:
+                var views := [Vector3(-4.95,1.44,7.93),Vector3(-8.94,1.02,0.28),Vector3(5.2,1.96,-7.2),Vector3(-3.6,0.89,6.91)]
+                for n in views.size():
+                    lens.position=views[n]
+                    lens.fov=[21.5,23,22.5,27][n]
+                    lens.look_at(v.to_global(Vector3.UP*0.59))
+                    if n==3:
+                        w.career.data.dirt=80
+                        ui.models.update()
+                    await capture("15-lc80-"+str(n))
+                w.career.data.dirt=0
+                ui.models.update()
             if idx==6:
                 lens.position=Vector3(35,22,35)
                 lens.fov=58
@@ -279,6 +304,7 @@ func _ready() -> void:
             get_viewport().canvas_cull_mask=layers
             cam.make_current()
             lens.queue_free()
+        if idx==1: ui.perform("Light")
     ui.perform("Porter")
     ui.perform("Prius 30")
     var pearl = ui.models.models[4]
@@ -302,6 +328,37 @@ func _ready() -> void:
         get_viewport().canvas_cull_mask=mask
         cam.make_current()
         preview.queue_free()
+        var saved_pose=v.global_transform
+        var saved_dirt=w.career.data.dirt
+        var lights_before=v.headlights
+        Settings.set_value("camera_mode",0)
+        cam.sync_mode()
+        v.linear_velocity=Vector3.ZERO
+        ui.perform("LC 80")
+        v.position=w.ground(Vector2(-13.5,-40))+Vector3.UP*1.15
+        v.rotation=Vector3(0,PI*0.83,0)
+        v.angular_velocity=Vector3.ZERO
+        v.parking_brake=true
+        w.career.data.dirt=48
+        if not v.headlights: ui.perform("Light")
+        for frame in 86: await get_tree().physics_frame
+        var lc=ui.models.models[1]
+        check(lc.wheels.all(func(wheel):return wheel.global_basis.x.dot(v.global_basis.x)*wheel.get_parent().position.x<0),"LC80 wheel faces point outward")
+        var hero:=Camera3D.new()
+        v.add_child(hero)
+        hero.position=Vector3(-5.18,1.07,7.35)
+        hero.fov=22.5
+        hero.look_at(v.to_global(Vector3.UP*0.563))
+        hero.make_current()
+        var hud_layers:=get_viewport().canvas_cull_mask
+        get_viewport().canvas_cull_mask=0
+        await capture("16-expedition")
+        get_viewport().canvas_cull_mask=hud_layers
+        cam.make_current()
+        hero.queue_free()
+        v.global_transform=saved_pose
+        w.career.data.dirt=saved_dirt
+        if v.headlights!=lights_before: ui.perform("Light")
         v.freeze=true
         v.linear_velocity=Vector3.ZERO
     ui.perform("Porter")

@@ -40,6 +40,7 @@ func _ready() -> void:
     check(j.delivery and w.career.target=="Town","milk pickup and GPS")
     ui.perform("Mount")
     check(w.rider.mounted,"ride to town")
+    check(w.rider.travel_speed(false)==7.0 and w.rider.travel_speed(true)==11.0,"horse trot and gallop")
     w.online.connected=true
     ui.perform("Ride")
     check(w.household.near("Plot"),"no online teleport")

@@ -143,14 +143,20 @@ func mount() -> void:
 func held(index: int, key: Key) -> float:
     return 1.0 if buttons[index].button_pressed or Input.is_physical_key_pressed(key) else 0.0
 
+func travel_speed(running: bool) -> float:
+    if mounted:
+        return 11.0 if running else 7.0
+    return 7.5 if running else 4.5
+
 func _physics_process(delta: float) -> void:
     if not walking or locked or get_viewport().gui_get_focus_owner() is LineEdit:
         return
     heading += (held(0, KEY_A) - held(3, KEY_D)) * delta * 2.3
     rotation.y = heading
-    var speed := (held(1, KEY_W) - held(2, KEY_S)) * (11.0 if mounted else (7.5 if sprint or Input.is_physical_key_pressed(KEY_SHIFT) else 4.5)) * stamina
+    var pace := travel_speed(sprint or Input.is_physical_key_pressed(KEY_SHIFT)) * stamina
+    var speed := (held(1, KEY_W) - held(2, KEY_S)) * pace
     var stick: Vector2 = joystick.axis
-    var movement := Vector3(stick.x,0,stick.y) * (11.0 if mounted else (7.5 if sprint else 4.5))*stamina
+    var movement := Vector3(stick.x,0,stick.y) * pace
     if stick.length()<0.01: movement = Vector3(0,0,-speed)
     var direction := basis * movement
     velocity.x = direction.x

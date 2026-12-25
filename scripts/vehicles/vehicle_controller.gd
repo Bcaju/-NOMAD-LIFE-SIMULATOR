@@ -220,7 +220,10 @@ func _physics_process(delta: float) -> void:
         keyboard_clutch, mobile_controls.clutch
     )
 
+    var before_damage:float=transmission.damage
     transmission.tick(self,delta,gas)
+    if transmission.damage>before_damage:
+        condition.health=maxf(0,condition.health-(transmission.damage-before_damage)*0.65)
     motor.throttle = gas
     motor.clutch = clutch_input
 

@@ -6,6 +6,7 @@ var resume := false
 var waiting := false
 var slot:=""
 var career:=Button.new()
+var avatar:=OptionButton.new()
 var free_mode:=Button.new()
 const SLOTS=preload("res://scripts/steppe/journey.gd").SLOTS
 var start := Button.new()
@@ -24,7 +25,7 @@ func _ready() -> void:
     center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
     add_child(center)
     center.add_child(column)
-    column.add_theme_constant_override("separation",12)
+    column.add_theme_constant_override("separation",8)
     var icon := TextureRect.new()
     icon.texture = preload("res://assets/nomad.svg")
     icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -32,16 +33,28 @@ func _ready() -> void:
     icon.custom_minimum_size.y = 76
     column.add_child(icon)
     var title := Label.new()
-    title.text = "NOMAD LIFE   /   0.54"
+    title.text = "NOMAD LIFE   /   0.55"
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     title.add_theme_font_size_override("font_size",38)
     title.modulate = Color("#ffd082")
     column.add_child(title)
     var lang := Button.new()
     lang.text = "Монгол  /  English"
+    column.add_child(avatar)
+    avatar.add_item("Малчин   /   Эрэгтэй")
+    avatar.add_item("Малчин   /   Эмэгтэй")
+    avatar.visible=not FileAccess.file_exists(SLOTS.career)
+    avatar.custom_minimum_size.y=40
     for button in [career,free_mode,start,load_game,lang]:
         column.add_child(button)
-        button.custom_minimum_size.y = 42
+        button.custom_minimum_size.y = 44
+        var skin:=StyleBoxFlat.new()
+        skin.set_corner_radius_all(11)
+        skin.bg_color=Color("#216955") if button==career else Color("#203e4d")
+        button.add_theme_stylebox_override("normal",skin)
+        var hover:=skin.duplicate()
+        hover.bg_color=skin.bg_color.lightened(0.12)
+        button.add_theme_stylebox_override("hover",hover)
     career.pressed.connect(select_slot.bind("career"))
     free_mode.pressed.connect(select_slot.bind("free"))
     start.pressed.connect(begin.bind(false))
@@ -62,6 +75,8 @@ func switch_language() -> void:
 
 func translate_menu() -> void:
     var mn := language=="mn"
+    avatar.set_item_text(0,"Малчин   /   Эрэгтэй" if mn else "Herder   /   Male")
+    avatar.set_item_text(1,"Малчин   /   Эмэгтэй" if mn else "Herder   /   Female")
     career.text=("Малчны амьдрал" if mn else "Career") + (("   •   Үргэлжлүүлэх" if mn else "   •   Continue") if FileAccess.file_exists(SLOTS.career) else "   •   ₮10,000")
     free_mode.text="Чөлөөт горим   •   Бүх машин" if mn else "Free mode   •   All vehicles"
     start.text="Хуучин горим   •   Шинээр" if mn else "Classic   •   New"
@@ -85,6 +100,7 @@ func begin(saved: bool) -> void:
 
 func open_world() -> void:
     var tree := get_tree()
+    tree.set_meta("avatar_female",avatar.selected==1)
     tree.set_meta("resume_auto",resume)
     if slot!="": tree.set_meta("nomad_slot",slot)
     if tree.change_scene_to_file(SCENE) != OK:

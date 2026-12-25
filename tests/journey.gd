@@ -25,6 +25,13 @@ func _ready() -> void:
     var ui=w.drive_hud
     var sites=w.career.SITES
     for i in 10: await get_tree().physics_frame
+    check(is_equal_approx(sites.Plot.distance_to(sites.Town),15000.0),"new valley is 15 km from town")
+    check(w.terrain.chunks.has(w.terrain.get_chunk_position(w.rider.position)) and w.rider.position.y> -60,"valley ground streams")
+    check(w.drive_hud.handset.net.cell(sites.Plot)==0,"remote valley is offline")
+    check(w.pasture.grazing.size()>=17 and w.pasture.joints[0].size()==4,"animated flock and mount")
+    ui.perform("Pack")
+    check(ui.sheet.visible and ui.sheet_title.text.contains("20 L"),"inventory can summary")
+    ui.perform("Close")
     check(w.life.cash==10000 and w.life.herd==5 and w.career.data.animals==[3,1,1,0],"career starting assets")
     check(w.rider.walking and v.parked and w.rider.camera.current and not j.owns_car(),"on foot without car")
     check(w.camp.visible and w.household.s.Barn and j.place==[j.BARN,j.NONE],"ger, barn and empty 20L")
@@ -33,6 +40,16 @@ func _ready() -> void:
     check(j.delivery and w.career.target=="Town","milk pickup and GPS")
     ui.perform("Mount")
     check(w.rider.mounted,"ride to town")
+    check(w.rider.travel_speed(false)==7.0 and w.rider.travel_speed(true)==11.0,"horse trot and gallop")
+    w.online.connected=true
+    ui.perform("Ride")
+    check(w.household.near("Plot"),"no online teleport")
+    w.online.connected=false
+    ui.perform("Ride")
+    check(w.household.near("Town") and w.rider.mounted and w.life.clock>=20,"mounted trip to town")
+    ui.perform("Ride")
+    check(w.household.near("Plot"),"mounted return")
+    ui.perform("Ride")
     ui.perform("Mount")
     w.rider.position=w.ground(sites.Garage)+Vector3(2,0.3,0)
     w.rider.velocity=Vector3.ZERO
@@ -42,6 +59,11 @@ func _ready() -> void:
     check(not j.owns_car() and w.life.cash==10000,"no free trial in career")
     ui.perform("UAZ-469")
     check(j.owns_car() and w.life.cash==5000,"buy first vehicle at garage")
+    ui.perform("Key")
+    ui.perform("Exit")
+    check(j.locked() and w.rider.walking,"locked door blocks entry")
+    ui.perform("Key")
+    check(not j.locked(),"key unlock")
     ui.perform("Exit")
     check(not w.rider.walking and not v.parked,"enter purchased vehicle")
     v.motor.stop_engine()
@@ -85,6 +107,7 @@ func _ready() -> void:
     check(w.life.cash==2900 and w.journey.litres==[16.0,40.0] and w.career.data.fleet==1,"career stock and money persist")
     check(w.rider.walking and w.rider.mounted and w.rider.camera.current,"mounted resume")
     check(w.journey.delivery,"pending delivery resumes")
+    check(w.household.near("Plot") and w.rider.position.z>14900 and w.vehicle.position.z>14800,"valley coordinates survive reload")
     w.rider.position=w.ground(w.career.SITES.Town)
     w.journey.milk_run()
     w.journey.milk_run()
@@ -93,6 +116,21 @@ func _ready() -> void:
     await get_tree().process_frame
     w=spawn("free")
     check(w.career.data.model==6 and w.journey.litres==[0.0,0.0],"free slot isolated")
+    check(w.career.SITES.Plot==Vector2(85,-160),"map coordinates isolated per slot")
+    Settings.values.performance_mode=true
+    w.terrain.update_chunks(w.vehicle.position)
+    check(w.terrain.chunks.size()==9,"potato terrain budget")
+    Settings.values.performance_mode=false
+    var cfg:=ConfigFile.new()
+    var path:String="user://nomad_career.cfg"
+    cfg.load(path)
+    cfg.erase_section_key("journey","valley")
+    cfg.set_value("journey","location",Vector2(85,-153))
+    cfg.save(path)
+    w.queue_free()
+    await get_tree().process_frame
+    w=spawn("career")
+    check(w.career.SITES.Plot==Vector2(85,-160) and w.household.near("Plot"),"pre-valley career keeps old homestead")
     w.queue_free()
     for i in 3: await get_tree().process_frame
     get_tree().quit(failures)

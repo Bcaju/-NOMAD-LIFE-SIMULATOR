@@ -26,10 +26,12 @@ var elapsed := 0.0
 var prius = preload("res://scripts/vehicles/prius_cabin.gd").new()
 var fleet = preload("res://scripts/vehicles/fleet_cabin.gd").new()
 var models = preload("res://scripts/vehicles/bodies.gd").new()
+var nearby:Button
 var can_index:=0
 var testing := -1
 var last_open := false
 const TITLES := {
+    "Pack":"Үүргэвч","Key":"Түлхүүр","Ride":"Мориор явах","Context":"Үйлдэл",
     "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
     "hand":"Гартаа авах","load":"Машинд ачих","store":"Амбаарт тавих","fill":"Дүүргэх","pour":"Машинд юүлэх","buy":"Сав авах",
     "Phone":"Утас",
@@ -135,6 +137,8 @@ func setup(world) -> void:
     button(walk,"Run","Run")
     button(walk,"Jump","Jump")
     cabin = button(walk,"Horse","Horse")
+    nearby=button(compact,"Context","Context",165)
+    anchor(nearby,Control.PRESET_CENTER_BOTTOM,-102,-157,204,52)
     add_child(sheet)
     sheet.add_theme_stylebox_override("panel",style(Color("#10202bfa"),Color("#668596")))
     anchor(sheet,Control.PRESET_CENTER,-314,-158,628,316)
@@ -177,6 +181,14 @@ func show_page(page:String) -> void:
     sheet_title.text = title(page)
     var keys := ["Drive","Garage","Jobs","World","V7","Phone","Map","Controls","Recover","Supplies","Close"]
     if page=="Menu" and w.rider.walking: keys=["Outfit","Jobs","World","V7","Phone","Map","Controls","Garage","Supplies","Mount","Save","Close"]
+    if page=="Menu":
+        keys.insert(2,"Pack")
+        if w.rider.walking: keys.insert(3,"Key")
+        if w.rider.mounted: keys.insert(1,"Ride")
+    if page=="Pack":
+        var s:Dictionary=w.household.s
+        sheet_title.text="Үүргэвч   •   ₮%d\nХүнс %d     Өвс %d     Түлээ %d     Сүү %d     Ноос %d\n%s     /     %s"%[w.life.cash,w.career.data.food,s.hay,s.wood,s.milk,s.wool,w.journey.describe(0),w.journey.describe(1)]
+        keys=["Supplies","Outfit","Phone","Back","Close"]
     if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
     if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Wash","Back"]
     if page=="Panels": keys=["Door","Hood","Boot","Paint","Plate","Back"]
@@ -212,11 +224,14 @@ func perform(action:String) -> void:
     if action=="Menu" or action=="Back":
         show_page("Menu")
         return
+    if action=="Context":
+        action=w.journey.context()
+        if action=="": return
     if action in ["20 L","40 L"]:
         can_index=int(action=="40 L")
         show_page("Supplies")
         return
-    if action in ["Drive","Garage","Jobs","Panels","Outfit","Supplies"]:
+    if action in ["Drive","Garage","Jobs","Panels","Outfit","Supplies","Pack"]:
         show_page(action)
         return
     sheet.hide()
@@ -226,6 +241,10 @@ func perform(action:String) -> void:
         return
     if action in ["Pump GPS","Barn GPS"]:
         w.household.at("Fuel" if action=="Pump GPS" else "Plot")
+        refresh()
+        return
+    if action in ["Key","Ride"]:
+        w.tell(w.journey.switch_lock() if action=="Key" else w.journey.ride_route())
         refresh()
         return
     if action=="Milk run":
@@ -320,6 +339,12 @@ func refresh() -> void:
     camera.visible = not w.household.inside
     camera.text = ("3P" if w.rider.first_person else "1P") if walking else title("Camera")
     enter.text = title("Enter" if walking else "Exit")
+    var context:String=w.journey.context()
+    nearby.visible=context!="" and w.actor_speed()<0.55 and (walking or context=="Supplies") and not w.household.inside
+    nearby.text=title(context)
+    if context=="Ride": nearby.text="Сум руу • 2 цаг" if w.household.near("Plot",32) else "Гэр рүү • 2 цаг"
+    if context=="Key": nearby.text="Түгжээ тайлах" if w.journey.locked() else "Машин түгжих"
+    if context=="Milk run": nearby.text="Сүү хүргэх" if w.journey.delivery else "Сүү авах  •  ₮2500"
     walk.visible = walking
     cabin.text = title("Ger" if w.household.inside or (w.career.data.camp and w.household.near("Plot") and not w.rider.mounted) else "Horse")
     cluster.visible = not walking

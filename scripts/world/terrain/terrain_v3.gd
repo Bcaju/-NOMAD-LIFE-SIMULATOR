@@ -61,7 +61,7 @@ func _ready() -> void:
     ))
 
     print("TERRAIN V3 READY")
-    print("Map: 20000 x 20000 meters")
+    print("Map: 20000 x 26000 meters")
 
 func road_center(z: float) -> float:
     return (
@@ -113,6 +113,13 @@ func terrain_height(x: float, z: float) -> float:
         var start_x := road_center(-40)
         var start_grade := mountains.get_noise_2d(start_x,-40)*35.0+hills.get_noise_2d(start_x,-40)*4.0
         height = lerpf(start_grade,height,smoothstep(12,30,start_distance))
+    # Flat ground for the valley camp, with a smooth join to the trunk road.
+    var valley:=Vector2(x-24,z-14905).length()
+    if valley<86:
+        var grade:=mountains.get_noise_2d(24,14905)*35.0+hills.get_noise_2d(24,14905)*4.0
+        height=lerpf(grade,height,smoothstep(31,86,valley))
+    if z>10000:
+        height+=smoothstep(10000,10500,z)*smoothstep(85,350,absf(x))*maxf(0.0,0.52+mountains.get_noise_2d(x,z))*110
     return height
 
 func _process(_delta: float) -> void:
@@ -138,8 +145,9 @@ func update_chunks(pos: Vector3) -> void:
         Settings.values["render_distance"]
     )
 
+    if OS.has_feature("mobile"): distance=minf(distance,360.0)
     if Settings.values["performance_mode"]:
-        distance = 150.0
+        distance = 100.0
 
     var radius := clampi(
         ceili(distance / CHUNK_SIZE), 1, 9
@@ -151,6 +159,9 @@ func update_chunks(pos: Vector3) -> void:
     if center == previous_chunk and radius == previous_radius and quality == previous_quality:
         return
 
+    if previous_quality!=quality and (previous_quality==0 or quality==0):
+        for previous in chunks.values(): previous.queue_free()
+        chunks.clear()
     previous_chunk = center
     previous_radius = radius
     previous_quality = quality
@@ -162,7 +173,7 @@ func update_chunks(pos: Vector3) -> void:
             if x < 0 or x >= CHUNK_COUNT:
                 continue
 
-            if z < 0 or z >= CHUNK_COUNT:
+            if z < 0 or z >= CHUNK_COUNT+60:
                 continue
 
             var key := Vector2i(x, z)
@@ -220,7 +231,7 @@ func create_chunk(key: Vector2i, resolution: int) -> StaticBody3D:
     body.add_child(collision)
 
     add_child(body)
-    decorate_chunk(body, key)
+    if not Settings.values.performance_mode: decorate_chunk(body, key)
 
     return body
 

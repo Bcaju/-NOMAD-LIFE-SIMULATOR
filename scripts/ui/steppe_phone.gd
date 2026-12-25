@@ -82,8 +82,10 @@ func paint() -> void:
             path.append(Vector2(9+j*14,342+i*44+sin(j*0.48+i)*26+cos(j*1.35)*8))
         path.append(Vector2(317,535))
         panel.draw_colored_polygon(path,[Color("#294e62"),Color("#1f424a"),Color("#112b35")][i])
+    panel.draw_circle(Vector2(163,13),4,Color("#020912"))
     panel.draw_line(Vector2(108,543),Vector2(218,543),Color.WHITE,3,true)
     if page!="home": return
+    panel.draw_circle(Vector2(271,333),24,Color("#f9c67755"))
     for i in 6:
         var p:=Vector2(91+144*(i%2),101+111*floori(i/2.0))
         panel.draw_style_box(hud.style(Color(COLORS[i]),Color("#ffffff33")),Rect2(p-Vector2.ONE*31,Vector2.ONE*62))

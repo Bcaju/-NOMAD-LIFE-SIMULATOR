@@ -183,7 +183,7 @@ func load_location(config: ConfigFile) -> void:
     var yaw = config.get_value("steppe", "yaw", 0.0)
     if not point is Vector2 or not point.is_finite():
         return
-    if absf(point.x) > 9994 or absf(point.y) > 9994 or not yaw is float or not is_finite(yaw):
+    if absf(point.x) > 9994 or point.y < -9994 or point.y > 15994 or not yaw is float or not is_finite(yaw):
         return
     var spawn := ground(point) + Vector3.UP * 1.5
     terrain.update_chunks(spawn)

@@ -16,6 +16,9 @@ func _ready() -> void:
     if OS.get_environment("NOMAD_TEST")!="1":
         get_tree().quit(1)
         return
+    var old_path:="user://steppe_auto.cfg"
+    var existing:=FileAccess.file_exists(old_path)
+    var old_bytes:=FileAccess.get_file_as_bytes(old_path) if existing else PackedByteArray()
     var w=spawn("career")
     var v=w.vehicle
     var j=w.journey
@@ -67,7 +70,8 @@ func _ready() -> void:
     check(j.place==[j.BARN,j.BARN] and is_equal_approx(v.mass,j.base_mass),"unload at barn")
     j.start_walk(sites.Plot+Vector2(0,7),true)
     v.save_vehicle()
-    check(FileAccess.file_exists(j.SLOTS.career) and not FileAccess.file_exists("user://steppe_auto.cfg"),"separate profile")
+    check(FileAccess.file_exists(j.SLOTS.career) and FileAccess.file_exists(old_path)==existing,"separate profile")
+    if existing: check(old_bytes==FileAccess.get_file_as_bytes(old_path),"classic autosave byte-for-byte intact")
     w.queue_free()
     await get_tree().process_frame
     w=spawn("free")

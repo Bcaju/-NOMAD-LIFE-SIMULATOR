@@ -4,6 +4,7 @@ var stars := MultiMeshInstance3D.new()
 var spray := CPUParticles3D.new()
 var mud := StandardMaterial3D.new()
 var water := StandardMaterial3D.new()
+var dust:=StandardMaterial3D.new()
 var bike := Node3D.new()
 
 func setup(world) -> void:
@@ -35,6 +36,10 @@ func setup(world) -> void:
     var drop := BoxMesh.new()
     drop.size = Vector3.ONE * 0.09
     spray.mesh = drop
+    dust.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+    dust.albedo_color=Color(0.74,0.59,0.41,0.22)
+    spray.local_coords=false
+    spray.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     mud.albedo_color = Color.SADDLE_BROWN
     water.albedo_color = Color.LIGHT_BLUE
     world.vehicle.add_child(bike)
@@ -64,8 +69,12 @@ func update(world, detailed: bool) -> void:
     stars.position = world.actor().position
     var wet := Vector2(p.x,p.z).distance_to(Vector2(-120,220)) < 23 or (absf(p.x + 360 - 12 * sin(p.z * 0.015)) < 4 and absf(p.z) < 400 and absf(p.z) > 4)
     spray.position = p - car.basis.z * 1.5
-    spray.mesh.material = water if wet else mud
-    spray.emitting = detailed and (wet or car.surface_name == "MUD") and car.linear_velocity.length() > 2
+    var loose:bool=not wet and car.surface_name in ["DIRT","SAND"] and not preload("res://scripts/world/surfaces/surface_profile.gd").paved(p.x,p.z) and world.life.weather()==0
+    spray.mesh.material=water if wet else (dust if loose else mud)
+    spray.scale_amount_min=1.6 if loose else 0.5
+    spray.scale_amount_max=3.2 if loose else 1.2
+    spray.gravity=Vector3(0.52,0.15,0.08) if loose else Vector3.DOWN*9.8
+    spray.emitting=detailed and (wet or loose or car.surface_name=="MUD") and car.linear_velocity.length()>(5 if loose else 2) and (car.rear_left.is_in_contact() or car.rear_right.is_in_contact())
     var motorcycle: bool = world.career.data.model == 5
     bike.visible = motorcycle
     car.get_node("Visual").visible = not motorcycle and world.career.data.model not in ([1,2,3,4,6] if "drive_hud" in world else [3,4,6])

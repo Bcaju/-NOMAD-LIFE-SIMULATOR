@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec3 paint : source_color = vec3(0.82,0.74,0.61);
+uniform float compression = 0.0;
 uniform float dirt = 0.0;
 uniform float lamps = 0.0;
 uniform float braking = 0.0;
@@ -16,6 +17,12 @@ float grain(vec2 p) {
 }
 
 void vertex(){
+    if (compression > 0.0) {
+        vec3 up = vec3(MODEL_MATRIX[0].y, MODEL_MATRIX[1].y, MODEL_MATRIX[2].y);
+        float load = smoothstep(.31,.403,-dot(up,VERTEX));
+        VERTEX += up*load*compression;
+        VERTEX.x *= 1.0+load*compression*2.2;
+    }
     local=VERTEX;
     wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 }
@@ -33,7 +40,8 @@ void fragment(){
     if (id==1){
         base=paint*(.88+.12*smoothstep(.04,.72,local.y));
         glow=sky*(.055+edge*.24);
-        rough=.26;
+        rough=.21;
+        METALLIC=.22;
     } else if (id==2){
         base=vec3(.012,.022,.032);
         float horizon=smoothstep(.02,.23,r.y+.047*sin(16.*r.x)+.025*cos(39.*r.z));

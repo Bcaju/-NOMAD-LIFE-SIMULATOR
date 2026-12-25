@@ -68,6 +68,7 @@ func assemble() -> void:
             dials.insert(i,p)
             oval(self,p,Vector3(radius*2,radius*2,0.025),BLACK)
             ring(self,p,radius,0.006,CHROME if luxury or classic else GUN)
+    if not bike: fit_hands(0.177 if truck else 0.164)
     for part in [self,wheel,lever]: batch(part)
 
 func vents(center:Vector3,width:float,vertical:=false) -> void:
@@ -243,5 +244,13 @@ func _process(delta:float) -> void:
         assemble()
     car.get_node("Cockpit").hide()
     wheel.rotation.z = lerpf(wheel.rotation.z,car.steering*(0.35 if model==5 else 5.22),1-exp(-delta*13))
-    lever.rotation.z = lerpf(lever.rotation.z,car.motor.gear*0.065,1-exp(-delta*10))
+    update_hands()
+    var gear:int=car.motor.gear
+    var gate:=Vector2.ZERO
+    if car.transmission.automatic:
+        gate.y=-0.29+car.transmission.ranges().find(car.transmission.selector)*0.117
+    elif gear!=0:
+        gate=Vector2(-0.24 if gear<0 else (0.17 if gear<=2 else -0.045),-0.19 if gear>0 and gear%2 else 0.19)
+    lever.rotation.z=lerpf(lever.rotation.z,gate.x,1-exp(-delta*12))
+    lever.rotation.x=lerpf(lever.rotation.x,gate.y,1-exp(-delta*12))
     overlay.queue_redraw()

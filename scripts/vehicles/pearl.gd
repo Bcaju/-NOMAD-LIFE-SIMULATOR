@@ -38,6 +38,10 @@ func finish(parent:Node3D) -> void:
         mat.albedo_color=Color("#5997b4") if second_gen and col==WHITE else col
         mat.roughness=0.18 if col in [GLASS,LENS,METAL] else 0.39
         mat.metallic=0.53 if col==METAL else 0.12
+        if col==WHITE:
+            mat.metallic=0.31
+            mat.roughness=0.23
+        if col==GLASS: mat.metallic=0.52
         mat.emission_enabled=true
         mat.emission=mat.albedo_color
         mat.emission_energy_multiplier=0.63 if col in [RED,LENS] else 0.17

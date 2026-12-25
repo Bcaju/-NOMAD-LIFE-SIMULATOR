@@ -64,10 +64,28 @@ func build_town() -> void:
             block(self, point + Vector3.UP * 1.6, Vector3(7, 3.2, 5), Color.BURLYWOOD)
             block(self, point + Vector3.UP * 3.3, Vector3(8, 0.4, 6), Color.TEAL)
             block(self, point + Vector3(0, 1.3, 2.55), Vector3(3.6, 2.6, 0.2), Color.DARK_SLATE_GRAY)
+    var pine:=CylinderMesh.new()
+    pine.top_radius=0.055
+    pine.bottom_radius=1.74
+    pine.radial_segments=9
+    pine.height=4.7
+    pine.material=StandardMaterial3D.new()
+    pine.material.albedo_color=Color("#395b42")
+    var crowns:=MultiMesh.new()
+    crowns.transform_format=MultiMesh.TRANSFORM_3D
+    crowns.mesh=pine
+    crowns.instance_count=64
     for i in range(32):
         var p := ground(Vector2(-500 + (i % 8) * 10, 8 + floori(i / 8.0) * 14 + sin(i) * 4))
         block(self, p + Vector3.UP * 2, Vector3(0.5, 4, 0.5), Color.SADDLE_BROWN)
-        block(self, p + Vector3.UP * 4, Vector3(3, 5, 3), Color.DARK_OLIVE_GREEN)
+        var height:=0.93+0.19*cos(i*3.7)
+        for layer in 2:
+            var scale_factor:=height*(1-0.24*layer)
+            crowns.set_instance_transform(i*2+layer,Transform3D(Basis(Vector3.UP,i*0.6).scaled(Vector3.ONE*scale_factor),p+Vector3.UP*(3.55+layer*1.99)*height))
+    var forest:=MultiMeshInstance3D.new()
+    forest.multimesh=crowns
+    forest.visibility_range_end=195
+    add_child(forest)
     block(self, Vector3(-360, -2.65, 0), Vector3(28, 0.3, 7), Color.SADDLE_BROWN)
     for i in range(5):
         var bot := Node3D.new()
@@ -77,8 +95,21 @@ func build_town() -> void:
         traffic.append(bot)
     add_child(camp)
     camp.position = ground(career.SITES.Plot)
-    block(camp, Vector3.UP, Vector3(5, 2, 5), Color.IVORY)
-    block(camp, Vector3.UP * 2.3, Vector3(4, 0.7, 4), Color.WHEAT)
+    for spec in [[1.0,2.0,2.9,2.9],[2.55,1.1,2.92,0.59],[0.36,0.095,2.92,2.92],[1.73,0.095,2.92,2.92],[3.1,0.15,0.66,0.66]]:
+        var ger:=MeshInstance3D.new()
+        var fabric:=CylinderMesh.new()
+        fabric.height=spec[1]
+        fabric.bottom_radius=spec[2]
+        fabric.top_radius=spec[3]
+        fabric.radial_segments=32
+        fabric.material=StandardMaterial3D.new()
+        fabric.material.albedo_color=Color("#f0e5c9") if spec[1]>1 else Color("#345165")
+        ger.mesh=fabric
+        ger.position.y=spec[0]
+        ger.visibility_range_end=150
+        camp.add_child(ger)
+    block(camp,Vector3(0,0.85,2.91),Vector3(1.1,1.7,0.13),Color("#ac4e24"))
+    block(camp,Vector3(0.88,3.44,0),Vector3(0.13,1.46,0.13),Color("#45494d"))
     for i in range(4):
         var animal := Node3D.new()
         add_child(animal)
@@ -87,8 +118,11 @@ func build_town() -> void:
         var tint: Color = [Color.GRAY,Color.BROWN,Color.BLACK,Color.TAN][i]
         block(animal, Vector3.UP * 0.8, Vector3(0.7, 0.75, 1.6), tint)
         block(animal, Vector3(0, 1.22, 0.8), Vector3(0.45, 0.7, 0.45), tint)
-        for z in [-0.5, 0.5]:
-            block(animal, Vector3(0, 0.26, z), Vector3(0.4, 0.55, 0.2), tint)
+        for side in [-1,1]:
+            for z in [-0.51,0.51]:
+                block(animal,Vector3(side*0.228,0.27,z),Vector3(0.132,0.57,0.15),tint)
+            block(animal,Vector3(side*0.225,1.54,0.78),Vector3(0.155,0.105,0.095),tint)
+        block(animal,Vector3(0,1.16,1.063),Vector3(0.37,0.234,0.182),tint.darkened(0.36))
         animal.scale = Vector3.ONE * scale_factor
         animals.append(animal)
     for i in range(32):
@@ -235,11 +269,16 @@ func _process(delta: float) -> void:
         if $UAZ.surface_name == "ROCK" and vehicle.linear_velocity.length() > 21: d.flat = true
         if last_track.distance_to(vehicle.position) > 1 and not Settings.values.performance_mode:
             last_track = vehicle.position
-            for side in [-1,1]:
+            for hub in [vehicle.rear_left,vehicle.rear_right]:
+                if not hub.is_in_contact(): continue
+                var p:Vector3=hub.get_contact_point()
+                if preload("res://scripts/world/surfaces/surface_profile.gd").paved(p.x,p.z): continue
                 var mark := tracks[track_index]
-                var p: Vector3 = vehicle.position + vehicle.basis.x * side * 0.85 - vehicle.basis.z * 1.5
-                mark.position = ground(Vector2(p.x,p.z)) + Vector3.UP * 0.04
-                mark.rotation = vehicle.rotation
+                var up:Vector3=hub.get_contact_normal()
+                var right:=up.cross(vehicle.global_basis.z)
+                if right.length_squared()<0.01: continue
+                right=right.normalized()
+                mark.global_transform=Transform3D(Basis(right,up,right.cross(up)),p+up*0.019)
                 mark.show()
                 track_index = (track_index + 1) % tracks.size()
     career.apply_car()
@@ -259,6 +298,18 @@ func climate() -> void:
     var sky: ProceduralSkyMaterial = $World/WorldEnvironment.environment.sky.sky_material
     sun_time = fmod(life.clock / 240.0 + 0.35, 1)
     var brightness := smoothstep(0.18,0.32,minf(sun_time,1.0 - sun_time))
+    if not Settings.values.performance_mode and sky.sky_cover==null:
+        var clouds:=NoiseTexture2D.new()
+        clouds.width=512
+        clouds.height=256
+        clouds.seamless=true
+        clouds.noise=FastNoiseLite.new()
+        clouds.noise.frequency=0.017
+        clouds.color_ramp=Gradient.new()
+        clouds.color_ramp.offsets=PackedFloat32Array([0.48,0.64,0.84])
+        clouds.color_ramp.colors=PackedColorArray([Color(0.56,0.65,0.73,0),Color(0.72,0.78,0.85,0.56),Color(1,1,1,0.92)])
+        sky.sky_cover=clouds
+    sky.sky_cover_modulate=Color(1,0.54,0.33).lerp(Color.WHITE,brightness)*Color(brightness,brightness,brightness,0 if Settings.values.performance_mode else 0.83)
     sky.sky_top_color = Color("#050a19").lerp(Color("#3075bf"), brightness)
     sky.sky_horizon_color = Color("#10142a").lerp(Color("#e98860"),brightness).lerp(Color("#c5daf0"),brightness * brightness)
     $World/Sun.rotation_degrees.x = -360.0 * fmod(life.clock / 240.0 + 0.1, 1)
@@ -292,6 +343,15 @@ func build_service(site:String, p:Vector3) -> void:
                 block(self,p+Vector3(side*2.3,0.75+i*0.8,3.12),Vector3(4,0.06,0.06),Color.LIGHT_SLATE_GRAY)
     block(self,p+Vector3.UP*height,Vector3(10.5,0.64,6.5),accent)
     var sign := Label3D.new()
+    if site=="Town":
+        for x in [-2.3,2.3]:
+            block(self,p+Vector3(x,1.91,3.18),Vector3(3.81,1.68,0.07),Color("#517588"))
+            block(self,p+Vector3(x,2.94,3.58),Vector3(4.16,0.16,1.17),accent)
+    if site=="Garage":
+        for x in [-2.3,2.3]:
+            block(self,p+Vector3(x,3.53,3.14),Vector3(1.88,0.095,0.136),Color.LIGHT_YELLOW)
+    if site=="Fuel":
+        block(self,p+Vector3(0,height-0.34,3.24),Vector3(10.5,0.14,0.09),Color.WHITE)
     sign.text = {"Town":"STORE","Fuel":"FUEL","Garage":"GARAGE"}[site]
     sign.position = p+Vector3(0,height,3.3)
     sign.font_size = 48

@@ -33,6 +33,9 @@ func part(body: Node3D,p: Vector3,size_: Vector3,tint: Color,angle:=0.0) -> void
     world.block(body,p,size_,tint)
     var mesh: MeshInstance3D = body.get_child(-1)
     mesh.rotation_degrees.x = angle
+    if tint==Color.WHITE or tint==CHROME:
+        mesh.mesh.material.metallic=0.32
+        mesh.mesh.material.roughness=0.25
     if tint==GLASS:
         mesh.mesh.material.metallic = 0.45
         mesh.mesh.material.roughness = 0.18
@@ -46,6 +49,12 @@ func truck(b: Node3D) -> void:
     part(b,Vector3(0,0.92,-2.51),Vector3(2,0.55,0.11),Color.WHITE)
     part(b,Vector3(0,0.58,2.39),Vector3(1.24,0.34,0.08),DARK)
     for side in [-1,1]:
+        for j in 3:
+            part(b,Vector3(side*0.787,0.51+j*0.083,2.434),Vector3(0.35,0.024,0.025),CHROME)
+            part(b,Vector3(side*1.006,0.759+j*0.141,-0.94),Vector3(0.021,0.038,3.04),Color.WHITE)
+        part(b,Vector3(side*0.971,0.938,1.1),Vector3(0.047,0.055,0.204),DARK)
+        part(b,Vector3(side*0.465,1.095,2.23),Vector3(0.62,0.026,0.048),DARK)
+        part(b,Vector3(side*0.921,0.765,2.431),Vector3(0.064,0.213,0.039),Color.ORANGE)
         part(b,Vector3(side*0.95,0.92,-0.94),Vector3(0.1,0.55,3.2),Color.WHITE)
         for z in [-2.38,-0.93,0.53]:
             part(b,Vector3(side,0.91,z),Vector3(0.03,0.6,0.09),CHROME)

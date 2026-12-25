@@ -56,6 +56,12 @@ func _ready() -> void:
         part("TailLight", Vector3(x, 0.45, -2.17),
             Vector3(0.18, 0.24, 0.05), Color("#ad2118"))
 
+    for side in [-1,1]:
+        part("MirrorArm",Vector3(side*1.01,1.12,1.81),Vector3(0.23,0.031,0.039),metal_color)
+        part("Mirror",Vector3(side*1.13,1.238,1.81),Vector3(0.155,0.261,0.06),metal_color)
+        part("Step",Vector3(side*1.021,-0.029,0),Vector3(0.18,0.061,1.94),metal_color)
+        for z in [0.22,1.56]:
+            part("Latch",Vector3(side*0.987,0.883,z),Vector3(0.061,0.045,0.162),metal_color)
     # Interior viewpoint
     interior_camera = Camera3D.new()
     interior_camera.position = Vector3(0.43, 1.48, 0.75)
@@ -77,7 +83,8 @@ func part(
 
     var material := StandardMaterial3D.new()
     material.albedo_color = color
-    material.roughness = 0.75
+    material.roughness = 0.14 if color==glass_color else 0.48
+    material.metallic=0.38 if color==glass_color else 0.21
 
     instance.mesh = mesh
     instance.material_override = material

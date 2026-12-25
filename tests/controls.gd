@@ -46,6 +46,11 @@ func _ready() -> void:
     var garage_height: float = w.terrain.terrain_height(12,-95)
     check(is_equal_approx(garage_height,w.terrain.terrain_height(8,-65)) and w.terrain.surface_at(20,-80)==0,"flat service area")
     check(not v.actions.visible and not v.get_node("HUD").visible and not w.get_node("ContractHUD").visible,"collapsed HUD")
+    Settings.values.small_hud=true
+    ui.refresh()
+    check(ui.gauge.custom_minimum_size.x==116 and not ui.gauge.text.contains("rpm"),"compact readout")
+    Settings.values.small_hud=false
+    ui.refresh()
     await capture("01-manual")
     check(ui.models.models.is_empty(),"defer unselected bodies")
     check(w.get_node("District").people.size()==4 and w.career.SITES.has("Wash"),"district pedestrians and wash bay")
@@ -142,7 +147,32 @@ func _ready() -> void:
         touch(7,p,false)
         check(tx.selector==tx.ranges()[i],"select hybrid "+tx.ranges()[i])
     tx.select_range(v,"P")
+    var mirror=ui.compact.get_node("RearMirror")
+    mirror._process(0.2)
+    check(mirror.visible and mirror.feed!=null and mirror.flip_h,"live cabin mirror")
+    check(not mirror.get_global_rect().intersects(ui.route.get_global_rect()),"rear feed clears route")
+    check(ui.prius.gloves.visible,"gloves on Prius wheel")
+    Settings.values.performance_mode=true
+    mirror._process(0.2)
+    check(not mirror.visible and mirror.feed==null,"release secondary render target")
+    Settings.values.performance_mode=false
+    mirror._process(0.2)
+    var audio52=v.get_node("EngineAudio")
+    tx.select_range(v,"D")
+    v.motor.throttle=0
+    audio52.mechanical(0.5,1)
+    check(audio52.electric_mix==1,"quiet hybrid drive")
+    v.motor.throttle=0.8
+    audio52.mechanical(0.5,1)
+    check(audio52.electric_mix==0,"hybrid petrol crossfade under load")
+    v.motor.throttle=0
+    tx.select_range(v,"P")
     await capture("05-cabin")
+    Settings.values.small_hud=true
+    ui.refresh()
+    await capture("17-compact")
+    Settings.values.small_hud=false
+    ui.refresh()
     var old_clock:float=w.life.clock
     w.life.clock=65
     ui.windshield._process(0.2)
@@ -393,6 +423,14 @@ func _ready() -> void:
         if idx!=4:
             var gauges:Array = ui.fleet.dial_values()
             check(gauges.size()==ui.fleet.dials.size() and gauges.size()==[4,2,2,0,0,2,2][idx],"cluster layout "+str(idx))
+            if idx in [1,6]:
+                var old_throttle:float=v.motor.throttle
+                v.motor.throttle=1
+                audio.revs=3200
+                audio.mechanical(0.5,1)
+                check(audio.spool>0.7,"diesel boost "+str(idx))
+                v.motor.throttle=old_throttle
+                check(ui.fleet.gloves.visible,"fleet driving gloves "+str(idx))
             if idx==0:
                 check(is_equal_approx(gauges[1][0],v.condition.fuel/v.condition.CAPACITY*100) and gauges[2][0]==v.condition.temperature and gauges[3][0]==v.condition.health,"UAZ auxiliary instruments")
             if idx in [1,2,5,6]:

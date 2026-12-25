@@ -18,6 +18,7 @@ const X := Vector3.RIGHT
 const Y := Vector3.UP
 var shader := ShaderMaterial.new()
 var st:SurfaceTool
+var tires:ShaderMaterial
 var wheels:Array[MeshInstance3D]=[]
 var panels := {}
 var car
@@ -138,12 +139,14 @@ func build(vehicle,world) -> void:
     begin()
     tire()
     var first:=finish(car.get_node("FrontLeft"),"TrailWheel")
+    tires=shader.duplicate()
+    first.material_override=tires
     wheels.append(first)
     for key in ["RearLeft","FrontRight","RearRight"]:
         var copy:=MeshInstance3D.new()
         copy.name="TrailWheel"
         copy.mesh=first.mesh
-        copy.material_override=shader
+        copy.material_override=tires
         car.get_node(key).add_child(copy)
         if key.ends_with("Right"): copy.rotation.y=PI
         wheels.append(copy)
@@ -180,6 +183,9 @@ func _process(_delta:float) -> void:
         if hub.is_in_contact():
             ground+=to_local(hub.get_contact_point()).y
             count+=1
+    var squash:=clampf(0.021+(2.2-float(car.transmission.pressure))*0.018,0.009,0.048)
+    tires.set_shader_parameter("compression",squash if count==4 else 0.0)
+    tires.set_shader_parameter("dirt",shader.get_shader_parameter("dirt"))
     contact.visible=count==4
     if count==4: contact.position.y=ground*0.25+0.026
     for key in panels:
@@ -314,6 +320,10 @@ func bonnet() -> void:
 
 func nose() -> void:
     # Recessed grille, stacked glass optics and parking indicators.
+    for s in [-1,1]:
+        soft(Vector3(s*0.841,0.64,1.681),Vector3(0.292,0.166,1.034),0.066,Color.WHITE,BODY)
+        tube(Vector3(s*0.389,0.179,2.448),Vector3(s*0.389,0.512,2.437),0.022,STEEL)
+    tube(Vector3(-0.389,0.512,2.437),Vector3(0.389,0.512,2.437),0.022,STEEL)
     soft(Vector3(0,0.426,2.153),Vector3(1.948,0.537,0.161),0.086,Color.WHITE,BODY)
     soft(Vector3(0,0.491,2.243),Vector3(1.087,0.395,0.065),0.057,SILVER,CHROME)
     soft(Vector3(0,0.491,2.273),Vector3(1.038,0.35,0.058),0.038,INK)

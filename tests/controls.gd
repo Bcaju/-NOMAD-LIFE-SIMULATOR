@@ -41,6 +41,8 @@ func _ready() -> void:
             await get_tree().create_timer(0.2).timeout
             await capture("00-home")
     home.language = "mn"
+    var sleeve = home.showroom.builder.f.meshes["sleeve"]
+    check(sleeve.get_aabb().size.y < 0.85,"sleeve excludes cached leg vertices")
     for page in ["garage","driver","mode","jobs","spawn"]:
         home.navigate(page)
         await get_tree().create_timer(0.21).timeout

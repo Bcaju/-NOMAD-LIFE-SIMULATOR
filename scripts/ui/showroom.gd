@@ -7,6 +7,7 @@ var vehicle := Node3D.new()
 var driver := Node3D.new()
 var clothing := {}
 var builder = preload("res://scripts/steppe/pasture.gd").new()
+var stage:MeshInstance3D
 var inspecting := false
 var drag := false
 var angle := -0.83
@@ -36,9 +37,9 @@ func _ready() -> void:
         light.light_energy = 1.45
     var forms = preload("res://scripts/steppe/forms.gd").new()
     for row in 3:
-        var diameter := 7.4-row*0.13
+        var diameter := 5.56-row*0.09
         forms.part("tube",Vector3(0,-0.125+row*0.05,0),Vector3(diameter,0.05,diameter),[Color("#101729"),Color("#439bff"),Color("#34435a")][row])
-    forms.finish(pivot,"stage")
+    stage = forms.finish(pivot,"stage")
     pivot.add_child(driver)
     var legs := []
     var arms := []
@@ -99,6 +100,14 @@ func show_vehicle(index:int) -> void:
         bodies.build_model(index)
         bodies.models[index].process_mode = Node.PROCESS_MODE_DISABLED
         bodies.models[index].show()
+    var shadow := MeshInstance3D.new()
+    var plane := PlaneMesh.new()
+    plane.size = Vector2(2.95,5.36)
+    shadow.mesh = plane
+    shadow.material_override = ShaderMaterial.new()
+    shadow.material_override.shader = preload("res://scripts/vehicles/lc80_shadow.gdshader")
+    shadow.position.y = 0.008-radius
+    vehicle.add_child(shadow)
     camera.current = true
     angle = -0.83
     set_driver(false)
@@ -108,7 +117,8 @@ func set_driver(value:bool) -> void:
     vehicle.visible = not value
     driver.position = Vector3.ZERO if value else Vector3(1.64,0,0.75)
     driver.rotation.y = PI
-    camera.fov = 19 if value else 34
+    stage.visible = not value
+    camera.fov = 19 if value else 37
     angle = 0.14 if value else -0.83
 
 func _gui_input(event:InputEvent) -> void:

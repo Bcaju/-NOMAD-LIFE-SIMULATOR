@@ -81,6 +81,7 @@ func translate_menu() -> void:
             column.remove_child(child)
             child.queue_free()
     var mn := language=="mn"
+    showroom.driver.visible = page in ["home","driver","mode"]
     showroom.clothing.Hair.visible = female
     for key in ["Deel","Hat"]:
         showroom.clothing[key].visible = Settings.values["wear_"+key]
@@ -110,7 +111,8 @@ func translate_menu() -> void:
             option("Автомат хадгалалт" if mn else "Load autosave",begin.bind(true)).disabled = not FileAccess.file_exists("user://steppe_auto.cfg")
         "garage":
             var price := 5000 if model==0 else int(Career.PRICE[model])
-            help.text = "%s   •   ₮%d   •   ×%.2f" % [Career.FLEET[model],price,Career.POWER[model]]
+            var types := ["Бартаат зам","Бартаат зам","SUV","Хайбрид","Хайбрид","","Ачаа"] if mn else ["4×4","4×4","SUV","Hybrid","Hybrid","","Truck"]
+            help.text = "%s   •   ₮%d   •   %s ×%.2f" % [types[model],price,"Хүч" if mn else "Power",Career.POWER[model]]
             for index in CARS:
                 option(Career.FLEET[index],select_car.bind(index),index==model)
             option("Туршиж жолоодох" if mn else "Test drive",navigate.bind("spawn"))
@@ -123,12 +125,16 @@ func translate_menu() -> void:
         "spawn":
             help.text = "Туршилтын аялал   •   Хадгалахгүй" if mn else "Test drive   •   Unsaved"
             for i in PLACES.size():
-                option(NAMES[i] if mn else PLACES[i],play.bind("ride",PLACES[i]))
+                var place_button := option(NAMES[i] if mn else PLACES[i],play.bind("ride",PLACES[i]))
+                thumbnail(place_button,i)
         "jobs":
             help.text = "Малчны замнал" if mn else "Career routes"
             option("Сүү хүргэх   •   ₮2,500" if mn else "Milk delivery   •   ₮2,500",play.bind("job","Plot"))
             option("Машин авах   •   Гарааш" if mn else "Buy a vehicle   •   Garage",play.bind("job","Garage"))
             option("Түлш нөөцлөх   •   ШТС" if mn else "Stock fuel   •   Station",play.bind("job","Fuel"))
+            var routes := [1,0,4]
+            for i in routes.size():
+                thumbnail(column.get_child(-3+i),routes[i])
     if page!="home":
         option("←   Буцах" if mn else "←   Back",navigate.bind("mode" if page=="spawn" else "home"))
     UI.reveal(column)
@@ -202,3 +208,32 @@ func _draw() -> void:
     draw_rect(Rect2(Vector2.ZERO,left+down),shade)
     draw_polygon(PackedVector2Array([left,right,right+down,left+down]),
         PackedColorArray([shade,clear,clear,shade]))
+
+func thumbnail(button:Button, index:int) -> void:
+    for state in ["normal","pressed","hover","focus"]:
+        button.get_theme_stylebox(state).content_margin_left = 100
+    button.draw.connect(draw_place.bind(button,index))
+
+func draw_place(button:Button, index:int) -> void:
+    var skies := ["#ffbe84","#79cdd9","#97bbef","#e3899b","#ffc482","#9bbaff"]
+    var hills := ["#493d60","#1a615b","#455886","#293d67","#c7763f","#236471"]
+    var ink := Color(hills[index])
+    button.draw_set_transform(Vector2(8,7))
+    button.draw_rect(Rect2(0,0,80,34),Color(skies[index]))
+    button.draw_circle(Vector2(58,10),6,Color("#fff2c8"))
+    button.draw_colored_polygon(PackedVector2Array([Vector2(0,22),Vector2(21,8),Vector2(37,18),Vector2(59,13),Vector2(80,24),Vector2(80,34),Vector2(0,34)]),ink.lightened(0.22))
+    button.draw_rect(Rect2(0,25,80,9),ink)
+    if index in [0,3]:
+        for i in 6:
+            var h := 5+(i*7)% (17 if index==3 else 7)
+            button.draw_rect(Rect2(4+12*i,26-h,10,h),ink)
+            button.draw_rect(Rect2(7+12*i,28-h,3,2),Color("#ffe5ae"))
+    elif index in [1,5]:
+        for i in 7:
+            var x := 6+i*11
+            button.draw_colored_polygon(PackedVector2Array([Vector2(x-6,27),Vector2(x,6+i%3*5),Vector2(x+6,27)]),ink)
+    else:
+        button.draw_colored_polygon(PackedVector2Array([Vector2(25,34),Vector2(49,24),Vector2(52,24),Vector2(52,34)]),Color("#eee4d7"))
+        if index==2:
+            button.draw_colored_polygon(PackedVector2Array([Vector2(12,14),Vector2(21,8),Vector2(31,14)]),Color.WHITE)
+    button.draw_set_transform(Vector2.ZERO)

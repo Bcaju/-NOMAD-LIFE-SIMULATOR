@@ -126,6 +126,36 @@ func build_region() -> void:
         if key == "Fence":
             for i in range(12): block(structure,Vector3(i*1.2,0.8,0),Vector3(0.25,1.6,0.25),Color.SADDLE_BROWN)
             block(structure,Vector3(6.6,1,0),Vector3(14,0.2,0.15),Color.SADDLE_BROWN)
+        elif key == "Garage+":
+            var bay=preload("res://scripts/steppe/forms.gd").new()
+            var slate:=Color("#34404a")
+            var steel:=Color("#89999e")
+            bay.box(Vector3(0,3.44,0),Vector3(7.6,0.22,7.6),slate)
+            bay.box(Vector3(0,1.68,-3.45),Vector3(7,3.4,0.14),steel)
+            for side in [-1,1]:
+                bay.box(Vector3(side*3.44,1.68,0),Vector3(0.15,3.4,7),steel)
+                bay.box(Vector3(side*3,1.65,3.4),Vector3(1,3.3,0.18),slate)
+                bay.box(Vector3(side*2.48,1.55,3.52),Vector3(0.1,3.1,0.12),Color.GOLD)
+                bay.box(Vector3(side*1.47,0.045,0),Vector3(0.075,0.04,6.6),Color.GOLD)
+                bay.box(Vector3(side*1.6,3.29,0),Vector3(0.17,0.08,4.6),Color.WHITE)
+                for i in 14:
+                    bay.box(Vector3(side*3.54,1.68,i*0.5-3.25),Vector3(0.08,3.4,0.065),slate)
+            bay.box(Vector3(2.9,0.46,-1.6),Vector3(0.78,0.9,2.3),Color.FIREBRICK)
+            for i in 4:
+                bay.box(Vector3(2.49,i*0.19+0.2,-1.6),Vector3(0.06,0.045,1.92),steel)
+            bay.finish(structure,"workshop",145)
+            var walls:=StaticBody3D.new()
+            walls.name="Walls"
+            walls.collision_layer=0
+            structure.add_child(walls)
+            for i in 3:
+                var collider:=CollisionShape3D.new()
+                var shape:=BoxShape3D.new()
+                shape.size=Vector3(7,3.4,0.14) if i==0 else Vector3(0.15,3.4,7)
+                collider.position=Vector3(0,1.68,-3.45) if i==0 else Vector3(3.44 if i==1 else -3.44,1.68,0)
+                collider.shape=shape
+                walls.add_child(collider)
+            structure.hide()
         elif key == "Solar":
             block(structure,Vector3.UP*1.4,Vector3(5,0.3,3),Color.MIDNIGHT_BLUE)
             for x in range(-2,3):
@@ -324,6 +354,8 @@ func _process(delta: float) -> void:
     update_flock(hour)
     hour = 0
     for key in buildings: buildings[key].visible = state[key]
+    var walls:StaticBody3D=buildings["Garage+"].get_node("Walls")
+    walls.collision_layer=1 if state["Garage+"] else 0
     for key in clothing: clothing[key].visible = state.female if key=="Hair" else state[key] and Settings.values["wear_"+key]
     chair.visible = state.Chair
     cabin_light.visible = state.power>1 or state.heat>0

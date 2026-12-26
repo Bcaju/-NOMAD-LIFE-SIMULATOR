@@ -7,6 +7,7 @@ const DEFAULTS = {
     "quality": 0,
     "terrain_quality": 1,
     "render_scale": 50,
+    "adaptive_scale": false,
     "shadow_distance": 50,
     "texture_filter": 0,
     "vsync": false,
@@ -101,7 +102,45 @@ func set_quality(index: int) -> void:
     save_settings()
     changed.emit()
 
+var sample_start:=0
+var frame_count:=0
+var stable_windows:=0
+
+func adjust_scale(current:float, ceiling:float, fps:float, target:float) -> float:
+    var floor_scale:=minf(ceiling,0.5)
+    if fps<target*0.84:
+        stable_windows=0
+        return maxf(floor_scale,current-0.1)
+    if fps>=target*0.97:
+        stable_windows+=1
+        if stable_windows>=4:
+            stable_windows=0
+            return minf(ceiling,current+0.05)
+    else:
+        stable_windows=0
+    return current
+
+func _process(_delta:float) -> void:
+    if not values.adaptive_scale or values.performance_mode: return
+    var now:=Time.get_ticks_msec()
+    if get_tree().paused or not get_window().has_focus() or sample_start==0 or now-sample_start>3000:
+        sample_start=now
+        frame_count=0
+        stable_windows=0
+        return
+    frame_count+=1
+    var elapsed:=now-sample_start
+    if elapsed<2000: return
+    var window:=get_window()
+    var target:=float(Engine.max_fps) if Engine.max_fps>0 else 60.0
+    var scale_:=adjust_scale(window.scaling_3d_scale,values.render_scale/100.0,frame_count*1000.0/elapsed,target)
+    if not is_equal_approx(scale_,window.scaling_3d_scale):
+        window.scaling_3d_scale=scale_
+    sample_start=now
+    frame_count=0
+
 func apply_settings() -> void:
+    sample_start=0
     Engine.max_fps = int(values["fps_limit"])
 
     var sizes = [

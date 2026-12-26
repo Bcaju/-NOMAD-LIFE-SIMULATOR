@@ -167,9 +167,26 @@ func at(site: String) -> bool:
     world.gps = true
     return near(site)
 
+func in_workshop() -> bool:
+    if not s["Garage+"] or world.rider.walking: return false
+    var p:Vector3=world.buildings["Garage+"].to_local(world.vehicle.global_position)
+    return absf(p.x)<2.35 and absf(p.z)<3.2 and absf(p.y)<2.0
+
 func act(key: String) -> String:
     var rider = world.rider
     var v = world.vehicle
+    if key=="Workshop":
+        if not in_workshop(): return "Хувийн гараашдаа машинаа оруулна уу"
+        if v.motor.running or world.actor_speed()>0.5: return "Зогсоод хөдөлгүүрээ унтраана уу"
+        if v.condition.health>=100 and not career.data.flat and s.wear<=0 and v.transmission.damage<=0 and v.transmission.wear<=0 and is_equal_approx(v.transmission.pressure,2.2):
+            return "Засвар шаардлагагүй"
+        if not career.pay(500): return "₮500 хэрэгтэй"
+        v.condition.repair()
+        v.transmission.service()
+        s.wear=0.0
+        career.data.flat=false
+        career.apply_car()
+        return "Засвар дууслаа"
     if key in ["Door","Hood","Boot","Paint","Plate","Trailer","Parts","Suspension"]:
         if rider.walking or world.actor_speed() > 0.5 or career.data.model == 5: return "Stop in car"
         sync_fittings()

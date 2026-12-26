@@ -27,6 +27,10 @@ func touch(id:int, p:Vector2, pressed:bool) -> void:
     get_viewport().push_input(e,true)
 
 func _ready() -> void:
+    check(is_equal_approx(Settings.adjust_scale(0.75,0.75,20,30),0.65),"adaptive resolution drops under load")
+    for j in 3: check(is_equal_approx(Settings.adjust_scale(0.65,0.75,30,30),0.65),"wait for stable frame rate")
+    check(is_equal_approx(Settings.adjust_scale(0.65,0.75,30,30),0.70),"adaptive resolution recovers gradually")
+    check(is_equal_approx(Settings.adjust_scale(0.25,0.25,10,30),0.25),"respect manual resolution ceiling")
     gallery = "--gallery" in OS.get_cmdline_user_args()
     var home = preload("res://scripts/steppe/start.gd").new()
     add_child(home)
@@ -87,7 +91,7 @@ func _ready() -> void:
     await capture("equipment-59")
     ui.perform("Pack")
     ui.perform("Estate")
-    check(ui.grid.get_child_count()==9 and ui.sheet.visible,"estate controls")
+    check(ui.grid.get_child_count()==10 and ui.sheet.visible and ui.grid.get_child(2).text.begins_with(ui.title("Garage+")),"estate controls include workshop")
     await capture("estate-59")
     ui.perform("Close")
     ui.perform("Phone")

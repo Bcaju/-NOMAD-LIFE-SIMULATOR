@@ -175,6 +175,19 @@ func _ready() -> void:
     w.household.s.paint=5
     w.household.act("Paint")
     check(w.household.s.paint==6,"Gobi finish at level three")
+    w.vehicle.motor.stop_engine()
+    w.vehicle.linear_velocity=Vector3.ZERO
+    w.vehicle.position=w.ground(sites.Plot)
+    w.household.act("Garage+")
+    check(w.household.s["Garage+"],"construct private workshop")
+    w.vehicle.condition.health=65
+    var stock:int=w.life.cash
+    w.household.act("Workshop")
+    check(w.vehicle.condition.health==65 and w.life.cash==stock,"workshop requires parking inside")
+    w.vehicle.position=w.buildings["Garage+"].position+Vector3.UP
+    w.drive_hud.perform("Workshop")
+    w.household.act("Workshop")
+    check(w.vehicle.condition.health==100 and w.life.cash==stock-500,"workshop charges once")
     w.life.clock=240*10
     check(w.journey.relief_site()=="Plot","blizzard delivery")
     w.queue_free()

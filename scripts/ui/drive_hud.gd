@@ -32,7 +32,7 @@ var can_index:=0
 var testing := -1
 var last_open := false
 const TITLES := {
-    "Cover":"Хучлага","Jump start":"Цэнэглэх","Estate":"Эдлэн","Fence":"Хашаа","Solar":"Нарны хавтан","Barn":"Амбаар","Lamp":"Гэрэл","Bankhar":"Банхар","Name dog":"Нэр солих","Feed dog":"Хооллох",
+    "Cover":"Хучлага","Jump start":"Цэнэглэх","Garage+":"Гарааш","Workshop":"Засах ₮500","Estate":"Эдлэн","Fence":"Хашаа","Solar":"Нарны хавтан","Barn":"Амбаар","Lamp":"Гэрэл","Bankhar":"Банхар","Name dog":"Нэр солих","Feed dog":"Хооллох",
     "Pack":"Үүргэвч","Key":"Түлхүүр","Ride":"Мориор явах","Context":"Үйлдэл",
     "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
     "hand":"Гартаа авах","load":"Машинд ачих","store":"Амбаарт тавих","fill":"Дүүргэх","pour":"Машинд юүлэх","buy":"Сав авах",
@@ -194,12 +194,13 @@ func show_page(page:String) -> void:
         var animal:String = home.DOG_NAMES[state.dog_name] if state.Bankhar else "—"
         if state.dog_meal==home.day(): animal+=" ✓"
         sheet_title.text = "%s   •   ₮%d   •   %d%%   •   %s" % [title("Estate"),w.life.cash,state.power,animal]
-        keys=["Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog","Pack","Close"]
+        keys=["Fence","Barn","Garage+","Solar","Lamp","Bankhar","Name dog","Feed dog","Pack","Close"]
     if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
     if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Wash","Back"]
     if page=="Panels":
         w.household.sync_fittings()
         keys=["Door","Hood","Boot","Paint","Plate","Trailer","Suspension","Repair","Cover","Jump start","Back"]
+        if w.household.in_workshop(): keys[keys.find("Repair")]="Workshop"
         var mn:bool = w.language=="mn"
         var ride := ("Хатуу" if mn else "Firm") if w.household.firm else ("Зөөлөн" if mn else "Soft")
         sheet_title.text = "%s  •  %04d УБА  •  %s" % [w.career.FLEET[w.career.data.model],w.household.s.plate,ride]
@@ -333,7 +334,7 @@ func perform(action:String) -> void:
             "Recover":
                 if not w.rider.walking: w.get_node("VehicleRecovery").recover_vehicle()
             "Parcel": w.use("Parcel")
-            "Cover","Jump start","Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog": w.choose(action)
+            "Garage+","Workshop","Cover","Jump start","Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog": w.choose(action)
             "Door","Hood","Boot","Paint","Plate","Wash","Suspension","Trailer","Repair": w.choose(action)
             "World": w.choose("Menu")
             "Map": w.choose("GPS")

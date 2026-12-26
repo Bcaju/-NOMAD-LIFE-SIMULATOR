@@ -110,7 +110,8 @@ func _process(_delta: float) -> void:
     fps_label.visible = (
         Settings.values["fps_counter"] and not opened
     )
-    fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
+    if fps_label.visible:
+        fps_label.text = "%d FPS  •  3D %d%%" % [Engine.get_frames_per_second(),roundi(get_window().scaling_3d_scale*100)]
 
 func _input(event: InputEvent) -> void:
     if event is InputEventKey:
@@ -161,6 +162,7 @@ func show_tab(tab: String) -> void:
             add_slider("Render scale (%)", "render_scale",
                 25, 100, 5)
 
+            add_toggle("Автомат нягтрал" if Settings.values.language=="mn" else "Adaptive 3D scale", "adaptive_scale")
             add_options("FPS limit", "fps_limit",
                 ["15 FPS", "20 FPS", "30 FPS", "45 FPS",
                  "60 FPS", "90 FPS", "120 FPS", "Unlimited"],

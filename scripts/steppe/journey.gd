@@ -16,6 +16,34 @@ var can_save:=true
 var lift_time:=0.0
 var locks:=0
 var delivery:=false
+var relief := ""
+var relief_day := -1
+const RELIEF_PAY := {"Bridge":3200,"Plot":6000,"Forest":2800}
+
+func relief_site() -> String:
+    if relief!="": return relief
+    match w.household.event():
+        "Flood": return "Bridge"
+        "Dzud","Blizzard","Fire","Drought": return "Plot"
+        _: return "Forest"
+
+func relief_run() -> String:
+    if mode!="career" or relief_day==w.household.day(): return "Өнөөдрийн ажил дууссан"
+    if w.rider.walking or w.actor_speed()>0.5 or w.household.inside: return "Машинаа зогсоогоод дотор нь сууна уу"
+    if relief=="":
+        if not w.household.at("Town"): return "Сумын төвөөс тусламжийн ачаа авна"
+        relief=relief_site()
+        w.household.at(relief)
+        return "Тусламжийн ачаа • 80 кг • GPS"
+    if not w.household.at(relief): return "Хүргэх цэг • GPS"
+    var pay:int=RELIEF_PAY[relief]
+    relief=""
+    relief_day=w.household.day()
+    w.life.cash+=pay
+    completed_runs+=1
+    return "+₮%d  •  +%d XP"%[pay,RUN_XP]
+
+
 var paid_day:=-1
 var completed_runs := 0
 const RUN_XP := 25
@@ -127,6 +155,8 @@ func save(cfg:ConfigFile) -> void:
     cfg.set_value("supplies","place",place.duplicate())
     cfg.set_value("supplies","litres",litres.duplicate())
     if mode=="": return
+    cfg.set_value("journey","relief",relief)
+    cfg.set_value("journey","relief_day",relief_day)
     cfg.set_value("journey","delivery",delivery)
     cfg.set_value("journey","paid_day",paid_day)
     cfg.set_value("journey","completed_runs",completed_runs)
@@ -160,7 +190,12 @@ func restore(cfg:ConfigFile) -> void:
     paid_day=paid if paid is int else -1
     var runs = cfg.get_value("journey","completed_runs",0)
     completed_runs = clampi(runs,0,1000000) if runs is int else 0
-    if delivery: w.household.at("Town")
+    var last = cfg.get_value("journey","relief_day",-1)
+    relief_day = last if last is int else -1
+    var destination = cfg.get_value("journey","relief","")
+    relief = destination if destination is String and destination in RELIEF_PAY and mode=="career" else ""
+    if relief!="": w.household.at(relief)
+    elif delivery: w.household.at("Town")
     var v=w.vehicle
     if mode=="free": w.career.data.fleet=127
     if v.parked: v.parking_pose=v.global_transform
@@ -237,7 +272,7 @@ func use(i:int,action:String) -> String:
 
 func update() -> void:
     lift_time=maxf(0,lift_time-w.get_process_delta_time())
-    var payload:=0.0
+    var payload:=80.0 if relief!="" else 0.0
     for i in 2:
         var node:=crates[i]
         var slot:int=place[i]

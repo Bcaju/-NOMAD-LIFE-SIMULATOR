@@ -33,6 +33,9 @@ func _ready() -> void:
 func sync_mode() -> void:
     var selected := clampi(int(Settings.values["camera_mode"]), 0, 5)
     if selected == mode:
+        var body:=vehicle.get_node_or_null("Visual")
+        if body and body.has_method("set_cockpit") and body.cockpit!=(current and mode==1):
+            body.set_cockpit(current and mode==1)
         return
     mode = selected
     reset_view()
@@ -131,6 +134,7 @@ func place_camera(delta:float, collide:=true) -> void:
     if Settings.values["camera_recenter"] and idle > 3.0 and not dragging and touches.is_empty() and mode == 0:
         yaw = lerp_angle(yaw, 0.0, minf(delta * 2.0, 1.0))
         pitch = lerpf(pitch, 0.0, minf(delta * 2.0, 1.0))
+    near=0.025 if mode==1 else 0.05
     if mode >= 1 and mode <= 3:
         var offsets := [Vector3.ZERO, Vector3(0.43, 1.46, 0.53), Vector3(0, 1.85, 1.7), Vector3(0, 0.45, 2.35)]
         if mode==1 and vehicle.transmission.hybrid:

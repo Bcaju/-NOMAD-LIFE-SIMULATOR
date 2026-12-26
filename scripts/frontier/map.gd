@@ -15,7 +15,26 @@ const INK := Color("#17384d")
 const WATER := Color("#8ecfed")
 const LAND := Color("#deeada")
 
+const MN:={"Wash":"Угаалга","Capital":"Нийслэл","Hotel":"Буудал","Cafe":"Кафе","Station":"Буудал","Town":"Сум","Garage":"Гарааш","Fuel":"ШТС","Lake":"Нуур","Ger":"Гэр","Market":"Зах","Forest":"Ой","Bridge":"Гүүр","Plot":"Буурь","North":"Хойд","South":"Өмнөд","Aimag":"Аймаг","Pass":"Даваа","Gobi":"Говь","Khangai":"Хангай","Job":"Ажил","Sheep":"Хонь"}
+var circle:=ShaderMaterial.new()
+var badge:=preload("res://scripts/ui/interface.gd").card(INK,Color("#ffffff55"),16)
+
+func place_label(site:String) -> String:
+    return MN.get(site,site) if Settings.values.language=="mn" else site
+
 func enable_navigation(owner_hud) -> void:
+    # Mask the small map in local coordinates. Keep the distance chip below it.
+    var mask:=Shader.new()
+    mask.code="""shader_type canvas_item;
+    varying vec2 local_pos;
+    void vertex(){local_pos=VERTEX;}
+    void fragment(){
+        if(local_pos.y<160.0){
+            COLOR.a*=1.0-smoothstep(75.0,77.0,length(local_pos-vec2(92.0,82.0)));
+        }
+    }"""
+    circle.shader=mask
+    material=circle
     hud = owner_hud
     mouse_filter = MOUSE_FILTER_STOP
     clip_contents = true
@@ -33,6 +52,7 @@ func layout() -> void:
 
 func open_map(value:bool) -> void:
     expanded = value
+    material=null if expanded else circle
     dragging = false
     focus = actor_pos()
     layout()
@@ -84,12 +104,10 @@ func _draw() -> void:
     var k := zoom if expanded else 0.32
     var origin := center-(focus if expanded else pos)*k
     var area := Rect2(Vector2.ZERO,size)
-    draw_rect(area,LAND if expanded else Color("#101a2f"))
-    if not expanded:
-        draw_circle(center,68,Color("#1c2d47"))
-        draw_arc(center,69,0,TAU,48,Color("#74baff"),1,true)
+    if expanded: draw_rect(area,LAND)
+    else: draw_circle(center,77,Color("#192633e6"))
     var a := maxf(-9995,-origin.y/k-25)
-    var b := minf(15995,(size.y-origin.y)/k+25)
+    var b := minf(15995,(size.y-origin.y)/k+25 if expanded else (154-origin.y)/k)
     draw_circle(origin+Vector2(-120,220)*k,34*k,WATER)
     draw_circle(origin+Vector2(-460,20)*k,78*k,Color("#aed5a6"))
     draw_rect(Rect2(origin+Vector2(1,-114)*k,Vector2(38,56)*k),Color("#ccd0ce"))
@@ -115,7 +133,7 @@ func _draw() -> void:
             draw_polyline(path,Color.WHITE if expanded else Color("#859aba"),width,true)
     var me := origin+pos*k
     var pin := origin+destination*k
-    if not expanded: pin=center+(pin-center).limit_length(70)
+    if not expanded: pin=center+(pin-center).limit_length(64)
     if world.gps and absf(pos.y-destination.y)>320 and title in ["Garage","Town","Plot","Fuel"]:
         var path:=PackedVector2Array([me])
         var end:=destination.y if expanded else move_toward(pos.y,destination.y,212)
@@ -130,7 +148,7 @@ func _draw() -> void:
     pins.clear()
     for site in world.career.SITES:
         var point:Vector2 = origin+world.career.SITES[site]*k
-        if not area.has_point(point): continue
+        if not area.has_point(point) or (not expanded and point.distance_to(center)>69): continue
         draw_circle(point,5,Color("#21826d"))
         if expanded:
             var rect := Rect2(point+Vector2(7,-20),Vector2(98,40))
@@ -141,7 +159,7 @@ func _draw() -> void:
             pins[site]=rect
             draw_line(point,rect.position+Vector2(0,20),INK,1)
             draw_rect(rect,Color.WHITE)
-            label_at(rect.position+Vector2(7,27),site,INK)
+            label_at(rect.position+Vector2(7,27),place_label(site),INK)
     draw_circle(pin,9,Color("#df5040"))
     draw_circle(pin,4,Color.WHITE)
     var f:Vector3 = world.actor_basis().z
@@ -149,20 +167,23 @@ func _draw() -> void:
     draw_circle(me,15,Color.WHITE)
     draw_colored_polygon([me+dir*15,me-dir*10+dir.orthogonal()*10,me-dir*6,me-dir*10-dir.orthogonal()*10],BLUE)
     var dist := pos.distance_to(destination)
-    var info := "%s • %dm" % [title,dist] if dist<1000 else "%s • %.1f km" % [title,dist/1000]
+    var info := "%s • %dm" % [place_label(title),dist] if dist<1000 else "%s • %.1f km" % [place_label(title),dist/1000]
     if expanded:
         for i in 4:
             var at := Vector2(size.x-46,36+71*i)
             draw_circle(at,31,INK)
             label_at(at+Vector2(-10,9),["×","+","−","◎"][i],Color.WHITE,27)
-        draw_rect(Rect2(12,12,245,55),INK)
+        draw_style_box(badge,Rect2(12,12,245,55))
         label_at(Vector2(25,47),info,Color.WHITE,21)
-        draw_rect(Rect2(12,size.y-64,197,52),INK)
-        label_at(Vector2(28,size.y-31),"Job GPS",Color.WHITE)
+        draw_style_box(badge,Rect2(12,size.y-64,197,52))
+        label_at(Vector2(28,size.y-31),place_label("Job")+" GPS",Color.WHITE)
         var meters := pow(10,floor(log(145/k)/log(10)))
         draw_line(Vector2(size.x-190,size.y-22),Vector2(size.x-190+meters*k,size.y-22),INK,4)
         label_at(Vector2(size.x-190,size.y-30),"%d m"%meters,INK)
     else:
-        draw_rect(Rect2(0,160,184,36),INK)
-        label_at(Vector2(10,185),info,Color.WHITE,16)
-    label_at(Vector2(size.x-30,23) if not expanded else Vector2(size.x-110,40),"N",INK)
+        draw_arc(center,74,0,TAU,72,Color("#dfebfdaa"),2,true)
+        draw_circle(center+Vector2.UP*58,12,INK)
+        label_at(center+Vector2(-6,-52),"N",Color.WHITE,16)
+        draw_style_box(badge,Rect2(3,160,178,35))
+        draw_string(ThemeDB.fallback_font,Vector2(6,184),info,HORIZONTAL_ALIGNMENT_CENTER,172,16,Color.WHITE)
+    if expanded: label_at(Vector2(size.x-110,40),"N",INK)

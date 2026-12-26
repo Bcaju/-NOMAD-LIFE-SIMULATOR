@@ -126,6 +126,36 @@ func build_region() -> void:
         if key == "Fence":
             for i in range(12): block(structure,Vector3(i*1.2,0.8,0),Vector3(0.25,1.6,0.25),Color.SADDLE_BROWN)
             block(structure,Vector3(6.6,1,0),Vector3(14,0.2,0.15),Color.SADDLE_BROWN)
+        elif key == "Garage+":
+            var bay=preload("res://scripts/steppe/forms.gd").new()
+            var slate:=Color("#34404a")
+            var steel:=Color("#89999e")
+            bay.box(Vector3(0,3.44,0),Vector3(7.6,0.22,7.6),slate)
+            bay.box(Vector3(0,1.68,-3.45),Vector3(7,3.4,0.14),steel)
+            for side in [-1,1]:
+                bay.box(Vector3(side*3.44,1.68,0),Vector3(0.15,3.4,7),steel)
+                bay.box(Vector3(side*3,1.65,3.4),Vector3(1,3.3,0.18),slate)
+                bay.box(Vector3(side*2.48,1.55,3.52),Vector3(0.1,3.1,0.12),Color.GOLD)
+                bay.box(Vector3(side*1.47,0.045,0),Vector3(0.075,0.04,6.6),Color.GOLD)
+                bay.box(Vector3(side*1.6,3.29,0),Vector3(0.17,0.08,4.6),Color.WHITE)
+                for i in 14:
+                    bay.box(Vector3(side*3.54,1.68,i*0.5-3.25),Vector3(0.08,3.4,0.065),slate)
+            bay.box(Vector3(2.9,0.46,-1.6),Vector3(0.78,0.9,2.3),Color.FIREBRICK)
+            for i in 4:
+                bay.box(Vector3(2.49,i*0.19+0.2,-1.6),Vector3(0.06,0.045,1.92),steel)
+            bay.finish(structure,"workshop",145)
+            var walls:=StaticBody3D.new()
+            walls.name="Walls"
+            walls.collision_layer=0
+            structure.add_child(walls)
+            for i in 3:
+                var collider:=CollisionShape3D.new()
+                var shape:=BoxShape3D.new()
+                shape.size=Vector3(7,3.4,0.14) if i==0 else Vector3(0.15,3.4,7)
+                collider.position=Vector3(0,1.68,-3.45) if i==0 else Vector3(3.44 if i==1 else -3.44,1.68,0)
+                collider.shape=shape
+                walls.add_child(collider)
+            structure.hide()
         elif key == "Solar":
             block(structure,Vector3.UP*1.4,Vector3(5,0.3,3),Color.MIDNIGHT_BLUE)
             for x in range(-2,3):
@@ -141,7 +171,10 @@ func build_region() -> void:
     interior.position = camp.position + Vector3.UP*180
     interior.add_child(chair)
     chair.position = Vector3(1.5,0,-1)
-    block(chair,Vector3.UP*0.4,Vector3(0.8,0.8,0.8),Color.BROWN)
+    block(chair,Vector3.UP*0.49,Vector3(0.72,0.10,0.68),Color.SADDLE_BROWN)
+    for x in [-0.29,0.29]:
+        for z in [-0.27,0.27]:
+            block(chair,Vector3(x,0.22,z),Vector3(0.07,0.44,0.07),Color.SADDLE_BROWN)
     block(chair,Vector3(0,1,-0.35),Vector3(0.8,0.9,0.1),Color.BROWN)
     block(interior,Vector3.DOWN*0.1,Vector3(10,0.2,10),Color.MAROON)
     block(interior,Vector3(0,0.65,-2),Vector3(1,1.3,1),Color.DARK_SLATE_GRAY)
@@ -173,6 +206,9 @@ func visit(value: bool) -> void:
         rider.position = interior.position
         following = false
     else:
+        rider.body.position=Vector3.ZERO
+        rider.body.rotation=Vector3.ZERO
+        for leg in rider.legs: leg.rotation=Vector3.ZERO
         rider.position = rider_home
     rider.velocity = Vector3.ZERO
     rider.camera.position = Vector3(0,2.4,3.6) if value else Vector3(0,3,5)
@@ -231,7 +267,7 @@ func choose(action: String) -> void:
                 tell("Released")
             else:
                 for i in traffic.size():
-                    if vehicle.position.distance_to(traffic[i].position)<10:
+                    if traffic[i].visible and vehicle.position.distance_to(traffic[i].position)<10:
                         tow_target = i
                         break
                 tell("Towing" if tow_target >= 0 else "Move within 10 m")
@@ -258,12 +294,27 @@ func update_flock(dt: float) -> void:
             sheep[0].position = ground(career.SITES.Plot+Vector2(60,30)) if career.SITES.Plot.y>10000 else ground(Vector2(210,80))
             tell("Lost sheep • Life → Find")
     if not following:
+        var storm:bool = household.event() in ["Dzud","Blizzard"]
+        var center:=Vector2.ZERO
+        for i in range(1,life.herd):
+            center+=Vector2(sheep[i].position.x,sheep[i].position.z)
+        center/=maxi(1,life.herd-1)
         for i in life.herd:
             var animal: Node3D = sheep[i]
             var p := animal.position
             if p.distance_squared_to(actor().position)>40000: continue
-            p.x += sin(time*0.3+i)*dt*0.32
-            p.z += cos(time*0.3+i)*dt*0.32
+            var pos:=Vector2(p.x,p.z)
+            var motion:=Vector2(sin(time*0.3+i),cos(time*0.3+i))*0.32
+            if i>0:
+                var shelter:Vector2=career.SITES.Plot+Vector2(9,6)
+                if storm and pos.distance_to(shelter)<150:
+                    var spot:=shelter+Vector2.from_angle(i*2.4)*sqrt(float(i))*1.2
+                    motion=(spot-pos).limit_length(1.7)
+                elif pos.distance_to(center)>9:
+                    motion+=pos.direction_to(center)*0.7
+            pos+=motion*dt
+            p.x=pos.x
+            p.z=pos.y
             animal.position = ground(Vector2(p.x,p.z))
     if find_sheep:
         map.title = "Sheep"
@@ -274,7 +325,7 @@ func _process(delta: float) -> void:
     super(delta)
     household.tick(delta)
     if tow_target >= 0:
-        if household.s.trailer or career.data.model==5: tow_target = -1
+        if not traffic[tow_target].visible or household.s.trailer or career.data.model==5: tow_target = -1
         else:
             var towed: Node3D = traffic[tow_target]
             var back: Vector3 = vehicle.position-vehicle.basis.z*5.4
@@ -303,6 +354,8 @@ func _process(delta: float) -> void:
     update_flock(hour)
     hour = 0
     for key in buildings: buildings[key].visible = state[key]
+    var walls:StaticBody3D=buildings["Garage+"].get_node("Walls")
+    walls.collision_layer=1 if state["Garage+"] else 0
     for key in clothing: clothing[key].visible = state.female if key=="Hair" else state[key] and Settings.values["wear_"+key]
     chair.visible = state.Chair
     cabin_light.visible = state.power>1 or state.heat>0

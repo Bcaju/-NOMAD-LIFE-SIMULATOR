@@ -3,7 +3,6 @@ extends Node3D
 var w
 var critters: Array[Node3D] = []
 var light := MeshInstance3D.new()
-var river := MeshInstance3D.new()
 var field := Node3D.new()
 var grove := Node3D.new()
 var implements := Node3D.new()
@@ -104,12 +103,6 @@ func setup(scene) -> void:
     }"""
     var mat := ShaderMaterial.new()
     mat.shader = water
-    var plane := PlaneMesh.new()
-    plane.size = Vector2(7,35)
-    river.mesh = plane
-    river.position = Vector3(-360,-3.75,45)
-    river.material_override = mat
-    add_child(river)
     var lake:=MeshInstance3D.new()
     var disc:=CylinderMesh.new()
     disc.height=0.075
@@ -147,6 +140,8 @@ func update(dt: float) -> void:
     var raining:bool = w.life.weather()==1
     wetness = move_toward(wetness,1.0 if raining else 0.0,elapsed*(0.25 if raining else 0.035))
     w.terrain.material.set_shader_parameter("rain",0.0 if low else wetness)
+    w.vehicle.road_snow = clampf(d.snow,0,1)
+    w.vehicle.road_wet = wetness
     w.terrain.material.set_shader_parameter("snow",d.snow)
     face.scale.x = 0.8+d.face*0.2
     w.clothing.Hair.scale.y = 0.95+d.hair*0.05

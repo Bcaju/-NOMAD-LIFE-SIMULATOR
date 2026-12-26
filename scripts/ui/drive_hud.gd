@@ -32,7 +32,7 @@ var can_index:=0
 var testing := -1
 var last_open := false
 const TITLES := {
-    "Cover":"Хучлага","Jump start":"Цэнэглэх","Estate":"Эдлэн","Fence":"Хашаа","Solar":"Нарны хавтан","Barn":"Амбаар","Lamp":"Гэрэл","Bankhar":"Банхар","Name dog":"Нэр солих","Feed dog":"Хооллох",
+    "Cover":"Хучлага","Jump start":"Цэнэглэх","Garage+":"Гарааш","Workshop":"Засах ₮500","Estate":"Эдлэн","Fence":"Хашаа","Solar":"Нарны хавтан","Barn":"Амбаар","Lamp":"Гэрэл","Bankhar":"Банхар","Name dog":"Нэр солих","Feed dog":"Хооллох",
     "Pack":"Үүргэвч","Key":"Түлхүүр","Ride":"Мориор явах","Context":"Үйлдэл",
     "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
     "hand":"Гартаа авах","load":"Машинд ачих","store":"Амбаарт тавих","fill":"Дүүргэх","pour":"Машинд юүлэх","buy":"Сав авах",
@@ -76,6 +76,7 @@ func anchor(node: Control, spot: int, x:float,y:float,width:float,height:float) 
 func setup(world) -> void:
     w = world
     car = w.vehicle
+    SettingsMenu.car=car
     mobile = car.mobile_controls
     models.setup(w)
     layer = 23
@@ -108,9 +109,17 @@ func setup(world) -> void:
     compact.add_child(right)
     anchor(right,Control.PRESET_TOP_RIGHT,-330,18,310,52)
     right.alignment = BoxContainer.ALIGNMENT_END
-    camera = button(right,"Camera","Camera")
+    var config:=button(right,"Controls","Controls",54)
+    config.text=""
+    config.tooltip_text=title("Controls")
+    config.draw.connect(draw_symbol.bind(config,"Controls",true))
+    camera = button(right,"Camera","Camera",54)
+    camera.tooltip_text=title("Camera")
+    camera.draw.connect(draw_camera)
     enter = button(right,"Exit","Exit")
     button(right,"Menu","Menu")
+    for shortcut in right.get_children():
+        shortcut.add_theme_stylebox_override("normal",UI.card(Color("#07142164"),Color("#ffffff58"),24))
     compact.add_child(route)
     anchor(route,Control.PRESET_TOP_LEFT,187,20,355,48)
     route.add_theme_stylebox_override("normal",style(INK,Color.TRANSPARENT))
@@ -128,7 +137,7 @@ func setup(world) -> void:
     gauge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     gauge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     gauge.add_theme_stylebox_override("normal",style(INK,Color("#456181")))
-    gauge.modulate = ACCENT
+    gauge.modulate = Color("#b6f0ff")
     mode = button(cluster,"AT","Mode",78)
     compact.add_child(walk)
     anchor(walk,Control.PRESET_BOTTOM_RIGHT,-326,-88,304,62)
@@ -139,7 +148,7 @@ func setup(world) -> void:
     nearby=button(compact,"Context","Context",165)
     anchor(nearby,Control.PRESET_CENTER_BOTTOM,-102,-157,204,52)
     add_child(sheet)
-    sheet.add_theme_stylebox_override("panel",style(Color("#0b1120fa"),Color("#536782")))
+    sheet.add_theme_stylebox_override("panel",style(Color("#0d161ef5"),Color("#758da566")))
     anchor(sheet,Control.PRESET_CENTER,-314,-158,628,316)
     sheet.grow_horizontal = Control.GROW_DIRECTION_BOTH
     sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -194,12 +203,13 @@ func show_page(page:String) -> void:
         var animal:String = home.DOG_NAMES[state.dog_name] if state.Bankhar else "—"
         if state.dog_meal==home.day(): animal+=" ✓"
         sheet_title.text = "%s   •   ₮%d   •   %d%%   •   %s" % [title("Estate"),w.life.cash,state.power,animal]
-        keys=["Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog","Pack","Close"]
+        keys=["Fence","Barn","Garage+","Solar","Lamp","Bankhar","Name dog","Feed dog","Pack","Close"]
     if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
     if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Wash","Back"]
     if page=="Panels":
         w.household.sync_fittings()
         keys=["Door","Hood","Boot","Paint","Plate","Trailer","Suspension","Repair","Cover","Jump start","Back"]
+        if w.household.in_workshop(): keys[keys.find("Repair")]="Workshop"
         var mn:bool = w.language=="mn"
         var ride := ("Хатуу" if mn else "Firm") if w.household.firm else ("Зөөлөн" if mn else "Soft")
         sheet_title.text = "%s  •  %04d УБА  •  %s" % [w.career.FLEET[w.career.data.model],w.household.s.plate,ride]
@@ -209,6 +219,7 @@ func show_page(page:String) -> void:
     if page=="Jobs": keys = ["Parcel","Job","Rest","Buy sheep","Herd","Ger","LAN","Back"]
     if page=="Jobs" and w.journey.mode=="career":
         keys.push_front("Milk run")
+        keys.push_front("Relief")
         sheet_title.text = w.journey.job_summary()
     if page=="Garage":
         keys = ["Porter","Prius 20","Prius 30","UAZ-469","LC 80","LC 100","Steppe 150","Buy","Back"]
@@ -230,10 +241,15 @@ func show_page(page:String) -> void:
         if page=="Estate" and key in w.household.COST:
             b.disabled = w.household.s[key]
             b.text += " ✓" if b.disabled else " ₮%d"%w.household.COST[key]
+        if key=="Paint" and w.journey.mode=="career":
+            b.text=["Будаг • II +","Будаг • III +","Будаг • 6"][mini(2,w.journey.level()-1)]
         if key=="Repair": b.text+="  ₮1000"
         if key=="Parcel":
             b.text = "Зах руу хүргэх" if w.progress.d.parcel else "Илгээмж • ₮1800"
             b.disabled = w.progress.d.parcel_day==w.household.day()
+        if key=="Relief":
+            b.text="Ачаа хүргэх" if w.journey.relief!="" else "Тусламж ₮%d"%w.journey.RELIEF_PAY[w.journey.relief_site()]
+            b.disabled=w.journey.relief_day==w.household.day()
         if key=="Milk run": b.text="Сүү хүргэх" if w.journey.delivery else "Сүү авах  •  ₮2500"
         if key=="buy": b.text+=" ₮%d"%w.journey.COST[can_index]
         if key=="fill":
@@ -243,7 +259,7 @@ func show_page(page:String) -> void:
             var i:int=w.career.FLEET.find(key)
             if w.journey.mode=="career" and not (w.career.data.fleet & (1<<i)):
                 b.text+=" ₮%d"%w.career.cost(i)
-            elif w.career.data.model==i: b.modulate=ACCENT
+            elif w.career.data.model==i: UI.apply(b,true)
         if key==["20 L","40 L"][can_index]: b.modulate=ACCENT
     if not sheet.visible: UI.reveal(sheet)
     sheet.show()
@@ -274,6 +290,10 @@ func perform(action:String) -> void:
         return
     if action in ["Key","Ride"]:
         w.tell(w.journey.switch_lock() if action=="Key" else w.journey.ride_route())
+        refresh()
+        return
+    if action=="Relief":
+        w.tell(w.journey.relief_run())
         refresh()
         return
     if action=="Milk run":
@@ -323,7 +343,7 @@ func perform(action:String) -> void:
             "Recover":
                 if not w.rider.walking: w.get_node("VehicleRecovery").recover_vehicle()
             "Parcel": w.use("Parcel")
-            "Cover","Jump start","Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog": w.choose(action)
+            "Garage+","Workshop","Cover","Jump start","Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog": w.choose(action)
             "Door","Hood","Boot","Paint","Plate","Wash","Suspension","Trailer","Repair": w.choose(action)
             "World": w.choose("Menu")
             "Map": w.choose("GPS")
@@ -368,7 +388,7 @@ func refresh() -> void:
     car.get_node("Camera").camera_button.hide()
     w.layer.get_node("WalkActions").hide()
     camera.visible = not w.household.inside
-    camera.text = ("3P" if w.rider.first_person else "1P") if walking else title("Camera")
+    camera.text = ("3P" if w.rider.first_person else "1P") if walking else ""
     enter.text = title("Enter" if walking else "Exit")
     var context:String=w.journey.context()
     nearby.visible=context!="" and w.actor_speed()<0.55 and (walking or context=="Supplies") and not w.household.inside
@@ -389,13 +409,17 @@ func refresh() -> void:
         gear = car.transmission.selector
         if gear=="D": gear += str(car.motor.gear)
     elif car.parking_brake: gear+=" • P"
-    gauge.text = "%03d km/h   %s\n%d rpm   %.1f L" % [car.linear_velocity.length()*3.6,gear,car.motor.rpm,car.condition.fuel]
+    var unit:="mph" if Settings.values.mph else "km/h"
+    var speed:float=car.linear_velocity.length()*(2.236936 if Settings.values.mph else 3.6)
+    gauge.text = "%03d %s   %s\n%d rpm   %.1f L" % [speed,unit,gear,car.motor.rpm,car.condition.fuel]
     gauge.custom_minimum_size.x=116 if Settings.values.small_hud else 184
-    if Settings.values.small_hud: gauge.text="%d km/h  %s"%[car.linear_velocity.length()*3.6,gear]
+    if Settings.values.small_hud: gauge.text="%d %s  %s"%[speed,unit,gear]
     route.visible=not Settings.values.small_hud or w.notice_time>0 or w.progress.d.mode==1
     route.text = w.notice if w.notice_time>0 else "%s   •   ₮%d" % [w.career.FLEET[w.career.data.model] if not walking else title("World"),w.life.cash]
     if w.journey.mode=="career" and not w.journey.owns_car() and w.notice_time<=0: route.text="₮%d   •   Цэс → Гарааш"%w.life.cash
     if w.journey.delivery and w.notice_time<=0: route.text="Сум → Цэс → Ажил → Сүү хүргэх"
+    if w.journey.relief!="" and w.notice_time<=0: route.text="80 кг  •  Цэс → Ажил → Ачаа хүргэх"
+    if not walking and w.vehicle.water_depth>0.05 and w.notice_time<=0: route.text="Усны гүн  %.2f м"%w.vehicle.water_depth
     if w.journey.mode=="free" and w.notice_time<=0: route.text="Free Mode   •   ∞"
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
     if w.career.data.fleet & (1<<w.career.data.model): testing = -1
@@ -405,6 +429,13 @@ func refresh() -> void:
 func _exit_tree() -> void:
     if is_instance_valid(SettingsMenu) and SettingsMenu.has_node("SettingsButton"):
         SettingsMenu.get_node("SettingsButton").show()
+
+func draw_camera() -> void:
+    if camera.text!="": return
+    var c:=camera.size/2
+    camera.draw_rect(Rect2(c-Vector2(12,8),Vector2(24,17)),Color.WHITE,false,2,true)
+    camera.draw_arc(c,5,0,TAU,20,Color.WHITE,2,true)
+    camera.draw_line(c+Vector2(-6,-11),c+Vector2(6,-11),Color.WHITE,3,true)
 
 func draw_menu(button_node:Button) -> void:
     var center := button_node.size*0.5
@@ -432,9 +463,9 @@ const ICONS := {
     "Ride":[[-9,0,9,0],[2,-7,9,0,2,7]]
 }
 
-func draw_symbol(b:Button,key:String) -> void:
+func draw_symbol(b:Button,key:String,centered:=false) -> void:
     for path in ICONS[key]:
         var points := PackedVector2Array()
         for i in range(0,path.size(),2):
-            points.append(Vector2(22,b.size.y/2)+Vector2(path[i],path[i+1]))
-        b.draw_polyline(points,ACCENT,1.8,true)
+            points.append(Vector2(b.size.x/2 if centered else 22,b.size.y/2)+Vector2(path[i],path[i+1]))
+        b.draw_polyline(points,Color.WHITE if centered else ACCENT,2,true)

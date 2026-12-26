@@ -236,13 +236,18 @@ func _process(delta: float) -> void:
             var step: Vector3 = sheep[i].position.move_toward(desired, delta * 5.5)
             sheep[i].position = ground(Vector2(step.x,step.z))
     for i in traffic.size():
-        var z := fposmod(life.clock * 8 + i * 150 + 65, 750) - 350
-        var lane: float = terrain.road_center(z)+1.6
-        var separation := absf(z-vehicle.position.z)
-        if separation<23 and absf(lane-vehicle.position.x)<4:
-            lane += 4.0 * (1.0-smoothstep(7.0,23.0,separation))
-        traffic[i].position = ground(Vector2(lane, z))
-        traffic[i].rotation.y = atan(terrain.road_center(z + 1) - terrain.road_center(z))
+        traffic[i].visible=i<Settings.values.traffic_count
+        if not traffic[i].visible: continue
+        var direction := 1.0 if i%2==0 else -1.0
+        var z := fposmod(direction*life.clock*8+i*150+65,750)-350
+        var lane: float = terrain.road_center(z)+direction*1.6
+        var offset := 0.0
+        for obstacle in [vehicle,rider]:
+            if obstacle==rider and not rider.walking: continue
+            if absf(lane-obstacle.position.x)<4:
+                offset = maxf(offset,4.0*(1.0-smoothstep(7,23,absf(z-obstacle.position.z))))
+        traffic[i].position = ground(Vector2(lane+direction*offset,z))
+        traffic[i].rotation.y = atan(terrain.road_center(z+1)-terrain.road_center(z)) + (PI if direction<0 else 0.0)
     if refresh < 0.199: return
     effects.update(self, not Settings.values.performance_mode)
     map.title = career.target if gps else "Job"

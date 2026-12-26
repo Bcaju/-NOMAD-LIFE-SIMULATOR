@@ -122,7 +122,7 @@ async def session(ws):
             if op == "pose":
                 p = msg.get("p")
                 if isinstance(p, list) and len(p) == 4 and all(
-                    type(x) in (float, int) and abs(x) <= 10100 and math.isfinite(x) for x in p):
+                    type(x) in (float, int) and -10100 <= x <= (16100 if i == 2 else 10100) and math.isfinite(x) for i, x in enumerate(p)):
                     now = time.monotonic()
                     if previous and math.dist(previous[0], p[:3]) > 25 + 90*(now-previous[1]):
                         await send(ws, error="Movement rejected")

@@ -5,6 +5,7 @@ const MINT := Color("#66efc5")
 var w
 var car
 var mobile
+var handset=preload("res://scripts/ui/steppe_phone.gd").new()
 var compact := Control.new()
 var sheet := PanelContainer.new()
 var sheet_title := Label.new()
@@ -25,9 +26,15 @@ var elapsed := 0.0
 var prius = preload("res://scripts/vehicles/prius_cabin.gd").new()
 var fleet = preload("res://scripts/vehicles/fleet_cabin.gd").new()
 var models = preload("res://scripts/vehicles/bodies.gd").new()
+var nearby:Button
+var can_index:=0
 var testing := -1
 var last_open := false
 const TITLES := {
+    "Pack":"Үүргэвч","Key":"Түлхүүр","Ride":"Мориор явах","Context":"Үйлдэл",
+    "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
+    "hand":"Гартаа авах","load":"Машинд ачих","store":"Амбаарт тавих","fill":"Дүүргэх","pour":"Машинд юүлэх","buy":"Сав авах",
+    "Phone":"Утас",
     "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Panels":"Кузов","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"V7","Settings":"Тохиргоо","Recover":"Босгох",
     "Jobs":"Ажил","Close":"Хаах","Back":"Буцах","Trial":"Турших","Buy":"Худалдан авах",
     "Enter":"Суух","Exit":"Буух","Camera":"Камер","Menu":"Цэс","Run":"Гүйх","Jump":"Үсрэх","Horse":"Морь","Ger":"Гэр",
@@ -130,6 +137,8 @@ func setup(world) -> void:
     button(walk,"Run","Run")
     button(walk,"Jump","Jump")
     cabin = button(walk,"Horse","Horse")
+    nearby=button(compact,"Context","Context",165)
+    anchor(nearby,Control.PRESET_CENTER_BOTTOM,-102,-157,204,52)
     add_child(sheet)
     sheet.add_theme_stylebox_override("panel",style(Color("#10202bfa"),Color("#668596")))
     anchor(sheet,Control.PRESET_CENTER,-314,-158,628,316)
@@ -153,6 +162,8 @@ func setup(world) -> void:
         if item is Label3D and item.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
             item.visibility_range_end = 55
             item.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+    add_child(handset)
+    handset.setup(self)
     car.saving.connect(save_profile)
     car.loaded.connect(func(_config): testing = -1)
     refresh()
@@ -168,18 +179,44 @@ func show_page(page:String) -> void:
         grid.remove_child(child)
         child.queue_free()
     sheet_title.text = title(page)
-    var keys := ["Drive","Garage","Jobs","World","V7","Map","Controls","Recover","Close"]
-    if page=="Menu" and w.rider.walking: keys=["Outfit","Jobs","World","V7","Map","Controls","Close"]
+    var keys := ["Drive","Garage","Jobs","World","V7","Phone","Map","Controls","Recover","Supplies","Close"]
+    if page=="Menu" and w.rider.walking: keys=["Outfit","Jobs","World","V7","Phone","Map","Controls","Garage","Supplies","Mount","Save","Close"]
+    if page=="Menu":
+        keys.insert(2,"Pack")
+        if w.rider.walking: keys.insert(3,"Key")
+        if w.rider.mounted: keys.insert(1,"Ride")
+    if page=="Pack":
+        var s:Dictionary=w.household.s
+        sheet_title.text="Үүргэвч   •   ₮%d\nХүнс %d     Өвс %d     Түлээ %d     Сүү %d     Ноос %d\n%s     /     %s"%[w.life.cash,w.career.data.food,s.hay,s.wood,s.milk,s.wool,w.journey.describe(0),w.journey.describe(1)]
+        keys=["Supplies","Outfit","Phone","Back","Close"]
     if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
     if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Wash","Back"]
     if page=="Panels": keys=["Door","Hood","Boot","Paint","Plate","Back"]
     if page=="Jobs": keys = ["Job","Rest","Buy sheep","Herd","Ger","LAN","Back"]
+    if page=="Jobs" and w.journey.mode=="career": keys.push_front("Milk run")
     if page=="Garage":
         keys = ["Porter","Prius 20","Prius 30","UAZ-469","LC 80","LC 100","Steppe 150","Buy","Back"]
         sheet_title.text = "Гарааш   /   Үнэгүй турших • Машинаа зогсооно уу" if w.language=="mn" else "GARAGE   /   Free test drive • Stop first"
+        if w.journey.mode=="career":
+            keys.erase("Buy")
+            sheet_title.text="Сумын гарааш   /   Машин сонгох"
+    if page=="Supplies":
+        keys=["20 L","40 L","Pump GPS","hand","load","store","fill","pour","Barn GPS","Back","Close"]
+        if w.journey.place[can_index]==w.journey.NONE: keys=["20 L","40 L","Pump GPS","buy","Back","Close"]
+        sheet_title.text=w.journey.describe(can_index)+"   /   ₮%d"%w.life.cash
     for key in keys:
         var b := button(grid,key,key,184)
-        if key in w.career.FLEET and w.career.FLEET[w.career.data.model]==key: b.modulate = MINT
+        if key=="Milk run": b.text="Сүү хүргэх" if w.journey.delivery else "Сүү авах  •  ₮2500"
+        if key=="buy": b.text+=" ₮%d"%w.journey.COST[can_index]
+        if key=="fill":
+            var needed:float=w.journey.CAP[can_index]-w.journey.litres[can_index]
+            b.text+=" ₮%d"%ceili(needed*w.household.fuel_price()/20.0)
+        if key in w.career.FLEET:
+            var i:int=w.career.FLEET.find(key)
+            if w.journey.mode=="career" and not (w.career.data.fleet & (1<<i)):
+                b.text+=" ₮%d"%w.career.cost(i)
+            elif w.career.data.model==i: b.modulate=MINT
+        if key==["20 L","40 L"][can_index]: b.modulate=MINT
     sheet.show()
     refresh()
 
@@ -187,12 +224,45 @@ func perform(action:String) -> void:
     if action=="Menu" or action=="Back":
         show_page("Menu")
         return
-    if action in ["Drive","Garage","Jobs","Panels","Outfit"]:
+    if action=="Context":
+        action=w.journey.context()
+        if action=="": return
+    if action in ["20 L","40 L"]:
+        can_index=int(action=="40 L")
+        show_page("Supplies")
+        return
+    if action in ["Drive","Garage","Jobs","Panels","Outfit","Supplies","Pack"]:
         show_page(action)
         return
     sheet.hide()
+    if action in ["buy","hand","fill","pour","store","load"]:
+        w.tell(w.journey.use(can_index,action))
+        refresh()
+        return
+    if action in ["Pump GPS","Barn GPS"]:
+        w.household.at("Fuel" if action=="Pump GPS" else "Plot")
+        refresh()
+        return
+    if action in ["Key","Ride"]:
+        w.tell(w.journey.switch_lock() if action=="Key" else w.journey.ride_route())
+        refresh()
+        return
+    if action=="Milk run":
+        w.tell(w.journey.milk_run())
+        refresh()
+        return
+    if action=="Mount":
+        w.choose("Horse")
+        refresh()
+        return
+    if action=="Phone":
+        handset.open()
+        return
     if action in w.career.FLEET:
-        if w.rider.walking or car.linear_velocity.length()>0.45:
+        if w.journey.mode=="career":
+            w.choose(action)
+            models.update()
+        elif w.rider.walking or car.linear_velocity.length()>0.45:
             w.tell("Машинаа зогсоо • Stop first")
         else:
             var idx: int = w.career.FLEET.find(action)
@@ -249,13 +319,13 @@ func perform(action:String) -> void:
 
 func _process(delta: float) -> void:
     elapsed -= delta
-    if elapsed<=0 or last_open!=(sheet.visible or w.menu.visible or w.screen.visible or w.map.expanded):
+    if elapsed<=0 or last_open!=(sheet.visible or handset.visible or w.menu.visible or w.screen.visible or w.map.expanded):
         refresh()
         elapsed = 0.08
 
 func refresh() -> void:
     var walking: bool = w.rider.walking
-    last_open = sheet.visible or w.menu.visible or w.screen.visible or w.map.expanded
+    last_open = sheet.visible or handset.visible or w.menu.visible or w.screen.visible or w.map.expanded
     compact.visible = not last_open
     w.map.visible = w.map.expanded or not last_open and not w.household.inside
     mobile.blocked = last_open or walking
@@ -269,6 +339,12 @@ func refresh() -> void:
     camera.visible = not w.household.inside
     camera.text = ("3P" if w.rider.first_person else "1P") if walking else title("Camera")
     enter.text = title("Enter" if walking else "Exit")
+    var context:String=w.journey.context()
+    nearby.visible=context!="" and w.actor_speed()<0.55 and (walking or context=="Supplies") and not w.household.inside
+    nearby.text=title(context)
+    if context=="Ride": nearby.text="Сум руу • 2 цаг" if w.household.near("Plot",32) else "Гэр рүү • 2 цаг"
+    if context=="Key": nearby.text="Түгжээ тайлах" if w.journey.locked() else "Машин түгжих"
+    if context=="Milk run": nearby.text="Сүү хүргэх" if w.journey.delivery else "Сүү авах  •  ₮2500"
     walk.visible = walking
     cabin.text = title("Ger" if w.household.inside or (w.career.data.camp and w.household.near("Plot") and not w.rider.mounted) else "Horse")
     cluster.visible = not walking
@@ -287,6 +363,9 @@ func refresh() -> void:
     if Settings.values.small_hud: gauge.text="%d km/h  %s"%[car.linear_velocity.length()*3.6,gear]
     route.visible=not Settings.values.small_hud or w.notice_time>0 or w.progress.d.mode==1
     route.text = w.notice if w.notice_time>0 else "%s   •   ₮%d" % [w.career.FLEET[w.career.data.model] if not walking else title("World"),w.life.cash]
+    if w.journey.mode=="career" and not w.journey.owns_car() and w.notice_time<=0: route.text="₮%d   •   Цэс → Гарааш"%w.life.cash
+    if w.journey.delivery and w.notice_time<=0: route.text="Сум → Цэс → Ажил → Сүү хүргэх"
+    if w.journey.mode=="free" and w.notice_time<=0: route.text="Free Mode   •   ∞"
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
     if w.career.data.fleet & (1<<w.career.data.model): testing = -1
     car.transmission.set_hybrid(car,w.career.data.model==4)

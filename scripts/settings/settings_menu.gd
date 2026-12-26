@@ -167,7 +167,7 @@ func show_tab(tab: String) -> void:
                 [0, 1, 2])
 
             add_toggle("VSync", "vsync")
-            add_toggle("Performance mode", "performance_mode")
+            add_toggle("Potato • Chromebook / 30 FPS", "performance_mode")
 
             add_slider("Render distance", "render_distance",
                 100, 1000, 50)

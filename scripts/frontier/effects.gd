@@ -7,7 +7,47 @@ var water := StandardMaterial3D.new()
 var dust:=StandardMaterial3D.new()
 var bike := Node3D.new()
 
+const TRACK_COUNT := 160
+var tracks := MultiMeshInstance3D.new()
+var next_mark := 0
+var previous := [Vector3.INF, Vector3.INF]
+
+func setup_tracks() -> void:
+    var strip := PlaneMesh.new()
+    strip.size = Vector2(0.205,1)
+    var earth := StandardMaterial3D.new()
+    earth.albedo_color = Color(0.15,0.095,0.06,0.43)
+    earth.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    strip.material = earth
+    tracks.multimesh = MultiMesh.new()
+    tracks.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+    tracks.multimesh.mesh = strip
+    tracks.multimesh.instance_count = TRACK_COUNT
+    tracks.multimesh.visible_instance_count = 0
+    tracks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(tracks)
+
+func mark_tyre(index: int, contact: Vector3, normal: Vector3) -> void:
+    if preload("res://scripts/world/surfaces/surface_profile.gd").paved(contact.x,contact.z):
+        previous[index] = Vector3.INF
+        return
+    var start: Vector3 = previous[index]
+    var span := contact-start
+    if span.length() < 0.35: return
+    previous[index] = contact
+    if not start.is_finite() or span.length() > 2.5: return
+    var right := normal.cross(span).normalized()
+    if right.is_zero_approx(): return
+    var frame := Basis(right,span.normalized().cross(right),span)
+    var center := (start+contact)*0.5 + normal*0.023
+    var pool := tracks.multimesh
+    pool.set_instance_transform(next_mark, Transform3D(frame,center))
+    next_mark = (next_mark+1) % TRACK_COUNT
+    if pool.visible_instance_count < TRACK_COUNT:
+        pool.visible_instance_count += 1
+
 func setup(world) -> void:
+    setup_tracks()
     var rng := RandomNumberGenerator.new()
     rng.seed = 1024
     var dots := MultiMesh.new()
@@ -76,6 +116,13 @@ func update(world, detailed: bool) -> void:
     spray.gravity=Vector3(0.52,0.15,0.08) if loose else Vector3.DOWN*9.8
     spray.emitting=detailed and (wet or loose or car.surface_name=="MUD") and car.linear_velocity.length()>(5 if loose else 2) and (car.rear_left.is_in_contact() or car.rear_right.is_in_contact())
     var motorcycle: bool = world.career.data.model == 5
+    tracks.visible = detailed
+    for i in 2:
+        var hub: VehicleWheel3D = car.rear_left if i==0 else car.rear_right
+        if detailed and not motorcycle and not wet and hub.is_in_contact() and car.surface_name in ["MUD","DIRT","SAND","GRASS"]:
+            mark_tyre(i,hub.get_contact_point(),hub.get_contact_normal())
+        else:
+            previous[i] = Vector3.INF
     bike.visible = motorcycle
     car.get_node("Visual").visible = not motorcycle and world.career.data.model not in ([1,2,3,4,6] if "drive_hud" in world else [3,4,6])
     for wheel in ["FrontLeft","FrontRight","RearLeft","RearRight"]:

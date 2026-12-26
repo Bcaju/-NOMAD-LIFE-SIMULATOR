@@ -115,7 +115,7 @@ func toggle() -> String:
         return "Park brake on • start engine"
     if car.linear_velocity.length() >= 0.5:
         return "Stop before exiting"
-    for side in [-1, 1]:
+    for side in [1, -1]:
         var p: Vector3 = car.global_position + car.global_basis.x * side * 2.2
         var query := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 3, p + Vector3.DOWN * 6)
         query.exclude = [car.get_rid()]
@@ -143,14 +143,20 @@ func mount() -> void:
 func held(index: int, key: Key) -> float:
     return 1.0 if buttons[index].button_pressed or Input.is_physical_key_pressed(key) else 0.0
 
+func travel_speed(running: bool) -> float:
+    if mounted:
+        return 11.0 if running else 7.0
+    return 7.5 if running else 4.5
+
 func _physics_process(delta: float) -> void:
     if not walking or locked or get_viewport().gui_get_focus_owner() is LineEdit:
         return
     heading += (held(0, KEY_A) - held(3, KEY_D)) * delta * 2.3
     rotation.y = heading
-    var speed := (held(1, KEY_W) - held(2, KEY_S)) * (11.0 if mounted else (7.5 if sprint or Input.is_physical_key_pressed(KEY_SHIFT) else 4.5)) * stamina
+    var pace := travel_speed(sprint or Input.is_physical_key_pressed(KEY_SHIFT)) * stamina
+    var speed := (held(1, KEY_W) - held(2, KEY_S)) * pace
     var stick: Vector2 = joystick.axis
-    var movement := Vector3(stick.x,0,stick.y) * (11.0 if mounted else (7.5 if sprint else 4.5))*stamina
+    var movement := Vector3(stick.x,0,stick.y) * pace
     if stick.length()<0.01: movement = Vector3(0,0,-speed)
     var direction := basis * movement
     velocity.x = direction.x
@@ -170,7 +176,7 @@ func _physics_process(delta: float) -> void:
     body.rotation.x=lerpf(body.rotation.x,-0.16 if airborne or speed>5 else 0.0,minf(delta*9,1.0))
     if first_person: camera.position.y=1.61+(0.68 if mounted else 0.0)+(0.025*sin(stride*2) if speed and not airborne else 0.0)
     legs[1].rotation.x = -legs[0].rotation.x
-    if position.y < -80 or maxf(absf(position.x), absf(position.z)) > 9990:
+    if position.y < -80 or absf(position.x)>9990 or position.z< -9990 or position.z>15990:
         position = car.position + Vector3.UP * 3
         velocity = Vector3.ZERO
 

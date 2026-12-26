@@ -1,8 +1,10 @@
 extends RefCounted
 
 const AUTO := "user://steppe_auto.cfg"
+var auto_path:=AUTO
 const EVENTS := ["Tsagaan Sar","Flood","Clear","Naadam","Drought","Fire","Clear","Flood","Clear","Dzud","Blizzard","Clear"]
 const COST := {"Fence":600,"Barn":1200,"House":3000,"Garage+":2500,"Solar":1600,"Chair":300,"Bankhar":800,"Deel":500,"Boots":300,"Hat":200}
+const SAT_DEFAULTS:={"kit":false,"mount":0,"sat_model":-1,"until":0,"switched":false,"auto_power":100.0}
 var s := {"hunger":100.0,"water":100.0,"warmth":100.0,"wood":2,"hay":2,
     "milk":0,"wool":0,"female":false,"plate":2026,"paint":0,"trailer":false,
     "heat":0.0,"milk_day":-1,"wool_day":-1,"work_day":-1,"daily":-1,"badge":0,
@@ -18,6 +20,7 @@ func _init(scene) -> void:
     world = scene
     life = world.life
     career = world.career
+    s.merge(SAT_DEFAULTS)
     for key in COST: s[key] = false
 
 func day() -> int:
@@ -36,6 +39,7 @@ func save(config: ConfigFile) -> void:
     config.set_value("household","v1",s.duplicate())
 
 func restore(config: ConfigFile) -> void:
+    s.merge(SAT_DEFAULTS,true)
     var incoming = config.get_value("household","v1",{})
     if not incoming is Dictionary: return
     for key in s:
@@ -44,6 +48,10 @@ func restore(config: ConfigFile) -> void:
             if value is bool: s[key] = value
             elif value is int: s[key] = clampi(value,-1,100000000)
             elif is_finite(value): s[key] = clampf(value,0,100)
+    if not s.kit: s.merge(SAT_DEFAULTS,true)
+    if s.mount not in [0,1,2] or (s.mount==1 and (s.sat_model not in [0,1,2,3,4,6] or not (career.data.fleet & (1<<s.sat_model)))):
+        s.mount=0
+    s.until=clampi(s.until,0,ceili(life.clock)+7200)
     s.paint = clampi(s.paint,0,4)
     s.plate = clampi(s.plate,0,9999)
     s.trailer = s.trailer and career.data.model != 5

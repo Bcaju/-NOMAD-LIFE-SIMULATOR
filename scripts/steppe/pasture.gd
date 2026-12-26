@@ -1,0 +1,278 @@
+extends Node3D
+
+const WOOD:=Color("#83472c")
+const DARK:=Color("#241d23")
+const GOLD:=Color("#efac39")
+const CREAM:=Color("#f4e3bc")
+const RED:=Color("#a33924")
+const BLUE:=Color("#194568")
+const SKIN:=Color("#bf8057")
+var f=preload("res://scripts/steppe/forms.gd").new()
+var w
+var heads:=[]
+var rest_y:=[]
+var joints:=[]
+var sleeves:=[]
+var timer:=0.0
+var grazing:=[]
+var team:=[]
+
+func erase_parts(parent:Node3D) -> void:
+    for child in parent.get_children():
+        if child is MeshInstance3D: child.hide()
+
+func pivot(parent:Node3D,p:Vector3) -> Node3D:
+    var node:=Node3D.new()
+    parent.add_child(node)
+    node.position=p
+    return node
+
+func setup(world) -> void:
+    w=world
+    person()
+    camp()
+    for sheep in w.sheep: animal(sheep,"sheep")
+    for i in w.animals.size(): animal(w.animals[i],["goat","horse","cow","camel"][i])
+    animal(w.rider.horse,"horse")
+    animal(w.dog,"dog")
+    animal(w.wild,"horse")
+    if w.career.priced_start:
+        w.household.s.Deel=true
+        w.household.s.Hat=true
+        w.household.s.Boots=true
+        for i in 2:
+            var goat:=Node3D.new()
+            add_child(goat)
+            goat.position=w.ground(w.career.SITES.Plot+Vector2(4+i*1.6,7))
+            team.append(goat)
+            animal(goat,"goat")
+    valley()
+
+func person() -> void:
+    var body=w.rider.body
+    erase_parts(body)
+    erase_parts(w.region.face)
+    for item in w.clothing.values(): erase_parts(item)
+    for arm in w.region.arms: erase_parts(arm)
+    for i in 2:
+        var side:=i*2-1
+        var leg=w.rider.legs[i]
+        erase_parts(leg)
+        f.oval(Vector3(0,-0.22,0),Vector3(0.19,0.55,0.21),Color("#2f3540"))
+        f.part("coat",Vector3(0,-0.48,0),Vector3(0.164,0.36,0.19),DARK)
+        f.oval(Vector3(0,-0.63,-0.055),Vector3(0.18,0.15,0.32),DARK)
+        f.finish(leg,"trousers")
+        f.part("tube",Vector3(0,-0.36,0),Vector3(0.19,0.07,0.215),WOOD)
+        f.oval(Vector3(0,-0.604,-0.16),Vector3(0.176,0.105,0.18),WOOD,-0.3)
+        sleeves.append(f.finish(leg,"boot"))
+        var arm=w.region.arms[i]
+        arm.position=Vector3(side*0.278,1.322,0)
+        f.oval(Vector3(0,-0.19,0),Vector3(0.192,0.52,0.231),BLUE)
+        f.part("coat",Vector3(0,-0.411,-0.052),Vector3(0.186,0.29,0.19),BLUE,Vector3(0.29,0,0))
+        f.part("tube",Vector3(0,-0.50,-0.078),Vector3(0.19,0.035,0.194),GOLD,Vector3(0.29,0,0))
+        f.oval(Vector3(0,-0.585,-0.11),Vector3(0.12,0.19,0.14),SKIN)
+        f.finish(arm,"sleeve")
+    f.oval(Vector3(0,1.11,0),Vector3(0.585,0.799,0.405),BLUE)
+    f.part("tube",Vector3(0,0.838,0),Vector3(0.49,0.25,0.37),BLUE)
+    f.part("tube",Vector3(0,1.458,0),Vector3(0.194,0.185,0.2),SKIN)
+    f.oval(Vector3(0,1.623,-0.023),Vector3(0.32,0.388,0.331),SKIN)
+    f.oval(Vector3(0,1.68,0.031),Vector3(0.345,0.365,0.302),DARK)
+    f.oval(Vector3(0,1.6,-0.186),Vector3(0.059,0.082,0.07),SKIN)
+    for side in [-1,1]:
+        f.oval(Vector3(side*0.156,1.598,0),Vector3(0.054,0.103,0.069),SKIN)
+        f.oval(Vector3(side*0.064,1.634,-0.174),Vector3(0.045,0.023,0.02),DARK)
+        f.box(Vector3(side*0.066,1.665,-0.17),Vector3(0.067,0.012,0.014),DARK,side*0.1)
+    f.finish(body,"herder")
+    var coat=w.clothing.Deel
+    f.part("coat",Vector3(0,0.717,0),Vector3(0.704,0.594,0.507),BLUE)
+    f.part("tube",Vector3(0,0.433,0),Vector3(0.708,0.032,0.512),GOLD)
+    f.part("tube",Vector3(0,0.951,0),Vector3(0.578,0.127,0.425),GOLD)
+    f.part("tube",Vector3(0,1.441,0),Vector3(0.27,0.08,0.286),BLUE)
+    f.box(Vector3(0.068,1.242,-0.201),Vector3(0.018,0.394,0.021),GOLD,0.49)
+    f.finish(coat,"deel")
+    f.part("tube",Vector3(0,1.757,0),Vector3(0.446,0.109,0.438),DARK)
+    f.part("cone",Vector3(0,1.901,0),Vector3(0.397,0.208,0.39),RED)
+    f.part("tube",Vector3(0,1.812,0),Vector3(0.404,0.022,0.397),GOLD)
+    f.oval(Vector3(0,2.005,0),Vector3.ONE*0.062,RED)
+    f.finish(w.clothing.Hat,"hat")
+    f.oval(Vector3(0,1.496,0.147),Vector3(0.235,0.442,0.174),DARK)
+    f.finish(w.clothing.Hair,"hair")
+
+func animal(root:Node3D,kind:String) -> void:
+    erase_parts(root)
+    var wool:=kind=="sheep"
+    var horse:=kind=="horse"
+    var camel:=kind=="camel"
+    var dog:=kind=="dog"
+    var cow:=kind=="cow"
+    var tint:Color={"horse":WOOD,"camel":Color("#c68a4a"),"cow":Color("#702e18"),"dog":DARK,"sheep":CREAM,"goat":Color("#a58462")}[kind]
+    var face:Color=DARK if wool or dog else tint
+    var height:=0.86 if camel else (0.68 if horse else (0.55 if cow else 0.386))
+    var length:=1.67 if horse or camel or cow else 0.97
+    var broad:=0.76 if cow else (0.655 if horse or camel else 0.478)
+    var y:=height+broad*0.41
+    var z:=length*0.372
+    var tall:=0.83 if camel else (0.52 if horse else 0.203)
+    root.scale=Vector3.ONE*(1.27 if camel else (0.92 if kind=="goat" else 1.0))
+    if not f.meshes.has(kind):
+        f.oval(Vector3(0,y,0),Vector3(broad,broad*1.08,length),tint)
+        f.oval(Vector3(0,y+tall*0.41,-z),Vector3(broad*0.59,tall+0.36,broad*0.7),tint,-0.44)
+        f.oval(Vector3(0,y-0.05,length*0.49),Vector3(0.103,0.61 if horse else 0.33,0.133),face if not horse else DARK,-0.26)
+        if wool:
+            for i in 5: f.oval(Vector3(0,y+0.065,i*0.153-0.31),Vector3(0.52,0.496,0.36),CREAM)
+        if camel:
+            for i in [-1,1]: f.oval(Vector3(0,y+0.307,i*0.295),Vector3(0.449,0.57,0.477),tint)
+        if cow:
+            for s in [-1,1]:
+                f.oval(Vector3(s*0.282,y,-0.19),Vector3(0.232,0.58,0.45),CREAM)
+                f.oval(Vector3(s*0.281,y+0.091,0.312),Vector3(0.191,0.324,0.357),CREAM)
+        if horse:
+            f.oval(Vector3(0,y+0.32,0),Vector3(0.719,0.21,0.854),RED)
+            f.oval(Vector3(0,y+0.394,0),Vector3(0.592,0.164,0.507),DARK)
+            f.oval(Vector3(0,y+0.31,-0.484),Vector3(0.154,0.707,0.211),DARK,-0.43)
+    f.finish(root,kind,118)
+    var skull:=pivot(root,Vector3(0,y+tall,-z-0.139))
+    if not f.meshes.has(kind+"head"):
+        var scale_head:=1.34 if horse or cow or camel else 1.0
+        f.oval(Vector3.ZERO,Vector3(0.306,0.33,0.39)*scale_head,face)
+        f.oval(Vector3(0,-0.071,-0.17)*scale_head,Vector3(0.203,0.238,0.337)*scale_head,face,-0.45)
+        f.oval(Vector3(0,-0.133,-0.294)*scale_head,Vector3(0.195,0.113,0.106)*scale_head,WOOD if dog else DARK)
+        for s in [-1,1]:
+            f.oval(Vector3(s*0.116,0.031,-0.124)*scale_head,Vector3.ONE*0.052,DARK if not dog else GOLD)
+            f.oval(Vector3(s*0.129,0.13,0.021)*scale_head,Vector3(0.093,0.21,0.07),face)
+            if cow or kind=="goat": f.part("cone",Vector3(s*0.151,0.228,0),Vector3(0.083,0.254,0.093),CREAM,Vector3(0.32,0,-s*0.43))
+        if dog: f.part("tube",Vector3(0,-0.088,0.06),Vector3(0.42,0.064,0.38),RED)
+    f.finish(skull,kind+"head",75)
+    var legs:=[]
+    for i in 4:
+        var joint:=pivot(root,Vector3((-1 if i%2==0 else 1)*broad*0.28,height,(-1 if i<2 else 1)*z*0.83))
+        if not f.meshes.has(kind+"leg"):
+            f.oval(Vector3(0,-height*0.18,0),Vector3(0.157,height*0.99,0.197),tint)
+            f.part("tube",Vector3(0,-height*0.679,0),Vector3(0.08,height*0.56,0.094),WOOD if dog else face)
+            f.oval(Vector3(0,-height+0.046,-0.024),Vector3(0.112,0.117,0.149),DARK)
+        f.finish(joint,kind+"leg",110)
+        legs.append(joint)
+    joints.append(legs)
+    heads.append(skull)
+    rest_y.append(skull.position.y)
+    grazing.append(root)
+
+func _process(dt:float) -> void:
+    var rider=w.rider
+    if rider.walking and not rider.mounted:
+        var opening:float=w.garage.entry_time
+        rider.body.position.y=-0.22*clampf(opening/0.85,0,1)
+    for boot in sleeves: boot.visible=w.clothing.Boots.visible
+    var holding:bool=w.journey.HAND in w.journey.place
+    if rider.mounted: rider.body.position.y=0.735
+    var swing:=sin(rider.stride)*minf(1,rider.velocity.length()*0.16)
+    for i in 2:
+        w.region.arms[i].rotation.x=0.85 if rider.mounted else (0.23 if holding and i==1 else -rider.legs[i].rotation.x)
+        w.region.arms[i].rotation.z=(i*2-1)*(0.19 if holding or rider.mounted else 0.065)
+        if rider.mounted: rider.legs[i].rotation=Vector3(0.51,(i*2-1)*-0.32,(i*2-1)*0.51)
+        else:
+            rider.legs[i].rotation.z=0
+            rider.legs[i].rotation.y=0
+    if rider.mounted:
+        for i in 4: joints[w.sheep.size()+w.animals.size()][i].rotation.x=swing*(0.7 if i in [0,3] else -0.7)
+    timer+=dt
+    if timer<0.08: return
+    var elapsed:=timer
+    timer=0
+    for i in team.size(): team[i].visible=w.career.data.animals[0]>i+1
+    for i in grazing.size():
+        var root:Node3D=grazing[i]
+        if root==rider.horse or not root.visible or root.position.distance_squared_to(w.actor().position)>3600: continue
+        var moving:bool=(w.following and i<w.life.herd) or root==w.dog or root==w.wild
+        var t:float=w.life.clock+i*3.42
+        heads[i].rotation.x=lerpf(heads[i].rotation.x,0.08 if moving else minf(0,sin(t*0.69))*1.06,0.23)
+        var drink:=Vector2(root.position.x+120,root.position.z-220).length()<36
+        var bend:=0.0 if moving else (1.0 if drink else maxf(0,-sin(t*0.69)))
+        heads[i].position.y=lerpf(heads[i].position.y,rest_y[i]*(1.0-0.58*bend),minf(1,elapsed*4))
+        if drink and not moving: heads[i].rotation.x=-0.93
+        if moving and root!=w.wild:
+            var to:Vector3=w.actor().position-root.position
+            if to.length_squared()>0.3: root.rotation.y=atan2(-to.x,-to.z)
+        for k in 4: joints[i][k].rotation.x=sin(t*9)*(0.47 if k in [0,3] else -0.47) if moving else 0.0
+
+func camp() -> void:
+    # Felt seams, blue bands and painted lintel wrap the existing ger.
+    for i in 32:
+        var a:=TAU*i/32
+        var outward:=Vector3(sin(a),0,cos(a))
+        if i%2==0:
+            f.part("box",outward*2.9+Vector3.UP,Vector3(0.025,1.95,0.019),Color("#c9bda6"),Vector3(0,a,0))
+        f.part("box",outward*2.913+Vector3.UP*1.967,Vector3(0.588,0.115,0.025),BLUE,Vector3(0,a,0))
+        f.part("box",outward*2.938+Vector3.UP*1.967,Vector3(0.091,0.091,0.019),CREAM,Vector3(0,a,PI/4))
+        if i%4==0:
+            f.part("box",outward*1.77+Vector3.UP*2.58,Vector3(0.047,0.034,2.62),Color("#907153"),Vector3(0.45,a,0))
+    for s in [-1,1]:
+        f.box(Vector3(s*0.58,0.935,2.995),Vector3(0.093,1.87,0.126),RED)
+        for y in [0.44,1.17]:
+            f.box(Vector3(s*0.241,y,2.984),Vector3(0.411,0.575,0.034),GOLD)
+            f.box(Vector3(s*0.241,y,3.009),Vector3(0.349,0.495,0.033),RED)
+            f.box(Vector3(s*0.241,y,3.037),Vector3(0.173,0.173,0.025),GOLD,PI/4)
+    f.box(Vector3(0,1.767,3),Vector3(1.198,0.13,0.161),RED)
+    f.box(Vector3(0,0.093,3.18),Vector3(1.293,0.177,0.498),WOOD)
+    f.finish(w.camp,"ger",148)
+    var barn=w.buildings.Barn
+    erase_parts(barn)
+    for i in 36:
+        var x:=-3.45+i*0.195
+        var col:=WOOD.lightened((i%5)*0.039)
+        for s in [-1,1]:
+            f.box(Vector3(x,1.46,s*3.12),Vector3(0.19,3.49,0.168),col)
+            f.box(Vector3(s*3.45,1.46,x*0.9),Vector3(0.12,3.49,0.19),col)
+    for i in [-1,1]:
+        f.box(Vector3(i*1.85,3.61,0),Vector3(4.06,0.18,7.14),Color("#3d4a4b"),-i*0.26)
+        f.box(Vector3(i*0.75,1.34,3.254),Vector3(1.46,2.71,0.12),WOOD.darkened(0.31))
+        f.box(Vector3(i*0.75,1.34,3.352),Vector3(0.104,2.88,0.096),WOOD,i*0.46)
+    for i in 18:
+        f.part("tube",Vector3(-2.64+i%6*0.25,0.11+floori(i/6.0)*0.225,3.705),Vector3(0.23,0.93,0.23),WOOD.lightened(0.09*(i%3)),Vector3(PI/2,0,0))
+    f.finish(barn,"timber",135)
+    var yard:=pivot(w.camp,Vector3.ZERO)
+    for i in 12:
+        f.box(Vector3(-6+i*1.3,0.58,-5.4),Vector3(0.128,1.28,0.13),WOOD)
+    for y in [0.43,0.95]: f.box(Vector3(1.15,y,-5.4),Vector3(14.6,0.11,0.097),WOOD)
+    for i in 5:
+        var p:=Vector3(-4.4+(i%3)*1.16,0.319+floori(i/3.0)*0.61,0.41)
+        f.box(p,Vector3(1.134,0.605,0.819),Color("#c09746"))
+        for s in [-1,1]: f.box(p+Vector3(s*0.317,0,0),Vector3(0.033,0.62,0.839),WOOD)
+    for x in [4.1,6.2]: f.part("tube",Vector3(x,0.97,2),Vector3(0.144,2.1,0.144),WOOD)
+    f.box(Vector3(5.18,1.42,2),Vector3(2.51,0.109,0.107),WOOD)
+    f.finish(yard,"yard",100)
+    var inside=w.interior
+    for side in [-1,1]:
+        f.box(Vector3(side*3.42,0.32,-1.36),Vector3(1.47,0.62,3),WOOD)
+        f.box(Vector3(side*3.42,0.678,-1.36),Vector3(1.43,0.19,2.94),RED)
+        f.oval(Vector3(side*3.42,0.856,-2.45),Vector3(1.133,0.212,0.573),CREAM)
+        f.box(Vector3(side*1.32,0.48,-4.32),Vector3(2.06,0.955,0.9),RED)
+        for x in [-0.45,0.45]: f.box(Vector3(side*1.32+x,0.48,-3.84),Vector3(0.448,0.448,0.032),GOLD,PI/4)
+    f.box(Vector3(1.87,0.684,0.459),Vector3(1.44,0.084,1.05),WOOD)
+    for x in [1.3,2.44]:
+        for z in [0.12,0.8]: f.box(Vector3(x,0.332,z),Vector3(0.112,0.664,0.112),WOOD)
+    f.part("tube",Vector3(0,2.61,-2),Vector3(0.182,3.3,0.182),DARK)
+    f.box(Vector3(0,0.66,-1.489),Vector3(0.52,0.347,0.04),DARK)
+    f.finish(inside,"furnishings",25)
+
+func valley() -> void:
+    if w.career.SITES.Plot.y<10000: return
+    for i in 11:
+        var z:=1037.0+1263*i
+        var p:Vector3=w.ground(Vector2(w.terrain.road_center(z)+(44 if i%2 else -55),z))
+        var outpost:=pivot(self,p)
+        if not f.meshes.has("outpost"):
+            f.part("tube",Vector3.UP*0.9,Vector3(6,2.4,6),CREAM)
+            f.part("cone",Vector3.UP*2.76,Vector3(6.22,1.45,6.22),CREAM)
+            f.part("tube",Vector3.UP*1.97,Vector3(6.04,0.135,6.04),BLUE)
+            f.box(Vector3(0,0.85,2.99),Vector3(1.02,1.7,0.18),RED)
+            f.box(Vector3(1,3.31,0),Vector3(0.115,1.89,0.115),DARK)
+        f.finish(outpost,"outpost",260)
+    for i in 17:
+        var offset:=Vector2(-31+i*3.64,-29-absf(sin(i*2.43))*18)
+        var tree:=pivot(self,w.ground(w.career.SITES.Plot+offset))
+        tree.scale=Vector3.ONE*(1+0.35*cos(i*8.1))
+        if not f.meshes.has("pine"):
+            f.part("tube",Vector3.UP*1.31,Vector3(0.27,3.0,0.27),WOOD)
+            for j in 3: f.part("cone",Vector3.UP*(2.36+j*1.34),Vector3(3.2-j*0.64,3.21,3.2-j*0.64),Color("#274732").lightened(0.052*j))
+        f.finish(tree,"pine",125)

@@ -37,7 +37,7 @@ func _ready() -> void:
     if get_tree().get_meta("resume_auto",false):
         get_tree().remove_meta("resume_auto")
         $UAZ.motor.stop_engine()
-        $UAZ.load_vehicle(household.AUTO)
+        $UAZ.load_vehicle(household.auto_path)
     Labels.apply(layer,language=="mn")
     add_child(flood)
     flood.position = Vector3(-120,-1.9,220)
@@ -186,10 +186,10 @@ func choose(action: String) -> void:
             $UAZ.save_vehicle()
             tell("Saved")
         "Restore auto":
-            if rider.walking or actor_speed()>0.5 or $UAZ.motor.running or not FileAccess.file_exists(household.AUTO):
+            if rider.walking or actor_speed()>0.5 or $UAZ.motor.running or not FileAccess.file_exists(household.auto_path):
                 tell("Need autosave • stop engine")
                 return
-            $UAZ.load_vehicle(household.AUTO)
+            $UAZ.load_vehicle(household.auto_path)
         "MN / EN":
             language = "en" if language=="mn" else "mn"
             Settings.set_value("language",language)
@@ -264,9 +264,9 @@ func _process(delta: float) -> void:
     if current_event=="Fire" and household.near("Forest",24):
         life.energy = maxf(0,life.energy-delta*3)
     countdown -= delta
-    if countdown <= 0 and not household.inside:
+    if countdown <= 0 and not household.inside and $UAZ.allow_save:
         countdown = 90
-        $UAZ.save_vehicle(household.AUTO)
+        $UAZ.save_vehicle(household.auto_path)
     hour += delta
     if hour < 0.2: return
     var state: Dictionary = household.s

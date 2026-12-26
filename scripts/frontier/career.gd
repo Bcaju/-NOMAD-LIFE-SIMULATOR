@@ -4,7 +4,7 @@ const FLEET := ["UAZ-469", "LC 80", "LC 100", "Prius 20", "Prius 30", "Steppe 15
 const PRICE := [0, 38000, 48000, 18000, 24000, 9000, 21000]
 const POWER := [1.0, 1.18, 1.3, 0.86, 0.96, 0.69, 0.94]
 const SPECIES := ["Sheep", "Goat", "Horse", "Cattle", "Camel"]
-const SITES := {
+var SITES := {
     "Wash":Vector2(20,-84),
     "Capital":Vector2(8,-5400), "Hotel":Vector2(-25,-5380), "Cafe":Vector2(-28,-5420), "Station":Vector2(6,-5310),
     "Town": Vector2(24, -95), "Garage": Vector2(12, -95),
@@ -17,6 +17,11 @@ const SITES := {
 var data := {"fleet":1,"model":0,"debt":0,"food":0,"animals":[0,0,0,0],
     "business":false,"land":false,"camp":false,"trip":"","birth":-1,"fish":-1,
     "hunt":-1,"paid":-1,"flat":false,"dirt":0.0,"graze":-1,"fed":-1}
+var priced_start:=false
+
+func cost(index:int) -> int:
+    return 5000 if priced_start and index==0 else PRICE[index]
+
 var pump_price := 500
 var sale_price := 4000
 var target := "Town"
@@ -26,6 +31,15 @@ var car
 func _init(state, vehicle) -> void:
     life = state
     car = vehicle
+
+# Only new Career profiles use the extended valley. Old buildings are in absolute coordinates.
+func place_homestead() -> void:
+    if not priced_start: return
+    var path:String=preload("res://scripts/steppe/journey.gd").SLOTS.career
+    if FileAccess.file_exists(path):
+        var cfg:=ConfigFile.new()
+        if cfg.load(path)!=OK or cfg.get_value("journey","valley",false)!=true: return
+    SITES.Plot=Vector2(24,14905)
 
 func save(config: ConfigFile) -> void:
     config.set_value("frontier", "career", data.duplicate(true))
@@ -84,14 +98,14 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
         return "GPS → " + target
     if speed >= 0.5:
         return "Stop first"
-    if target in ["Fuel","Garage","Wash"] and (walking or car.motor.running):
+    if target in ["Fuel","Garage","Wash"] and (car.motor.running or (walking and not (priced_start and action in FLEET))):
         return "Park in vehicle • engine off"
     var day := floori(life.clock / 240.0)
     if action in FLEET:
         var model := FLEET.find(action)
         if not (data.fleet & (1 << model)):
-            if not pay(PRICE[model]):
-                return "Need ₮%d" % PRICE[model]
+            if not pay(cost(model)):
+                return "Need ₮%d" % cost(model)
             data.fleet |= 1 << model
         data.model = model
         apply_car()
@@ -106,13 +120,7 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
             data.animals[i] += 1
         return "Bought " + action
     match action:
-        "Loan":
-            if data.debt: return "Repay first"
-            life.cash += 20000
-            data.debt = 22000
-        "Repay":
-            if not data.debt or not pay(data.debt): return "Check debt and cash"
-            data.debt = 0
+        "Loan","Repay": return bank(action)
         "Taxi","Freight":
             if walking or data.trip != "": return "Need free vehicle"
             data.trip = action
@@ -170,9 +178,22 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
             if not pay(1000): return "Need ₮1000"
             data.flat = false
             car.condition.repair()
+            if car is VehicleBody3D: car.transmission.service()
             apply_car()
         "Wash":
             if not pay(200): return "Need ₮200"
             data.dirt = 0.0
+        _: return "Unknown action"
+    return action + " • OK"
+
+func bank(action:String) -> String:
+    match action:
+        "Loan":
+            if data.debt: return "Repay first"
+            life.cash += 20000
+            data.debt = 22000
+        "Repay":
+            if not data.debt or not pay(data.debt): return "Check debt and cash"
+            data.debt = 0
         _: return "Unknown action"
     return action + " • OK"

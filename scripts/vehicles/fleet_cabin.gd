@@ -200,6 +200,8 @@ func draw_panel() -> void:
     if view.is_position_behind(to_global(screen_pos)): return
     var at := project(screen_pos)
     var k := at.distance_to(project(screen_pos+Vector3.RIGHT*0.1))/53
+    if model != 5:
+        draw_alerts(at + Vector2.DOWN * k * (33 if model==6 else 54), k)
     overlay.draw_set_transform(at,0,Vector2.ONE*k)
     match model:
         1:

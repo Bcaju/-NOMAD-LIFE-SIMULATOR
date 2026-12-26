@@ -10,9 +10,6 @@ var gps := false
 var traffic: Array[Node3D] = []
 var animals: Array[Node3D] = []
 var camp := Node3D.new()
-var tracks: Array[MeshInstance3D] = []
-var track_index := 0
-var last_track := Vector3.ZERO
 var storm := false
 var following := false
 var sun_time := 0.0
@@ -32,6 +29,8 @@ func _ready() -> void:
     layer.add_child(map)
     map.position = Vector2(8, 244)
     map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    career.priced_start=get_tree().get_meta("nomad_slot","")=="career"
+    career.place_homestead()
     build_town()
     add_child(effects)
     effects.setup(self)
@@ -125,17 +124,6 @@ func build_town() -> void:
         block(animal,Vector3(0,1.16,1.063),Vector3(0.37,0.234,0.182),tint.darkened(0.36))
         animal.scale = Vector3.ONE * scale_factor
         animals.append(animal)
-    for i in range(32):
-        var mark := MeshInstance3D.new()
-        var mesh := BoxMesh.new()
-        mesh.size = Vector3(0.22, 0.025, 1.15)
-        var mat := StandardMaterial3D.new()
-        mat.albedo_color = Color("#493c30")
-        mesh.material = mat
-        mark.mesh = mesh
-        add_child(mark)
-        mark.hide()
-        tracks.append(mark)
 
 func control(parent: Node, title: String, action: String) -> void:
     var button := Button.new()
@@ -176,7 +164,7 @@ func build_panel() -> void:
         for label in groups[group]:
             var title: String = label
             if label in career.FLEET:
-                title += " ₮%s" % career.PRICE[career.FLEET.find(label)]
+                title += " ₮%s" % career.cost(career.FLEET.find(label))
             control(grid, title, ("@" if group == "GPS" else "") + label)
     online = preload("res://scripts/frontier/online.gd").new()
     online.name = "Online"
@@ -267,20 +255,6 @@ func _process(delta: float) -> void:
     if not rider.walking and vehicle.linear_velocity.length() > 2:
         if $UAZ.surface_name == "MUD": d.dirt = minf(100, d.dirt + 1)
         if $UAZ.surface_name == "ROCK" and vehicle.linear_velocity.length() > 21: d.flat = true
-        if last_track.distance_to(vehicle.position) > 1 and not Settings.values.performance_mode:
-            last_track = vehicle.position
-            for hub in [vehicle.rear_left,vehicle.rear_right]:
-                if not hub.is_in_contact(): continue
-                var p:Vector3=hub.get_contact_point()
-                if preload("res://scripts/world/surfaces/surface_profile.gd").paved(p.x,p.z): continue
-                var mark := tracks[track_index]
-                var up:Vector3=hub.get_contact_normal()
-                var right:=up.cross(vehicle.global_basis.z)
-                if right.length_squared()<0.01: continue
-                right=right.normalized()
-                mark.global_transform=Transform3D(Basis(right,up,right.cross(up)),p+up*0.019)
-                mark.show()
-                track_index = (track_index + 1) % tracks.size()
     career.apply_car()
     var visual := $UAZ/Visual
     var tint: Color = [Color("#596344"),Color.TAN,Color.SILVER,Color.BLUE,Color.WHITE,Color.RED,Color.WHITE][d.model]

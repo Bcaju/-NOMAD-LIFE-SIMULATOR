@@ -139,6 +139,9 @@ func vehicle_action(action: String) -> void:
         "SIGNAL":
             indicator = (indicator + 1) % 4
         "SERVICE":
+            if profile_path=="user://nomad_career.cfg":
+                get_parent().choose("Repair")
+                return
             if linear_velocity.length() < 0.5 and not motor.running:
                 condition.refuel(condition.CAPACITY)
                 condition.repair()
@@ -147,7 +150,12 @@ func vehicle_action(action: String) -> void:
         "LOAD":
             load_vehicle()
 
-func save_vehicle(path := "user://vehicle_save.cfg") -> void:
+var profile_path:="user://vehicle_save.cfg"
+var allow_save:=true
+
+func save_vehicle(path := "") -> void:
+    if not allow_save: return
+    if path=="": path=profile_path
     var config := ConfigFile.new()
     config.set_value("vehicle", "fuel", condition.fuel)
     config.set_value("vehicle", "health", condition.health)
@@ -157,12 +165,16 @@ func save_vehicle(path := "user://vehicle_save.cfg") -> void:
     if config.save(path) != OK:
         push_warning("Vehicle save failed")
 
-func load_vehicle(path := "user://vehicle_save.cfg") -> void:
+func load_vehicle(path := "") -> void:
+    if path=="": path=profile_path
     if linear_velocity.length() > 0.5 or motor.running:
         return
     var config := ConfigFile.new()
     if config.load(path) != OK:
         return
+    if profile_path.begins_with("user://nomad_") and path==profile_path:
+        var expected:=profile_path.get_file().get_basename().trim_prefix("nomad_")
+        if config.get_value("journey","mode","")!=expected: return
     condition.fuel = clampf(float(config.get_value("vehicle", "fuel", condition.CAPACITY)), 0.0, condition.CAPACITY)
     condition.health = clampf(float(config.get_value("vehicle", "health", 100.0)), 0.0, 100.0)
     condition.temperature = clampf(float(config.get_value("vehicle", "temperature", 20.0)), 0.0, 150.0)
@@ -208,7 +220,10 @@ func _physics_process(delta: float) -> void:
         keyboard_clutch, mobile_controls.clutch
     )
 
+    var before_damage:float=transmission.damage
     transmission.tick(self,delta,gas)
+    if transmission.damage>before_damage:
+        condition.health=maxf(0,condition.health-(transmission.damage-before_damage)*0.65)
     motor.throttle = gas
     motor.clutch = clutch_input
 

@@ -52,6 +52,13 @@ func _ready() -> void:
     Settings.values.small_hud=false
     ui.refresh()
     await capture("01-manual")
+    ui.perform("Phone")
+    check(ui.handset.visible and pad.blocked and not ui.compact.visible,"open phone blocks driving HUD")
+    await capture("18-phone")
+    ui.handset.act("sat")
+    await capture("19-starlink")
+    ui.handset.close()
+    check(not pad.blocked and ui.compact.visible,"phone restores driving controls")
     check(ui.models.models.is_empty(),"defer unselected bodies")
     check(w.get_node("District").people.size()==4 and w.career.SITES.has("Wash"),"district pedestrians and wash bay")
     check(v.road_audio.PAVED.loop and v.road_audio.GRAVEL.loop and v.road_audio.PAVED!=v.road_audio.GRAVEL,"separate rolling loops")
@@ -251,6 +258,7 @@ func _ready() -> void:
         v.linear_velocity = Vector3.ZERO
         ui.perform("Exit")
         check(w.rider.walking and w.rider.camera.current,"Porter exit")
+        check(is_instance_valid(w.garage.passenger) and w.garage.knees.size()==2,"Porter transfer pose")
         for j in 8: await get_tree().physics_frame
         cam.dragging=true
         cam.touches[7]=Vector2.ONE
@@ -266,6 +274,7 @@ func _ready() -> void:
     var parked_at:Vector3=v.global_position
     ui.perform("Exit")
     for frame in 60: await get_tree().physics_frame
+    check(not is_instance_valid(w.garage.passenger) and w.rider.body.visible,"exit restores player mesh")
     check(w.rider.walking and v.parked and v.global_position.distance_to(parked_at)<0.05,"park remains stationary")
     ui.perform("Exit")
     check(not w.rider.walking and not v.parked,"resume from walking")
@@ -412,6 +421,10 @@ func _ready() -> void:
     Settings.set_value("camera_mode",1)
     cam.sync_mode()
     var audio = v.get_node("EngineAudio")
+    var previous_fuel:float = v.condition.fuel
+    v.condition.fuel = 1
+    check("FUEL" in ui.prius.alerts() and "FUEL" in ui.fleet.alerts(),"shared low fuel warning")
+    v.condition.fuel = previous_fuel
     var streams := {}
     for idx in w.career.FLEET.size():
         ui.perform(w.career.FLEET[idx])
@@ -459,6 +472,25 @@ func _ready() -> void:
         check(not v.road_audio.ignition.playing,"shutdown sample completes")
     w.queue_free()
     for frame in 5: await get_tree().process_frame
+    if gallery:
+        get_tree().set_meta("nomad_slot","career")
+        var career_world=preload("res://scenes/world/open_world_v7.tscn").instantiate()
+        add_child(career_world)
+        for frame in 12: await get_tree().physics_frame
+        await capture("20-pasture")
+        career_world.drive_hud.perform("Pack")
+        await capture("22-inventory")
+        career_world.drive_hud.perform("Close")
+        career_world.drive_hud.perform("Mount")
+        await capture("23-horse")
+        career_world.drive_hud.perform("Mount")
+        career_world.choose("Enter ger")
+        await capture("24-interior")
+        career_world.choose("Enter ger")
+        career_world.drive_hud.perform("Supplies")
+        await capture("21-supplies")
+        career_world.queue_free()
+        for frame in 5: await get_tree().process_frame
     get_tree().quit(failures)
 
 func click(p:Vector2) -> void:

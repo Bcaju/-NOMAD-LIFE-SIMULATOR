@@ -1,5 +1,7 @@
 """Run only against disposable test stores. Stub the Google provider, not the WebSocket."""
 import json
+import hashlib
+import secrets
 import os
 import subprocess
 import sys
@@ -66,11 +68,41 @@ def call(ws, key, **payload):
 with tempfile.TemporaryDirectory() as folder:
     path = folder + "/test.sqlite"
     with server(path):
+        proof = secrets.token_hex(32)
+        key = hashlib.sha256(proof.encode()).hexdigest()
+        page = requests.get(BASE + "/auth/game?device=" + key, timeout=5)
+        assert page.status_code == 200 and key[:6].upper() in page.text
+        assert page.headers["Content-Type"].startswith("text/html") and proof not in page.text
+        assert requests.get(BASE + "/auth/game?device=bad", timeout=5).status_code == 400
+        url = BASE + "/auth/google?device=" + key
+        assert requests.get(url, allow_redirects=False, timeout=5).status_code == 403
+        start = requests.get(url, headers={"Sec-Fetch-Site":"same-origin"}, allow_redirects=False, timeout=5)
+        assert start.status_code == 302
+        state = parse_qs(urlsplit(start.headers["Location"]).query)["state"][0]
+        cookie = start.headers["Set-Cookie"].split(";")[0]
+        def approve():
+            return requests.get(BASE + "/auth/google/callback", params={"code":"fixture","state":state},
+                                headers={"Cookie":cookie}, timeout=5)
+        with connect(WS) as ws:
+            call(ws, "waiting", google_proof=proof)
+        result = approve()
+        assert result.status_code == 200 and "NOMAD LIFE" in result.text and proof not in result.text
+        assert approve().status_code == 400
+        with connect(WS) as ws:
+            call(ws, "waiting", google_proof=key)
+        with connect(WS) as ws:
+            grant = call(ws, "google_ticket", google_proof=proof)["google_ticket"]
+        with connect(WS) as ws:
+            call(ws, "waiting", google_proof=proof)
+        with connect(WS) as ws:
+            paired = call(ws, "me", room="", google=grant)
+        print("PASS game pairing, browser consent, wrong device, callback and ticket replay")
         code = ticket()
         with connect(WS) as ws:
             call(ws, "error", room="", transfer=code)
         with connect(WS) as ws:
             first = call(ws, "me", room="", google=code)
+            assert first["me"] == paired["me"]
             call(ws, "saved", op="save", revision=first["revision"], data="Монгол")
         with connect(WS) as ws:
             call(ws, "error", room="", google=code)

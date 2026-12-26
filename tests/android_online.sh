@@ -5,7 +5,7 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 pkg=mn.bcaju.nomadlife.roomtest
 tmp=$(mktemp -d)
 unset NOMAD_DATABASE_URL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI
-NOMAD_DB=:memory: NOMAD_BIND=127.0.0.1 PORT=18765 python3 server/rooms.py &
+NOMAD_DB=:memory: NOMAD_BIND=127.0.0.1 PORT=18765 python3 tests/emulator_server.py &
 pid=$!
 trap 'kill "$pid" || true; adb reverse --remove tcp:18765 || true; rm -rf "$tmp"' EXIT
 git archive HEAD | tar -x -C "$tmp"
@@ -14,6 +14,8 @@ sed -i 's|res://scenes/start.tscn|res://roomtest.tscn|' project.godot
 sed -i "s|package/unique_name=.*|package/unique_name=\"$pkg\"|" export_presets.cfg
 sed 's|res://tests/frontier.gd|res://roomtest.gd|' tests/frontier.tscn >roomtest.tscn
 sed 's/OS.get_environment("PORT") == "18765"/true/; /get_tree().quit(failures)/i\    if failures == 0: print("NOMAD_ANDROID_ROOM_PASS")' tests/frontier.gd >roomtest.gd
+sed -i 's|wss://nomad-life-server.onrender.com|ws://127.0.0.1:18765|g' roomtest.gd scripts/frontier/online.gd
+sed -i '/"Godot cloud round trip"/r tests/return_test.gd.inc' roomtest.gd
 godot --headless --editor --quit
 godot --headless --export-debug Android "$tmp/roomtest.apk"
 timeout 90 adb wait-for-device

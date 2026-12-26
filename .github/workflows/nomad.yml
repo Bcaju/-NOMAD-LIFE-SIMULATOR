@@ -47,6 +47,7 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$tools" verify build/nomad.apk
           "${tools%/*}/aapt" dump badging build/nomad.apk | grep "package: name='mn.bcaju.nomadlife'"
+          "${tools%/*}/aapt" dump permissions build/nomad.apk | grep "android.permission.RECORD_AUDIO"
           sha256sum build/nomad.apk > build/nomad.sha256
       - name: Export desktop builds and smoke test Linux
         run: |

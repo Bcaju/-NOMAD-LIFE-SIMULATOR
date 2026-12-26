@@ -81,6 +81,7 @@ func translate_menu() -> void:
             column.remove_child(child)
             child.queue_free()
     var mn := language=="mn"
+    showroom.scene.render_target_update_mode = SubViewport.UPDATE_ONCE
     showroom.driver.visible = page in ["home","driver","mode"]
     showroom.clothing.Hair.visible = female
     for key in ["Deel","Hat"]:

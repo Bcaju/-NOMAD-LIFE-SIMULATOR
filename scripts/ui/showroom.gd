@@ -15,6 +15,7 @@ var idle := 0.0
 
 func _ready() -> void:
     stretch = true
+    stretch_shrink = 2 if Settings.values.performance_mode else 1
     scene.own_world_3d = true
     scene.transparent_bg = true
     add_child(scene)
@@ -130,7 +131,11 @@ func _gui_input(event:InputEvent) -> void:
 
 func _process(delta:float) -> void:
     idle = maxf(0,idle-delta)
-    if not drag and idle==0 and not inspecting: angle += delta*0.07
+    var animate:bool = not drag and idle==0 and not inspecting and not Settings.values.performance_mode
+    if animate: angle += delta*0.07
+    var redraw:bool = animate or drag or not is_equal_approx(pivot.rotation.y,angle)
+    if redraw or scene.render_target_update_mode==SubViewport.UPDATE_WHEN_VISIBLE:
+        scene.render_target_update_mode = SubViewport.UPDATE_ONCE
     pivot.rotation.y = angle
 
 func _exit_tree() -> void:

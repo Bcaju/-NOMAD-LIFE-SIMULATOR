@@ -1,5 +1,5 @@
 Unicode true
-Name "Nomad Life Simulator 0.42 Preview"
+Name "Nomad Life Simulator 0.59 Preview"
 OutFile "../build/nomad-setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\NomadLifePreview"

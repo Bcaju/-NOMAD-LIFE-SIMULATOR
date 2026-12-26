@@ -1,7 +1,8 @@
 shader_type spatial;
-render_mode diffuse_lambert, specular_disabled;
+render_mode diffuse_lambert;
 
 varying vec3 world_pos;
+uniform float rain = 0.0;
 uniform float snow = 0.0;
 
 void vertex() {
@@ -81,6 +82,8 @@ void fragment() {
         if (abs(yard.x+2.0)<0.10 && mod(yard.y,4.0)<2.0) ALBEDO = vec3(0.94,0.64,0.18);
     }
     ALBEDO = mix(ALBEDO, vec3(0.85,0.9,0.95),snow*(0.83-road*0.45));
-    ROUGHNESS = 1.0;
-    SPECULAR = 0.0;
+    float wet = rain * (1.0 - snow) * road;
+    ALBEDO *= 1.0 - 0.26 * wet;
+    ROUGHNESS = 1.0 - 0.71 * wet;
+    SPECULAR = 0.52 * wet;
 }

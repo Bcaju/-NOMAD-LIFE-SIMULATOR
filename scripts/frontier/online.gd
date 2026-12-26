@@ -2,6 +2,8 @@ extends VBoxContainer
 
 var world
 var socket := WebSocketPeer.new()
+const ROLES := ["Driver","Herder","Mechanic","Medic","Police"]
+var roles := OptionButton.new()
 var endpoint := LineEdit.new()
 var room := LineEdit.new()
 var message := LineEdit.new()
@@ -31,9 +33,11 @@ func setup(parent) -> void:
     for line in [status, log_line]:
         line.clip_text = true
         line.custom_minimum_size.x = 560
-    for item in [endpoint, room, status, log_line, message, players]:
+    for role in ROLES: roles.add_item(role)
+    roles.item_selected.connect(select_role)
+    for item in [endpoint, room, status, log_line, message, players, roles]:
         add_child(item)
-    for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"],["List car","Buy ₵50","Co-op wool","Rank"],["Feed ₵5","Sheep ₵25","Produce","Copy code"]]:
+    for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"],["List car","Buy ₵50","Co-op wool","Rank"],["Feed ₵5","Sheep ₵25","Produce","Copy code","Gift ₵10"]]:
         var row := HBoxContainer.new()
         add_child(row)
         for title in titles:
@@ -41,6 +45,9 @@ func setup(parent) -> void:
             button.text = title
             row.add_child(button)
             button.pressed.connect(action.bind(title))
+
+func select_role(index:int) -> void:
+    if not account.is_empty(): send({"op":"role","role":ROLES[index]})
 
 func send(data: Dictionary) -> void:
     if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -91,7 +98,7 @@ func action(title: String) -> void:
             send({"op":"load"})
         _:
             if players.selected < 0: return
-            var op = {"List car":"list_car","Buy ₵50":"buy_car","Add friend":"friend","Offer wool":"offer","Buy ₵10":"buy"}[title]
+            var op = {"Gift ₵10":"gift","List car":"list_car","Buy ₵50":"buy_car","Add friend":"friend","Offer wool":"offer","Buy ₵10":"buy"}[title]
             send({"op":op,"to":players.get_item_text(players.selected)})
 
 func disconnect_room() -> void:
@@ -126,6 +133,7 @@ func _process(delta: float) -> void:
 func receive(msg: Dictionary) -> void:
     if msg.has("me"):
         account = msg.me
+        select_role(roles.selected)
         friends = msg.friends
         room.text = msg.room
         identity.set_value(server.sha256_text(), "token", msg.token)
@@ -134,6 +142,7 @@ func receive(msg: Dictionary) -> void:
     if msg.has("coins"): status.text = "%s • ₵%d • Wool %d • Trucks %d • Friends %s" % [account,msg.coins,msg.wool,msg.get("trucks",0),str(friends)]
     if msg.has("ranch"):
         log_line.text = "Team • Sheep %d • Feed %d • Sales ₵%d" % [msg.ranch.herd,msg.ranch.feed,msg.ranch.revenue]
+    if msg.has("role"): log_line.text = "RP • "+str(msg.role)
     if msg.has("rank"): log_line.text = str(msg.rank)
     if msg.has("listing"): log_line.text = "Truck offered by " + str(msg.listing)
     if msg.has("members"):
@@ -178,6 +187,14 @@ func receive(msg: Dictionary) -> void:
             world.add_child(proxy)
             world.block(proxy, Vector3.UP * 0.6, Vector3(1.9, 1, 4), Color.ROYAL_BLUE)
             world.block(proxy, Vector3.UP * 1.4, Vector3(1.7, 0.7, 2.8), Color.SLATE_GRAY)
+            var tag := Label3D.new()
+            tag.name = "Role"
+            tag.position.y = 2.45
+            tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+            tag.visibility_range_end = 45
+            proxy.add_child(tag)
             remote[id] = proxy
+        var job:String = msg.get("job","Driver") if msg.get("job") in ROLES else "Driver"
+        remote[id].get_node("Role").text = job+" • "+str(id)
         remote[id].position = Vector3(msg.p[0],msg.p[1],msg.p[2])
         remote[id].rotation.y = msg.p[3]

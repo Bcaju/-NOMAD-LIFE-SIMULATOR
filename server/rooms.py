@@ -71,6 +71,7 @@ async def broadcast(room, **message):
 async def session(ws):
     uid = None
     code = None
+    role = "Driver"
     offers = set()
     try:
         raw = await asyncio.wait_for(ws.recv(), 10)
@@ -119,7 +120,13 @@ async def session(ws):
                 return
             op = msg.get("op")
             other = msg.get("to")
-            if op == "pose":
+            if op == "role":
+                if msg.get("role") in ("Driver", "Herder", "Mechanic", "Medic", "Police"):
+                    role = msg["role"]
+                    await send(ws, role=role)
+                else:
+                    await send(ws, error="Unknown role")
+            elif op == "pose":
                 p = msg.get("p")
                 if isinstance(p, list) and len(p) == 4 and all(
                     type(x) in (float, int) and -10100 <= x <= (16100 if i == 2 else 10100) and math.isfinite(x) for i, x in enumerate(p)):
@@ -128,7 +135,7 @@ async def session(ws):
                         await send(ws, error="Movement rejected")
                         continue
                     previous = (p[:3], now)
-                    await broadcast(room, player=uid, p=p)
+                    await broadcast(room, player=uid, p=p, job=role)
             elif op in ("feed", "expand", "produce"):
                 cost = {"feed": 5, "expand": 25, "produce": 0}[op]
                 if wallet(uid)["coins"] < cost:
@@ -152,7 +159,7 @@ async def session(ws):
             elif op == "chat":
                 text = msg.get("text")
                 if isinstance(text, str) and 0 < len(text) <= 120 and text.isprintable():
-                    await broadcast(room, chat=uid + " " + text)
+                    await broadcast(room, chat=f"[{role}] {uid} {text}")
             elif op == "save":
                 payload = msg.get("data")
                 if not isinstance(payload, str) or len(payload) > 8000:
@@ -189,6 +196,17 @@ async def session(ws):
                 else:
                     await send(ws, **wallet(uid))
             elif isinstance(other, str) and other != uid and other in room:
+                if op == "gift":
+                    with db:
+                        debit = db.execute("UPDATE players SET coins=coins-10 WHERE id=? AND coins>=10", (uid,))
+                        if debit.rowcount:
+                            db.execute("UPDATE players SET coins=coins+10 WHERE id=?", (other,))
+                    if not debit.rowcount:
+                        await send(ws, error="Need 10 coins")
+                    else:
+                        await send(ws, **wallet(uid))
+                        await send(room[other], **wallet(other))
+                    continue
                 if op == "list_car" and wallet(uid)["trucks"] > 0:
                     vehicle_offers[uid].add(other)
                     await send(room[other], listing=uid)

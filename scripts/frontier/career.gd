@@ -14,7 +14,7 @@ var SITES := {
     "Plot": Vector2(85, -160), "North": Vector2(-28, -1850),
     "South": Vector2(15, 1900), "Aimag": Vector2(-42, -1250),
     "Pass":Vector2(20,-3600), "Gobi":Vector2(20,3800), "Khangai":Vector2(150,-3100)}
-var data := {"fleet":1,"model":0,"debt":0,"food":0,"animals":[0,0,0,0],
+var data := {"savings":0,"fleet":1,"model":0,"debt":0,"food":0,"animals":[0,0,0,0],
     "business":false,"land":false,"camp":false,"trip":"","birth":-1,"fish":-1,
     "hunt":-1,"paid":-1,"flat":false,"dirt":0.0,"graze":-1,"fed":-1}
 var priced_start:=false
@@ -45,6 +45,7 @@ func save(config: ConfigFile) -> void:
     config.set_value("frontier", "career", data.duplicate(true))
 
 func restore(config: ConfigFile) -> void:
+    data.savings = 0
     var saved = config.get_value("frontier", "career", {})
     if not saved is Dictionary:
         return
@@ -55,6 +56,7 @@ func restore(config: ConfigFile) -> void:
                     continue
             data[key] = saved[key]
     data.model = clampi(data.model, 0, FLEET.size()-1)
+    data.savings = clampi(data.savings,0,100000000)
     data.debt = clampi(data.debt, 0, 22000)
     if data.trip not in ["Taxi", "Freight"]:
         data.trip = ""
@@ -137,6 +139,8 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
             if not data.land: return "Buy plot first"
             data.camp = action == "Build ger"
         "Shop":
+            var hour := fposmod(life.clock/240.0+0.35,1.0)*24
+            if priced_start and (hour<8 or hour>=21): return "Дэлгүүр • 08:00–21:00"
             if data.food >= 50 or not pay(500): return "Full or need ₮500"
             data.food += 1
         "Cook":
@@ -188,6 +192,13 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
 
 func bank(action:String) -> String:
     match action:
+        "Deposit":
+            if data.savings>99999000 or not pay(1000): return "Үлдэгдэл шалгана уу"
+            data.savings += 1000
+        "Withdraw":
+            if data.savings<1000: return "Хадгаламж хүрэлцэхгүй"
+            data.savings -= 1000
+            life.cash += 1000
         "Loan":
             if data.debt: return "Repay first"
             life.cash += 20000

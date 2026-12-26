@@ -284,8 +284,12 @@ func climate() -> void:
         clouds.color_ramp.colors=PackedColorArray([Color(0.56,0.65,0.73,0),Color(0.72,0.78,0.85,0.56),Color(1,1,1,0.92)])
         sky.sky_cover=clouds
     sky.sky_cover_modulate=Color(1,0.54,0.33).lerp(Color.WHITE,brightness)*Color(brightness,brightness,brightness,0 if Settings.values.performance_mode else 0.83)
+    var twilight := 1.0-smoothstep(0.0,0.095,absf(minf(sun_time,1.0-sun_time)-0.25))
+    if life.weather()==0:
+        $World/Sun.light_color = $World/Sun.light_color.lerp(Color("#ff965e"),twilight*0.8)
     sky.sky_top_color = Color("#050a19").lerp(Color("#3075bf"), brightness)
     sky.sky_horizon_color = Color("#10142a").lerp(Color("#e98860"),brightness).lerp(Color("#c5daf0"),brightness * brightness)
+    sky.sky_horizon_color = sky.sky_horizon_color.lerp(Color("#ff9666"),twilight*0.56)
     $World/Sun.rotation_degrees.x = -360.0 * fmod(life.clock / 240.0 + 0.1, 1)
 
 func build_service(site:String, p:Vector3) -> void:

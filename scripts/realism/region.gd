@@ -10,6 +10,7 @@ var implements := Node3D.new()
 var farm := Node3D.new()
 var face := Node3D.new()
 var arms: Array[Node3D] = []
+var wetness := 0.0
 var cloud := 0.0
 var last_fine := -1
 
@@ -143,6 +144,9 @@ func update(dt: float) -> void:
     var elapsed := cloud
     cloud = 0
     var low: bool = Settings.values.performance_mode or Settings.values.quality==0
+    var raining:bool = w.life.weather()==1
+    wetness = move_toward(wetness,1.0 if raining else 0.0,elapsed*(0.25 if raining else 0.035))
+    w.terrain.material.set_shader_parameter("rain",0.0 if low else wetness)
     w.terrain.material.set_shader_parameter("snow",d.snow)
     face.scale.x = 0.8+d.face*0.2
     w.clothing.Hair.scale.y = 0.95+d.hair*0.05

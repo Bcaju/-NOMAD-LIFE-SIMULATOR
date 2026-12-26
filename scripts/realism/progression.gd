@@ -5,7 +5,7 @@ const STOPS := ["Town","Market","Ger","Plot","Lake","Forest","Aimag","Capital","
 const LOADS := ["Эм","Захидал","Хүнс","Тэжээл","Багаж"]
 const MODES_EN := ["Free roam","Story","Hardcore"]
 const COSTS := {"Well":3,"Grid":2,"Farm":4,"Wall":1,"Table":1}
-var d := {"mode":0,"health":100.0,"rapport":0,"family":0,"talk":-1,"face":0,"hair":0,
+var d := {"parcel":false,"parcel_day":-1,"mode":0,"health":100.0,"rapport":0,"family":0,"talk":-1,"face":0,"hair":0,
     "stock":0,"water":0,"power":0,"field":0,"planted":0.0,"grain":0,"cheese":0,"flour":0,
     "machine":0,"quest":0,"carrying":false,"car_race":-1,"trail":-1,"wins":0,"hay_day":-1,
     "sick":false,"snow":0.0,"phone":0,"family_day":-1,"race_day":-1,"wrestle":-1,"archery":-1}
@@ -28,6 +28,8 @@ func save(config: ConfigFile) -> void:
     config.set_value("realism","buildings",structures.duplicate(true))
 
 func restore(config: ConfigFile) -> void:
+    d.parcel = false
+    d.parcel_day = -1
     var state = config.get_value("realism","state",{})
     if not state is Dictionary: return
     for key in d:
@@ -124,6 +126,21 @@ func act(key: String) -> String:
             if d.mode==1 and d.quest<60: home.at(stop())
             return MODES[d.mode] if world.language=="mn" else MODES_EN[d.mode]
         "Mission": return mission()
+        "Parcel":
+            if world.actor_speed()>0.5: return "Зогсоно уу"
+            if d.parcel_day==day: return "Өнөөдрийн захиалга дууссан"
+            if not d.parcel:
+                if not rider.walking or not world.villagers.any(func(n): return n.position.distance_to(here)<6):
+                    return "Явганаар айлын хүн дээр очно уу"
+                d.parcel = true
+                home.at("Market")
+                return "Илгээмж авлаа • Зах руу хүргэ"
+            if not home.at("Market"): return "Зах • GPS"
+            d.parcel = false
+            d.parcel_day = day
+            d.rapport += 1
+            life.cash += 1800
+            return "Илгээмж хүргэлээ • +₮1800"
         "Talk":
             if not rider.walking or not world.villagers.any(func(n): return n.position.distance_to(here)<6): return "NPC-д ойрт • Approach NPC"
             if d.talk!=day:

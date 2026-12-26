@@ -6,7 +6,7 @@ const EVENTS := ["Tsagaan Sar","Flood","Clear","Naadam","Drought","Fire","Clear"
 const COST := {"Fence":600,"Barn":1200,"House":3000,"Garage+":2500,"Solar":1600,"Chair":300,"Bankhar":800,"Deel":500,"Boots":300,"Hat":200}
 const SAT_DEFAULTS:={"kit":false,"mount":0,"sat_model":-1,"until":0,"switched":false,"auto_power":100.0}
 const DOG_NAMES := ["Банхар","Асар","Хүдэр","Галтар","Шарик"]
-const ESTATE := {"dog_name":0,"dog_meal":-1,"lamp":false}
+const ESTATE := {"station_day":-1,"freight_day":-1,"covered":false,"dog_name":0,"dog_meal":-1,"lamp":false}
 var s := {"hunger":100.0,"water":100.0,"warmth":100.0,"wood":2,"hay":2,
     "milk":0,"wool":0,"female":false,"plate":2026,"paint":0,"trailer":false,
     "heat":0.0,"milk_day":-1,"wool_day":-1,"work_day":-1,"daily":-1,"badge":0,
@@ -35,6 +35,15 @@ func day() -> int:
 func event() -> String:
     return EVENTS[day() % 12]
 
+func temperature(date:int) -> int:
+    return [ -22,-4,12,26,32,29,15,4,-8,-40,-34,-17 ][posmod(date,12)]
+
+func can_ignite() -> bool:
+    if s.auto_power<5:
+        world.tell("Аккумулятор • Машин → Тоноглол → Цэнэглэх")
+        return false
+    return true
+
 func fuel_price() -> int:
     return 400 + (day() * 73) % 230
 
@@ -43,7 +52,7 @@ func sheep_price() -> int:
 
 func remember_fittings() -> void:
     if fitted_model >= 0:
-        fittings[fitted_model] = {"plate":s.plate,"paint":s.paint,"firm":firm,"trailer":s.trailer}
+        fittings[fitted_model] = {"plate":s.plate,"paint":s.paint,"firm":firm,"trailer":s.trailer,"covered":s.covered}
 
 func fit_suspension() -> void:
     var v = world.vehicle
@@ -61,6 +70,7 @@ func sync_fittings() -> void:
     s.plate = clampi(number,0,9999) if number is int else 2026
     s.paint = clampi(color,0,4) if color is int else 0
     s.trailer = fitted_model != 5 and spec.get("trailer") is bool and spec.trailer
+    s.covered = spec.get("covered") is bool and spec.covered
     firm = spec.get("firm") is bool and spec.firm
     fit_suspension()
 
@@ -108,6 +118,11 @@ func tick(dt: float) -> void:
     var rider = world.rider
     var v = world.vehicle
     var cold := event() in ["Dzud","Blizzard"]
+    if v.motor.running:
+        s.covered=false
+        if s.mount!=1: s.auto_power=minf(100,s.auto_power+dt*0.65)
+    elif cold and not s.covered:
+        s.auto_power=maxf(0,s.auto_power-dt*0.12)
     s.hunger = maxf(0,s.hunger - dt * (0.11 if rider.sprint else 0.06))
     s.water = maxf(0,s.water - dt * (0.2 if event() == "Drought" else 0.08))
     s.heat = maxf(0,s.heat-dt)
@@ -170,6 +185,33 @@ func act(key: String) -> String:
                 v.condition.repair()
             _: world.garage.toggle(key)
         return key
+    if key in ["Fuel station","Logistics"]:
+        var station := key=="Fuel station"
+        var site := "Fuel" if station else "Town"
+        if not at(site) or world.actor_speed()>0.5: return site+" • GPS"
+        var marker := "station_day" if station else "freight_day"
+        var cost := 35000 if station else 25000
+        if s[marker]<0:
+            if not station and not (career.data.fleet & (1<<6)): return "Porter хэрэгтэй"
+            if not career.pay(cost): return "₮%d хэрэгтэй"%cost
+            s[marker]=day()
+            return "Бизнес нээгдлээ"
+        var days:int = day()-s[marker]
+        if days<=0: return "Маргааш орлого орно"
+        var payroll := 800*days
+        var net := days*(3600 if station else 3000)-payroll
+        life.cash+=net
+        s[marker]=day()
+        return "+₮%d • Цалин ₮%d"%[net,payroll]
+    if key in ["Cover","Jump start"]:
+        if rider.walking or world.actor_speed()>0.5 or v.motor.running: return "Зогсоод хөдөлгүүрээ унтраана уу"
+        if key=="Cover":
+            s.covered=not s.covered
+            return "Хучлаа" if s.covered else "Хучлага авлаа"
+        if s.auto_power>=20: return "Цэнэг хангалттай"
+        if not career.pay(300): return "₮300 хэрэгтэй"
+        s.auto_power=35.0
+        return "ACC 35%"
     if key=="Lamp":
         if not inside and not at("Plot"): return "Гэр • GPS"
         if not s.lamp and s.power<=0: return "Аккумулятор цэнэггүй"

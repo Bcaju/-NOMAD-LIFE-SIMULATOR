@@ -2,7 +2,7 @@ extends Control
 
 const APPS:=["Газрын зураг","Зар","Банк","Цаг агаар","Камер","Дурсамж"]
 const COLORS:=["#397ae5","#7254cb","#168675","#267db8","#475976","#9256af"]
-const ONLINE:=["Зар","Банк","Цаг агаар","loan","repay"]
+const ONLINE:=["Зар","Банк","Цаг агаар","loan","repay","Deposit","Withdraw","order","shop","income","contract","shift","sell_stock","Fuel station","Logistics"]
 var w
 var hud
 var net
@@ -13,6 +13,9 @@ var message:=Label.new()
 var buttons:=Control.new()
 var image:=TextureRect.new()
 var page:="home"
+var listing := 0
+const STOCK := ["Sheep","Goat","Horse","Cattle","Camel"]
+const STOCK_MN := ["Хонь","Ямаа","Адуу","Үхэр","Тэмээ"]
 var delay:=0.0
 var photos:PackedStringArray
 var index:=0
@@ -176,7 +179,19 @@ func show_page(next:String) -> void:
         "Банк":
             key("Зээл авах   +₮20,000","loan",23,265,280)
             key("Зээл төлөх","repay",23,320,280)
-        "Зар": key("Гарааш  •  GPS","garage",25,313,276)
+            key("Хийх ₮1000","Deposit",23,375,136)
+            key("Авах ₮1000","Withdraw",165,375,138)
+        "Зар":
+            key("←","previous_item",23,208,65)
+            key("Авах","order",93,208,140)
+            key("→","next_item",238,208,65)
+            key("Хонь зарах","sell_stock",23,258,135)
+            key("Байршил","locate",165,258,138)
+            key("Ажил авах","contract",23,308,135)
+            key("Ажиллах","shift",165,308,138)
+            key("Дэлгүүр авах • ₮15000" if not w.career.data.business else "Орлого авах","income" if w.career.data.business else "shop",23,360,280)
+            key("ШТС ₮35000" if net.s.station_day<0 else "ШТС орлого","Fuel station",23,410,135,39)
+            key("Тээвэр ₮25000" if net.s.freight_day<0 else "Тээвэр орлого","Logistics",165,410,138,39)
         "Дурсамж":
             photos=DirAccess.get_files_at("user://")
             for j in range(photos.size()-1,-1,-1):
@@ -214,11 +229,23 @@ func update_info() -> void:
                 var hint:="Машинаа асааж цэнэглэнэ" if s.mount==1 else "Нарны хавтан ACC цэнэглэнэ"
                 info.text="Starlink   /   %s\nЭрх  %d хоног\nГэрийн ACC  %d%%   Авто  %d%%\n%s\n%s"%[place,days,s.power,s.auto_power,"Wi-Fi холбогдсон" if net.wifi() else "Wi-Fi байхгүй",hint if s.mount else "Холбох газраа сонгоно уу"]
         "Цаг агаар":
-            info.text="Цаг агаар\n\nОдоо  •  %s\nДараа  •  %s"%[["Цэлмэг","Бороо","Манан","Цас"][w.life.weather()],w.household.EVENTS[(w.household.day()+1)%12]]
+            var forecast := PackedStringArray()
+            for offset in 7:
+                var day:int = w.household.day()+offset
+                var event:String = ["Цагаан сар","Үер","Цэлмэг","Наадам","Ган","Түймэр","Цэлмэг","Үер","Цэлмэг","Зуд","Шуурга","Цэлмэг"][day%12]
+                var temp:int = w.household.temperature(day)
+                forecast.append("%d  •  %s   %d°C"%[day+1,event,temp])
+            info.text="7 хоногийн төлөв\n"+"\n".join(forecast)
         "Зар":
-            info.text="Машины зар\n"
-            for i in range(0 if w.career.priced_start else 1,w.career.FLEET.size()): info.text+="%s   ₮%d\n"%[w.career.FLEET[i],w.career.cost(i)]
-        "Банк": info.text="Данс  •  ₮%d\n\nЗээлийн үлдэгдэл  ₮%d\nЗээлийн нийт төлбөр  ₮22,000"%[w.life.cash,w.career.data.debt]
+            var fleet_size:int = w.career.FLEET.size()
+            var vehicle := listing<fleet_size
+            var item:String = w.career.FLEET[listing] if vehicle else STOCK_MN[listing-fleet_size]
+            var cost:int = w.career.cost(listing) if vehicle else (8000 if listing==fleet_size else 5000)
+            var price := "Эзэмшдэг" if vehicle and (w.career.data.fleet & (1<<listing)) else "₮%d"%cost
+            var location := "Гарааш" if vehicle else "Малын зах"
+            info.text="%s    •    %s\n%s    •    %d / %d\n\nСумын ажил  •  ₮1800 / өдөр"%[item,price,location,listing+1,fleet_size+STOCK.size()]
+        "Банк":
+            info.text="Данс  •  ₮%d\nХадгаламж  •  ₮%d\nЗээл  •  ₮%d\nЗээлийн нөхцөл  •  ₮20,000 → ₮22,000"%[w.life.cash,w.career.data.savings,w.career.data.debt]
 
 func act(action:String) -> void:
     if action in ONLINE and not net.connected():
@@ -243,6 +270,25 @@ func act(action:String) -> void:
         "prev","next":
             index=posmod(index+(1 if action=="next" else -1),photos.size())
             view_photo()
+        "previous_item","next_item":
+            listing=posmod(listing+(1 if action=="next_item" else -1),w.career.FLEET.size()+STOCK.size())
+            update_info()
+        "locate":
+            w.household.at("Garage" if listing<w.career.FLEET.size() else "Market")
+            close()
+        "Fuel station","Logistics":
+            close()
+            w.choose(action)
+        "order","sell_stock","shop","income","contract","shift":
+            var command:String = {"sell_stock":"Sell sheep","shop":"Business","income":"Collect","contract":"Job offer","shift":"Work"}.get(action,"")
+            if action=="order":
+                var catalog:Array = w.career.FLEET+STOCK
+                command=catalog[listing]
+            close()
+            w.choose(command)
+        "Deposit","Withdraw":
+            message.text=w.career.bank(action)
+            update_info()
         "loan","repay":
             message.text=w.career.bank("Loan" if action=="loan" else "Repay")
             update_info()

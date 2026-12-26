@@ -31,8 +31,14 @@ async def test():
     await extra.close()
     await send(a, op="chat", text="Сайн уу")
     assert "Сайн уу" in (await receive(b, "chat"))["chat"]
+    await send(b, op="role", role="Admin")
+    assert (await receive(b,"error"))["error"]=="Unknown role"
+    await send(b, op="role", role="Mechanic")
+    assert (await receive(b,"role"))["role"]=="Mechanic"
     await send(b, op="pose", p=[24, 20, 14905, 0])
-    assert (await receive(a,"p"))["p"][2] == 14905
+    pose = await receive(a,"p")
+    assert pose["p"][2] == 14905 and pose["job"]=="Mechanic"
+    print("PASS role selection and pose labels")
     assert (await receive(b, "p"))["player"] == second["me"]
     await send(a, op="pose", p=[10, 20, 30, 0])
     assert (await receive(b, "p"))["p"][0] == 10
@@ -68,6 +74,10 @@ async def test():
     assert (await receive(b, "coins"))["coins"] == 55
     await send(b, op="rank")
     assert (await receive(b, "rank"))["rank"][0] == first["me"] + " 175"
+    await send(a, op="gift", to=second["me"])
+    assert (await receive(a, "coins"))["coins"] == 165
+    assert (await receive(b, "coins"))["coins"] == 65
+    print("PASS room gift conserves coins")
     print("PASS truck title sale, co-op and ranking")
     await send(a, op="feed")
     assert (await receive(b,"ranch"))["ranch"]["feed"] == 1

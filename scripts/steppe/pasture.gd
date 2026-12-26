@@ -13,6 +13,7 @@ var heads:=[]
 var rest_y:=[]
 var joints:=[]
 var sleeves:=[]
+var smoke: CPUParticles3D
 var timer:=0.0
 var grazing:=[]
 var team:=[]
@@ -159,6 +160,7 @@ func animal(root:Node3D,kind:String) -> void:
 
 func _process(dt:float) -> void:
     var rider=w.rider
+    smoke.emitting = w.household.s.heat>0 and not Settings.values.performance_mode and w.actor().position.distance_squared_to(w.camp.position)<10000
     if rider.walking and not rider.mounted:
         var opening:float=w.garage.entry_time
         rider.body.position.y=-0.22*clampf(opening/0.85,0,1)
@@ -214,7 +216,32 @@ func camp() -> void:
             f.box(Vector3(s*0.241,y,3.037),Vector3(0.173,0.173,0.025),GOLD,PI/4)
     f.box(Vector3(0,1.767,3),Vector3(1.198,0.13,0.161),RED)
     f.box(Vector3(0,0.093,3.18),Vector3(1.293,0.177,0.498),WOOD)
+    f.part("tube",Vector3(0,3.65,0),Vector3(0.17,1.7,0.17),DARK)
     f.finish(w.camp,"ger",148)
+    smoke = CPUParticles3D.new()
+    smoke.position = Vector3.UP*4.5
+    smoke.emitting = false
+    smoke.amount = 22
+    smoke.lifetime = 3.4
+    smoke.direction = Vector3.UP
+    smoke.gravity = Vector3(0.57,0.24,0.09)
+    smoke.spread = 18
+    smoke.initial_velocity_min = 0.7
+    smoke.initial_velocity_max = 1.2
+    var puff := SphereMesh.new()
+    puff.radial_segments = 8
+    puff.rings = 4
+    var mist := StandardMaterial3D.new()
+    mist.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    mist.vertex_color_use_as_albedo = true
+    puff.material = mist
+    smoke.mesh = puff
+    smoke.color_ramp = Gradient.new()
+    smoke.color_ramp.colors = PackedColorArray([Color(0.62,0.65,0.71,0.25),Color(0.85,0.89,0.94,0)])
+    smoke.scale_amount_curve = Curve.new()
+    smoke.scale_amount_curve.add_point(Vector2(0,0.18))
+    smoke.scale_amount_curve.add_point(Vector2(1,1))
+    w.camp.add_child(smoke)
     var barn=w.buildings.Barn
     erase_parts(barn)
     for i in 36:

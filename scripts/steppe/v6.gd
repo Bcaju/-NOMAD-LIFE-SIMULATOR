@@ -258,12 +258,27 @@ func update_flock(dt: float) -> void:
             sheep[0].position = ground(career.SITES.Plot+Vector2(60,30)) if career.SITES.Plot.y>10000 else ground(Vector2(210,80))
             tell("Lost sheep • Life → Find")
     if not following:
+        var storm:bool = household.event() in ["Dzud","Blizzard"]
+        var center:=Vector2.ZERO
+        for i in range(1,life.herd):
+            center+=Vector2(sheep[i].position.x,sheep[i].position.z)
+        center/=maxi(1,life.herd-1)
         for i in life.herd:
             var animal: Node3D = sheep[i]
             var p := animal.position
             if p.distance_squared_to(actor().position)>40000: continue
-            p.x += sin(time*0.3+i)*dt*0.32
-            p.z += cos(time*0.3+i)*dt*0.32
+            var pos:=Vector2(p.x,p.z)
+            var motion:=Vector2(sin(time*0.3+i),cos(time*0.3+i))*0.32
+            if i>0:
+                var shelter:Vector2=career.SITES.Plot+Vector2(9,6)
+                if storm and pos.distance_to(shelter)<150:
+                    var spot:=shelter+Vector2.from_angle(i*2.4)*sqrt(float(i))*1.2
+                    motion=(spot-pos).limit_length(1.7)
+                elif pos.distance_to(center)>9:
+                    motion+=pos.direction_to(center)*0.7
+            pos+=motion*dt
+            p.x=pos.x
+            p.z=pos.y
             animal.position = ground(Vector2(p.x,p.z))
     if find_sheep:
         map.title = "Sheep"

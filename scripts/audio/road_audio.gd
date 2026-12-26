@@ -44,8 +44,9 @@ func _process(_delta:float) -> void:
     if last_surface!=int(paved):
         last_surface=int(paved)
         rolling.stream=PAVED if paved else GRAVEL
-    rolling.pitch_scale=clampf(0.6+speed*0.034,0.65,1.7)
-    rolling.volume_db=lerpf(-13,10,clampf(speed/19,0,1))
+    var depth:=clampf(car.water_depth,0,1)
+    rolling.pitch_scale=(1.0-0.3*depth)*clampf(0.6+speed*0.034,0.65,1.7)
+    rolling.volume_db=4*depth-5*car.road_snow+lerpf(-13,10,clampf(speed/19,0,1))
     if audible and not rolling.playing: rolling.play()
 
 func _exit_tree() -> void:

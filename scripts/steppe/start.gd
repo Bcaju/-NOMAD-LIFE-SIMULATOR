@@ -160,18 +160,30 @@ func begin(saved: bool) -> void:
     column.move_child(progress,-1)
     showroom.set_driver(false)
     progress.visible = waiting
-    progress.indeterminate = true
-    await get_tree().process_frame
-    await get_tree().process_frame
+    progress.indeterminate = false
+    progress.value = 0
+    var status:=ResourceLoader.load_threaded_request(SCENE)
+    if status==OK:
+        var fraction: Array = []
+        while ResourceLoader.load_threaded_get_status(SCENE,fraction)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+            if not fraction.is_empty(): progress.value = fraction[0]*100
+            await get_tree().process_frame
+        if ResourceLoader.load_threaded_get_status(SCENE)==ResourceLoader.THREAD_LOAD_LOADED:
+            var packed:=ResourceLoader.load_threaded_get(SCENE) as PackedScene
+            progress.value=100
+            await get_tree().process_frame
+            open_world(packed)
+            return
     open_world()
 
-func open_world() -> void:
+func open_world(packed:PackedScene=null) -> void:
     var tree := get_tree()
     tree.set_meta("avatar_female",female)
     tree.set_meta("resume_auto",resume)
     if not launch.is_empty(): tree.set_meta("showroom_launch",launch)
     if slot!="": tree.set_meta("nomad_slot",slot)
-    if tree.change_scene_to_file(SCENE) != OK:
+    var result:=tree.change_scene_to_packed(packed) if packed else tree.change_scene_to_file(SCENE)
+    if result != OK:
         waiting = false
         progress.hide()
         for key in ["showroom_launch","nomad_slot","resume_auto","avatar_female"]:

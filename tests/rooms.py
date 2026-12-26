@@ -66,6 +66,9 @@ async def test():
         await send(b, op="buy", to=first["me"])
     assert (await receive(b, "coins"))["coins"] == 90
     assert (await receive(a, "coins"))["coins"] == 110
+    for data, revision in [("bad\0text", 0), ("bad", 2**80), ("bad", True)]:
+        await send(a, op="save", data=data, revision=revision)
+        assert (await receive(a, "error"))["error"] == "Invalid save"
     await send(a, op="save", data="snapshot", revision=0)
     assert (await receive(a, "saved"))["revision"] == 1
     await send(a, op="save", data="stale", revision=0)

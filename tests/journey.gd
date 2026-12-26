@@ -25,6 +25,8 @@ func _ready() -> void:
     var ui=w.drive_hud
     var sites=w.career.SITES
     for i in 10: await get_tree().physics_frame
+    await get_tree().process_frame
+    check(w.traffic[0].basis.z.dot(w.traffic[1].basis.z)<0,"traffic directions")
     check(is_equal_approx(sites.Plot.distance_to(sites.Town),15000.0),"new valley is 15 km from town")
     check(w.terrain.chunks.has(w.terrain.get_chunk_position(w.rider.position)) and w.rider.position.y> -60,"valley ground streams")
     check(w.wolf.position.distance_to(w.sheep[0].position)<100,"wolf den near remote herd")
@@ -127,6 +129,33 @@ func _ready() -> void:
     snapshot.erase_section_key("journey","completed_runs")
     w.journey.restore(snapshot)
     check(w.journey.completed_runs==0 and w.journey.level()==1,"old saves start at level one")
+    var surface=preload("res://scripts/world/surfaces/surface_profile.gd")
+    check(surface.water_depth(w.ground(Vector2(-360,0)))==0,"dry bridge")
+    var ford:=Vector2(-360+12*sin(1.35),90)
+    check(is_equal_approx(surface.water_depth(w.ground(ford)),0.35),"ford depth")
+    check(surface.water_depth(w.ground(Vector2(-120,220)))>1,"deep lake")
+    w.life.clock=240
+    w.rider.set_walking(false)
+    w.vehicle.linear_velocity=Vector3.ZERO
+    w.vehicle.position=w.ground(sites.Town)
+    w.journey.update()
+    var empty_mass:float=w.vehicle.mass
+    w.drive_hud.perform("Relief")
+    w.journey.update()
+    check(w.journey.relief=="Bridge" and is_equal_approx(w.vehicle.mass,empty_mass+80),"flood relief loaded")
+    w.journey.save(snapshot)
+    w.life.clock=480
+    w.journey.relief=""
+    w.journey.restore(snapshot)
+    check(w.journey.relief=="Bridge" and w.career.target=="Bridge","route survives weather change")
+    w.vehicle.position=w.ground(sites.Bridge)
+    var before_cash:int=w.life.cash
+    w.journey.relief_run()
+    w.vehicle.position=w.ground(sites.Town)
+    w.journey.relief_run()
+    check(w.life.cash==before_cash+3200 and w.journey.relief=="","no double relief")
+    w.life.clock=240*10
+    check(w.journey.relief_site()=="Plot","blizzard delivery")
     w.queue_free()
     await get_tree().process_frame
     w=spawn("free")

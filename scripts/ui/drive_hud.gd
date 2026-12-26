@@ -209,6 +209,7 @@ func show_page(page:String) -> void:
     if page=="Jobs": keys = ["Parcel","Job","Rest","Buy sheep","Herd","Ger","LAN","Back"]
     if page=="Jobs" and w.journey.mode=="career":
         keys.push_front("Milk run")
+        keys.push_front("Relief")
         sheet_title.text = w.journey.job_summary()
     if page=="Garage":
         keys = ["Porter","Prius 20","Prius 30","UAZ-469","LC 80","LC 100","Steppe 150","Buy","Back"]
@@ -234,6 +235,9 @@ func show_page(page:String) -> void:
         if key=="Parcel":
             b.text = "Зах руу хүргэх" if w.progress.d.parcel else "Илгээмж • ₮1800"
             b.disabled = w.progress.d.parcel_day==w.household.day()
+        if key=="Relief":
+            b.text="Ачаа хүргэх" if w.journey.relief!="" else "Тусламж ₮%d"%w.journey.RELIEF_PAY[w.journey.relief_site()]
+            b.disabled=w.journey.relief_day==w.household.day()
         if key=="Milk run": b.text="Сүү хүргэх" if w.journey.delivery else "Сүү авах  •  ₮2500"
         if key=="buy": b.text+=" ₮%d"%w.journey.COST[can_index]
         if key=="fill":
@@ -274,6 +278,10 @@ func perform(action:String) -> void:
         return
     if action in ["Key","Ride"]:
         w.tell(w.journey.switch_lock() if action=="Key" else w.journey.ride_route())
+        refresh()
+        return
+    if action=="Relief":
+        w.tell(w.journey.relief_run())
         refresh()
         return
     if action=="Milk run":
@@ -396,6 +404,8 @@ func refresh() -> void:
     route.text = w.notice if w.notice_time>0 else "%s   •   ₮%d" % [w.career.FLEET[w.career.data.model] if not walking else title("World"),w.life.cash]
     if w.journey.mode=="career" and not w.journey.owns_car() and w.notice_time<=0: route.text="₮%d   •   Цэс → Гарааш"%w.life.cash
     if w.journey.delivery and w.notice_time<=0: route.text="Сум → Цэс → Ажил → Сүү хүргэх"
+    if w.journey.relief!="" and w.notice_time<=0: route.text="80 кг  •  Цэс → Ажил → Ачаа хүргэх"
+    if not walking and w.vehicle.water_depth>0.05 and w.notice_time<=0: route.text="Усны гүн  %.2f м"%w.vehicle.water_depth
     if w.journey.mode=="free" and w.notice_time<=0: route.text="Free Mode   •   ∞"
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
     if w.career.data.fleet & (1<<w.career.data.model): testing = -1

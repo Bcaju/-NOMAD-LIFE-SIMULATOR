@@ -11,6 +11,9 @@ var condition = preload("res://scripts/vehicles/vehicle_condition.gd").new()
 
 signal saving(config: ConfigFile)
 signal loaded(config: ConfigFile)
+var road_snow := 0.0
+var road_wet := 0.0
+var water_depth := 0.0
 var weather_grip := 1.0
 var actions: CanvasLayer
 var transmission = preload("res://scripts/realism/drivetrain.gd").new()
@@ -270,7 +273,7 @@ func _physics_process(delta: float) -> void:
     var driven_wheels := 2.0 if drive_mode == 0 else 4.0
 
     engine_force = (
-        motor.wheel_torque * range_ratio * condition.power_factor() * drive_power * (1.0 - transmission.damage * 0.004)
+        motor.wheel_torque * range_ratio * condition.power_factor() * drive_power * (1.0-0.72*smoothstep(0.35,1.0,water_depth)) * (1.0 - transmission.damage * 0.004)
         / 0.38 / driven_wheels
     )
 
@@ -470,10 +473,10 @@ func apply_anti_roll() -> void:
 
 
 func update_surface_physics() -> void:
-    var scene := get_tree().current_scene
-    if scene == null:
-        return
-    var terrain := scene.get_node_or_null("World/Terrain")
+    water_depth = 0.0
+    var terrain := get_parent().get_node_or_null("World/Terrain")
+    if not terrain and get_tree().current_scene:
+        terrain = get_tree().current_scene.get_node_or_null("World/Terrain")
     if terrain == null or not terrain.has_method("surface_at"):
         return
     var wheels: Array[VehicleWheel3D] = [front_left, front_right, rear_left, rear_right]
@@ -485,7 +488,12 @@ func update_surface_physics() -> void:
             continue
         var point := wheel.get_contact_point()
         var kind: int = terrain.surface_at(point.x, point.z)
-        wheel.wheel_friction_slip = 10.5 * SurfaceProfile.GRIP[kind] * weather_grip * tyre_grip * transmission.grip(kind)
+        var depth := SurfaceProfile.water_depth(point)
+        water_depth = maxf(water_depth,depth)
+        var submerged := clampf(depth,0,1)
+        var soft := road_wet if kind in [1,4] else 0.0
+        resistance += 0.04*road_snow + 0.035*soft + submerged*0.12
+        wheel.wheel_friction_slip = 10.5 * (1.0-0.28*road_snow-0.15*soft-0.32*submerged) * SurfaceProfile.GRIP[kind] * weather_grip * tyre_grip * transmission.grip(kind)
         resistance += SurfaceProfile.RESISTANCE[kind]
         counts[kind] += 1
         grounded += 1

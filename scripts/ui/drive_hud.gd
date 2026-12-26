@@ -231,6 +231,8 @@ func show_page(page:String) -> void:
         if page=="Estate" and key in w.household.COST:
             b.disabled = w.household.s[key]
             b.text += " ✓" if b.disabled else " ₮%d"%w.household.COST[key]
+        if key=="Paint" and w.journey.mode=="career":
+            b.text=["Будаг • II +","Будаг • III +","Будаг • 6"][mini(2,w.journey.level()-1)]
         if key=="Repair": b.text+="  ₮1000"
         if key=="Parcel":
             b.text = "Зах руу хүргэх" if w.progress.d.parcel else "Илгээмж • ₮1800"

@@ -202,7 +202,7 @@ func update_trim(idx:int) -> void:
     for i in mud_marks.size(): mud_marks[i].visible=world.career.data.dirt>(i%8)*12
     if idx==5: return
     var shade:Color=Color.hex(COLORS[idx])
-    if world.household.s.paint: shade=[Color.WHITE,Color.FIREBRICK,Color.STEEL_BLUE,Color.BLACK][world.household.s.paint-1]
+    if world.household.s.paint: shade=world.household.FINISHES[world.household.s.paint-1]
     if idx==1:
         models[1].shader.set_shader_parameter("paint",shade)
         models[1].shader.set_shader_parameter("dirt",world.career.data.dirt*0.01)

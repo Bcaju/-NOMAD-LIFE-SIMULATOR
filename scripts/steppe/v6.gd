@@ -141,7 +141,10 @@ func build_region() -> void:
     interior.position = camp.position + Vector3.UP*180
     interior.add_child(chair)
     chair.position = Vector3(1.5,0,-1)
-    block(chair,Vector3.UP*0.4,Vector3(0.8,0.8,0.8),Color.BROWN)
+    block(chair,Vector3.UP*0.49,Vector3(0.72,0.10,0.68),Color.SADDLE_BROWN)
+    for x in [-0.29,0.29]:
+        for z in [-0.27,0.27]:
+            block(chair,Vector3(x,0.22,z),Vector3(0.07,0.44,0.07),Color.SADDLE_BROWN)
     block(chair,Vector3(0,1,-0.35),Vector3(0.8,0.9,0.1),Color.BROWN)
     block(interior,Vector3.DOWN*0.1,Vector3(10,0.2,10),Color.MAROON)
     block(interior,Vector3(0,0.65,-2),Vector3(1,1.3,1),Color.DARK_SLATE_GRAY)
@@ -173,6 +176,9 @@ func visit(value: bool) -> void:
         rider.position = interior.position
         following = false
     else:
+        rider.body.position=Vector3.ZERO
+        rider.body.rotation=Vector3.ZERO
+        for leg in rider.legs: leg.rotation=Vector3.ZERO
         rider.position = rider_home
     rider.velocity = Vector3.ZERO
     rider.camera.position = Vector3(0,2.4,3.6) if value else Vector3(0,3,5)

@@ -36,6 +36,17 @@ func _ready() -> void:
     check(ui.sheet.visible and ui.sheet_title.text.contains("20 L"),"inventory can summary")
     ui.perform("Close")
     check(w.life.cash==10000 and w.life.herd==5 and w.career.data.animals==[3,1,1,0],"career starting assets")
+    w.household.s.Chair=true
+    w.choose("Enter ger")
+    await get_tree().process_frame
+    await get_tree().process_frame
+    check(w.household.inside and w.rider.body.position.x==w.chair.position.x,"sit in furnished ger")
+    w.choose("Move chair")
+    await get_tree().process_frame
+    check(w.rider.body.position.x==w.chair.position.x,"seat follows chair")
+    w.choose("Enter ger")
+    check(w.rider.body.position==Vector3.ZERO,"leave chair and restore walking pose")
+    w.household.s.Chair=false
     check(w.rider.walking and v.parked and w.rider.camera.current and not j.owns_car(),"on foot without car")
     check(w.camp.visible and w.household.s.Barn and j.place==[j.BARN,j.NONE],"ger, barn and empty 20L")
     w.rider.velocity=Vector3.ZERO
@@ -154,6 +165,16 @@ func _ready() -> void:
     w.vehicle.position=w.ground(sites.Town)
     w.journey.relief_run()
     check(w.life.cash==before_cash+3200 and w.journey.relief=="","no double relief")
+    w.journey.completed_runs=4
+    w.household.s.paint=4
+    w.household.act("Paint")
+    check(w.household.s.paint==5,"taiga paint at level two")
+    w.household.act("Paint")
+    check(w.household.s.paint==0,"level three finish remains locked")
+    w.journey.completed_runs=8
+    w.household.s.paint=5
+    w.household.act("Paint")
+    check(w.household.s.paint==6,"Gobi finish at level three")
     w.life.clock=240*10
     check(w.journey.relief_site()=="Plot","blizzard delivery")
     w.queue_free()

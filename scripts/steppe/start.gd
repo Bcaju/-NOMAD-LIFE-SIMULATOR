@@ -6,12 +6,16 @@ var language := "mn"
 var resume := false
 var waiting := false
 var slot:=""
-var career:=Button.new()
-var avatar:=OptionButton.new()
-var free_mode:=Button.new()
-const SLOTS=preload("res://scripts/steppe/journey.gd").SLOTS
-var start := Button.new()
-var load_game := Button.new()
+const Career = preload("res://scripts/frontier/career.gd")
+const SLOTS = preload("res://scripts/steppe/journey.gd").SLOTS
+const CARS := [1,4,6,0,2,3]
+const PLACES := ["Town","Forest","Pass","Aimag","Gobi","Khangai"]
+const NAMES := ["Сум","Ой","Даваа","Аймаг","Говь","Хангай"]
+var showroom = preload("res://scripts/ui/showroom.gd").new()
+var model := 1
+var female := false
+var launch := {}
+var page := "home"
 var help := Label.new()
 var column := VBoxContainer.new()
 var progress := ProgressBar.new()
@@ -19,62 +23,120 @@ var progress := ProgressBar.new()
 func _ready() -> void:
     language = Settings.values.language
     resized.connect(queue_redraw)
+    add_child(showroom)
+    showroom.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+    showroom.anchor_left = 0.4
+    showroom.anchor_top = 0.07
+    showroom.anchor_bottom = 0.93
     var center := CenterContainer.new()
     center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-    center.anchor_right = 0.46
+    center.anchor_right = 0.43
     add_child(center)
     center.add_child(column)
-    column.custom_minimum_size.x = 370
-    column.add_theme_constant_override("separation",10)
-    UI.reveal(column)
-    var title := Label.new()
-    title.text = "NOMAD LIFE"
-    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-    title.add_theme_font_size_override("font_size",48)
-    title.modulate = Color("#f5f8ff")
-    column.add_child(title)
-    var lang := Button.new()
-    lang.text = "Монгол  /  English"
-    UI.apply(avatar)
-    column.add_child(avatar)
-    avatar.add_item("Малчин   /   Эрэгтэй")
-    avatar.add_item("Малчин   /   Эмэгтэй")
-    avatar.visible=not FileAccess.file_exists(SLOTS.career)
-    avatar.custom_minimum_size.y=40
-    for button in [career,free_mode,start,load_game,lang]:
-        column.add_child(button)
-        button.custom_minimum_size.y = 44
-        UI.apply(button,button==career)
-        button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-        button.custom_minimum_size.y = 50
-    career.pressed.connect(select_slot.bind("career"))
-    free_mode.pressed.connect(select_slot.bind("free"))
-    start.pressed.connect(begin.bind(false))
-    load_game.pressed.connect(begin.bind(true))
-    load_game.disabled = not FileAccess.file_exists("user://steppe_auto.cfg")
-    lang.pressed.connect(switch_language)
-    help.modulate = Color("#b3c6de")
+    column.custom_minimum_size.x = 366
+    column.add_theme_constant_override("separation",9)
     column.add_child(help)
-    help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
     column.add_child(progress)
     progress.hide()
     translate_menu()
     if "--smoke" in OS.get_cmdline_user_args(): begin(false)
+
+func option(text:String, action:Callable, primary:=false) -> Button:
+    var b := Button.new()
+    b.text = text
+    b.custom_minimum_size.y = 48
+    b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+    UI.apply(b,primary)
+    b.pressed.connect(action)
+    column.add_child(b)
+    return b
 
 func switch_language() -> void:
     language = "mn" if language=="en" else "en"
     Settings.set_value("language",language)
     translate_menu()
 
+func select_car(index:int) -> void:
+    model = index
+    showroom.show_vehicle(index)
+    translate_menu()
+
+func wear(key:String) -> void:
+    Settings.set_value("wear_"+key,not Settings.values["wear_"+key])
+    translate_menu()
+
+func change_driver() -> void:
+    female = not female
+    translate_menu()
+
+func navigate(next:String) -> void:
+    page = next
+    showroom.set_driver(page=="driver")
+    translate_menu()
+
 func translate_menu() -> void:
+    if waiting: return
+    for child in column.get_children():
+        if child!=progress and child!=help:
+            column.remove_child(child)
+            child.queue_free()
     var mn := language=="mn"
-    avatar.set_item_text(0,"Малчин   /   Эрэгтэй" if mn else "Herder   /   Male")
-    avatar.set_item_text(1,"Малчин   /   Эмэгтэй" if mn else "Herder   /   Female")
-    career.text=("Малчны амьдрал" if mn else "Career") + (("   •   Үргэлжлүүлэх" if mn else "   •   Continue") if FileAccess.file_exists(SLOTS.career) else "   •   ₮10,000")
-    free_mode.text="Чөлөөт горим   •   Бүх машин" if mn else "Free mode   •   All vehicles"
-    start.text="Хуучин горим   •   Шинээр" if mn else "Classic   •   New"
-    load_game.text = "Автомат хадгалалтаас үргэлжлүүлэх" if mn else "Continue autosave"
-    help.text = "Малчин • Цэс → Ажил → Сүү авах\nСумын төв • Цэс → Гарааш   |   O • Утас" if mn else "Career • Menu → Jobs → Milk run\nTown • Menu → Garage   |   O • Phone"
+    showroom.clothing.Hair.visible = female
+    for key in ["Deel","Hat"]:
+        showroom.clothing[key].visible = Settings.values["wear_"+key]
+    for boot in showroom.builder.sleeves: boot.visible = Settings.values.wear_Boots
+    var title := Label.new()
+    title.text = "NOMAD LIFE"
+    title.add_theme_font_size_override("font_size",43)
+    column.add_child(title)
+    help.modulate = UI.ACCENT
+    column.move_child(help,-1)
+    help.text = Career.FLEET[model]+"    /    360°"
+    match page:
+        "home":
+            option("Тоглох" if mn else "Play",navigate.bind("mode"),true)
+            option("Гарааш" if mn else "Garage",navigate.bind("garage"))
+            option("Жолооч" if mn else "Driver",navigate.bind("driver"))
+            option("Даалгавар" if mn else "Missions",navigate.bind("jobs"))
+            option("Монгол   /   English",switch_language)
+        "mode":
+            var saved := FileAccess.file_exists(SLOTS.career)
+            option(("Малчин" if mn else "Career")+("   •   ₮10,000" if not saved else "   •   ↻"),select_slot.bind("career"),true)
+            option("Чөлөөт аялал" if mn else "Free ride",navigate.bind("spawn"))
+            var has_trip := FileAccess.file_exists(SLOTS.free)
+            option(("Аяллаа үргэлжлүүлэх" if mn else "Resume free ride") if has_trip else ("Хадгалдаг аялал" if mn else "Persistent free ride"),select_slot.bind("free"))
+            option("Онлайн   /   Өрөө" if mn else "Online   /   Rooms",play.bind("online",""))
+            option("Сонгодог горим" if mn else "Classic",begin.bind(false))
+            option("Автомат хадгалалт" if mn else "Load autosave",begin.bind(true)).disabled = not FileAccess.file_exists("user://steppe_auto.cfg")
+        "garage":
+            var price := 5000 if model==0 else int(Career.PRICE[model])
+            help.text = "%s   •   ₮%d   •   ×%.2f" % [Career.FLEET[model],price,Career.POWER[model]]
+            for index in CARS:
+                option(Career.FLEET[index],select_car.bind(index),index==model)
+            option("Туршиж жолоодох" if mn else "Test drive",navigate.bind("spawn"))
+        "driver":
+            help.text = "Шинэ малчны дүр" if mn else "New career character"
+            option((("Эмэгтэй" if mn else "Female") if female else ("Эрэгтэй" if mn else "Male"))+"   ↔",change_driver)
+            for key in ["Deel","Hat","Boots"]:
+                var caption:String = {"Deel":"Дээл","Hat":"Малгай","Boots":"Гутал"}[key] if mn else key
+                option(caption,wear.bind(key),Settings.values["wear_"+key])
+        "spawn":
+            help.text = "Туршилтын аялал   •   Хадгалахгүй" if mn else "Test drive   •   Unsaved"
+            for i in PLACES.size():
+                option(NAMES[i] if mn else PLACES[i],play.bind("ride",PLACES[i]))
+        "jobs":
+            help.text = "Малчны замнал" if mn else "Career routes"
+            option("Сүү хүргэх   •   ₮2,500" if mn else "Milk delivery   •   ₮2,500",play.bind("job","Plot"))
+            option("Машин авах   •   Гарааш" if mn else "Buy a vehicle   •   Garage",play.bind("job","Garage"))
+            option("Түлш нөөцлөх   •   ШТС" if mn else "Stock fuel   •   Station",play.bind("job","Fuel"))
+    if page!="home":
+        option("←   Буцах" if mn else "←   Back",navigate.bind("mode" if page=="spawn" else "home"))
+    UI.reveal(column)
+
+func play(kind:String, place:String) -> void:
+    if waiting: return
+    launch = {"kind":kind,"place":place,"model":model}
+    select_slot("career" if kind=="job" else "")
 
 func select_slot(key:String) -> void:
     if waiting: return
@@ -85,6 +147,11 @@ func begin(saved: bool) -> void:
     if waiting: return
     resume = saved
     waiting = true
+    for child in column.get_children():
+        if child is Button: child.hide()
+    help.text = "Ачаалж байна…" if language=="mn" else "Loading…"
+    column.move_child(progress,-1)
+    showroom.set_driver(false)
     progress.visible = waiting
     progress.indeterminate = true
     await get_tree().process_frame
@@ -93,12 +160,18 @@ func begin(saved: bool) -> void:
 
 func open_world() -> void:
     var tree := get_tree()
-    tree.set_meta("avatar_female",avatar.selected==1)
+    tree.set_meta("avatar_female",female)
     tree.set_meta("resume_auto",resume)
+    if not launch.is_empty(): tree.set_meta("showroom_launch",launch)
     if slot!="": tree.set_meta("nomad_slot",slot)
     if tree.change_scene_to_file(SCENE) != OK:
         waiting = false
         progress.hide()
+        for key in ["showroom_launch","nomad_slot","resume_auto","avatar_female"]:
+            if tree.has_meta(key): tree.remove_meta(key)
+        slot = ""
+        launch = {}
+        translate_menu()
         help.text = "Load failed"
 
 func _draw() -> void:

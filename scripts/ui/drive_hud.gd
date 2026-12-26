@@ -32,6 +32,7 @@ var can_index:=0
 var testing := -1
 var last_open := false
 const TITLES := {
+    "Estate":"Эдлэн","Fence":"Хашаа","Solar":"Нарны хавтан","Barn":"Амбаар","Lamp":"Гэрэл","Bankhar":"Банхар","Name dog":"Нэр солих","Feed dog":"Хооллох",
     "Pack":"Үүргэвч","Key":"Түлхүүр","Ride":"Мориор явах","Context":"Үйлдэл",
     "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
     "hand":"Гартаа авах","load":"Машинд ачих","store":"Амбаарт тавих","fill":"Дүүргэх","pour":"Машинд юүлэх","buy":"Сав авах",
@@ -186,7 +187,14 @@ func show_page(page:String) -> void:
     if page=="Pack":
         var s:Dictionary=w.household.s
         sheet_title.text="Үүргэвч   •   ₮%d\nХүнс %d     Өвс %d     Түлээ %d     Сүү %d     Ноос %d\n%s     /     %s"%[w.life.cash,w.career.data.food,s.hay,s.wood,s.milk,s.wool,w.journey.describe(0),w.journey.describe(1)]
-        keys=["Supplies","Outfit","Phone","Back","Close"]
+        keys=["Estate","Supplies","Outfit","Phone","Back","Close"]
+    if page=="Estate":
+        var home = w.household
+        var state:Dictionary = home.s
+        var animal:String = home.DOG_NAMES[state.dog_name] if state.Bankhar else "—"
+        if state.dog_meal==home.day(): animal+=" ✓"
+        sheet_title.text = "%s   •   ₮%d   •   %d%%   •   %s" % [title("Estate"),w.life.cash,state.power,animal]
+        keys=["Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog","Pack","Close"]
     if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
     if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Wash","Back"]
     if page=="Panels":
@@ -217,6 +225,9 @@ func show_page(page:String) -> void:
             for state in ["normal","pressed","hover","disabled","focus"]:
                 b.get_theme_stylebox(state).content_margin_left = 43
             b.draw.connect(draw_symbol.bind(b,key))
+        if page=="Estate" and key in w.household.COST:
+            b.disabled = w.household.s[key]
+            b.text += " ✓" if b.disabled else " ₮%d"%w.household.COST[key]
         if key=="Repair": b.text+="  ₮1000"
         if key=="Milk run": b.text="Сүү хүргэх" if w.journey.delivery else "Сүү авах  •  ₮2500"
         if key=="buy": b.text+=" ₮%d"%w.journey.COST[can_index]
@@ -244,7 +255,7 @@ func perform(action:String) -> void:
         can_index=int(action=="40 L")
         show_page("Supplies")
         return
-    if action in ["Drive","Garage","Jobs","Panels","Outfit","Supplies","Pack"]:
+    if action in ["Drive","Garage","Jobs","Panels","Outfit","Supplies","Pack","Estate"]:
         show_page(action)
         return
     sheet.hide()
@@ -306,6 +317,7 @@ func perform(action:String) -> void:
             "Drive mode": car.change_drive_mode()
             "Recover":
                 if not w.rider.walking: w.get_node("VehicleRecovery").recover_vehicle()
+            "Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog": w.choose(action)
             "Door","Hood","Boot","Paint","Plate","Wash","Suspension","Trailer","Repair": w.choose(action)
             "World": w.choose("Menu")
             "Map": w.choose("GPS")

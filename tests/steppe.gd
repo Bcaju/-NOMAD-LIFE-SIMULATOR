@@ -94,4 +94,16 @@ func _ready() -> void:
     await get_tree().process_frame
     await get_tree().process_frame
     check(w.flood.visible,"seasonal flooding")
+    v.position = w.ground(w.career.SITES.Plot)
+    w.career.data.food=2
+    w.choose("Name dog")
+    w.choose("Feed dog")
+    w.choose("Feed dog")
+    check(h.s.dog_name==1 and h.s.dog_meal==h.day() and w.career.data.food==1,"name and feed dog once daily")
+    h.s.power=0.1
+    w.choose("Lamp")
+    check(h.s.lamp,"switch on battery light")
+    h.s.Solar=false
+    h.tick(1)
+    check(not h.s.lamp and h.s.power==0,"battery cutoff")
     get_tree().quit(failures)

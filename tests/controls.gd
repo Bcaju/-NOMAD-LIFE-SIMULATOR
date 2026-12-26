@@ -258,6 +258,7 @@ func _ready() -> void:
         v.linear_velocity = Vector3.ZERO
         ui.perform("Exit")
         check(w.rider.walking and w.rider.camera.current,"Porter exit")
+        check(is_instance_valid(w.garage.passenger) and w.garage.knees.size()==2,"Porter transfer pose")
         for j in 8: await get_tree().physics_frame
         cam.dragging=true
         cam.touches[7]=Vector2.ONE
@@ -273,6 +274,7 @@ func _ready() -> void:
     var parked_at:Vector3=v.global_position
     ui.perform("Exit")
     for frame in 60: await get_tree().physics_frame
+    check(not is_instance_valid(w.garage.passenger) and w.rider.body.visible,"exit restores player mesh")
     check(w.rider.walking and v.parked and v.global_position.distance_to(parked_at)<0.05,"park remains stationary")
     ui.perform("Exit")
     check(not w.rider.walking and not v.parked,"resume from walking")
@@ -419,6 +421,10 @@ func _ready() -> void:
     Settings.set_value("camera_mode",1)
     cam.sync_mode()
     var audio = v.get_node("EngineAudio")
+    var previous_fuel:float = v.condition.fuel
+    v.condition.fuel = 1
+    check("FUEL" in ui.prius.alerts() and "FUEL" in ui.fleet.alerts(),"shared low fuel warning")
+    v.condition.fuel = previous_fuel
     var streams := {}
     for idx in w.career.FLEET.size():
         ui.perform(w.career.FLEET[idx])

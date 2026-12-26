@@ -10,7 +10,47 @@ var pivot := Vector3.ZERO
 var last_model := -1
 var entry_time := 0.0
 
+var passenger: Node3D
+var doorstep: Vector3
+var exiting := false
+var knees: Array[Node3D] = []
+
+func finish_transfer() -> void:
+    if not is_instance_valid(passenger): return
+    passenger.free()
+    knees.clear()
+    world.rider.body.visible = not world.rider.first_person
+
+func animate_transfer() -> void:
+    if not is_instance_valid(passenger): return
+    var rider = world.rider
+    if entry_time <= 0 or rider.walking != exiting or rider.mounted or car.linear_velocity.length() > 0.6 or rider.first_person:
+        finish_transfer()
+        return
+    var t := smoothstep(0.06, 0.69, 0.85-entry_time)
+    var outside := t if exiting else 1.0-t
+    var seat := Vector3(0.45, -0.16, panels.Door.position.z-0.89)
+    var step := Vector3(1.24, 0.2, seat.z-0.32)
+    var foot: Vector3 = to_local(rider.global_position) if exiting else doorstep
+    passenger.position = seat.bezier_interpolate(step, step, foot, outside)
+    var bend := sin(PI*outside)
+    passenger.rotation = Vector3(-0.48*bend, PI-1.25*bend, 0)
+    for i in 2:
+        knees[i].rotation.x = (1.0-outside)*1.18 + bend*(0.36 if i==0 else -0.36)
+
 func swing_door() -> void:
+    finish_transfer()
+    var rider = world.rider
+    doorstep = to_local(rider.global_position)
+    exiting = rider.walking
+    if doorstep.x > 0 and not rider.first_person and not car.get_node("Visual").cockpit:
+        passenger = rider.body.duplicate(0)
+        add_child(passenger)
+        passenger.show()
+        for leg in rider.legs:
+            knees.append(passenger.get_child(leg.get_index()))
+        rider.body.hide()
+
     entry_time=0.85
     panels.Door.set_meta("open",true)
 
@@ -86,9 +126,12 @@ func update(delta: float, state: Dictionary) -> void:
             panels.Door.position=Vector3(1.01,0.49 if idx!=6 else 0.98,1.02 if idx!=6 else 2.18)
             panels.Hood.position=Vector3(0,0.51 if idx!=6 else 0.91,1.36 if idx!=6 else 2.13)
             panels.Boot.position=Vector3(0,0.81 if idx!=6 else 1.19,-2.28 if idx!=6 else -2.52)
+    animate_transfer()
     if entry_time>0:
         entry_time-=delta
-        if entry_time<=0: panels.Door.set_meta("open",false)
+        if entry_time<=0:
+            finish_transfer()
+            panels.Door.set_meta("open",false)
     var moving: bool = car.linear_velocity.length() > 0.6
     for key in panels:
         var hinge: Node3D = panels[key]

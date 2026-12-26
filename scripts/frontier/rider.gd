@@ -115,7 +115,7 @@ func toggle() -> String:
         return "Park brake on • start engine"
     if car.linear_velocity.length() >= 0.5:
         return "Stop before exiting"
-    for side in [-1, 1]:
+    for side in [1, -1]:
         var p: Vector3 = car.global_position + car.global_basis.x * side * 2.2
         var query := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 3, p + Vector3.DOWN * 6)
         query.exclude = [car.get_rid()]

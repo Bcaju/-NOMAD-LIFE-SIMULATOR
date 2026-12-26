@@ -225,10 +225,30 @@ func project(p:Vector3) -> Vector2:
 func draw_text(at:Vector2,text:String,width:float,size_:int,color:Color) -> void:
     overlay.draw_string(ThemeDB.fallback_font,at+Vector2(-width/2,size_*0.34),text,HORIZONTAL_ALIGNMENT_CENTER,width,size_,color)
 
+func alerts() -> Array[String]:
+    var result: Array[String] = []
+    if car.parking_brake: result.append("(P)")
+    if car.condition.fuel <= car.condition.CAPACITY * 0.12: result.append("FUEL")
+    if car.condition.temperature > 105: result.append("HOT")
+    if car.condition.health < 30: result.append("CHECK")
+    return result
+
+func draw_alerts(anchor: Vector2, factor: float) -> void:
+    var lamps := alerts()
+    if lamps.is_empty(): return
+    overlay.draw_set_transform(anchor, 0, Vector2.ONE * clampf(factor,0.75,1.4))
+    var width := lamps.size()*42.0
+    overlay.draw_rect(Rect2(-width/2,-9,width,18),BLACK)
+    for i in lamps.size():
+        var ink := Color("#ffb642") if lamps[i] in ["FUEL","CHECK"] else Color("#ff6651")
+        draw_text(Vector2(21+i*42-width/2,0), lamps[i], 42, 11, ink)
+    overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+
 func draw_panel() -> void:
     if not active or not car.motor.running or view.is_position_behind(to_global(dash_pos)): return
     var center := project(dash_pos)
     var scale_ := clampf(project(dash_pos+Vector3.RIGHT*0.4).distance_to(center)/160,0.55,1.6)
+    draw_alerts(center+Vector2.DOWN*26*scale_, scale_)
     overlay.draw_set_transform(center,0,Vector2.ONE*scale_)
     draw_text(Vector2(-75,0),"%d" % roundi(car.linear_velocity.length()*3.6),92,32,CYAN)
     draw_text(Vector2(-21,5),"km/h",52,13,CYAN)

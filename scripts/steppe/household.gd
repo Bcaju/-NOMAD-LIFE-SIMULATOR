@@ -5,6 +5,8 @@ var auto_path:=AUTO
 const EVENTS := ["Tsagaan Sar","Flood","Clear","Naadam","Drought","Fire","Clear","Flood","Clear","Dzud","Blizzard","Clear"]
 const COST := {"Fence":600,"Barn":1200,"House":3000,"Garage+":2500,"Solar":1600,"Chair":300,"Bankhar":800,"Deel":500,"Boots":300,"Hat":200}
 const SAT_DEFAULTS:={"kit":false,"mount":0,"sat_model":-1,"until":0,"switched":false,"auto_power":100.0}
+const DOG_NAMES := ["Банхар","Асар","Хүдэр","Галтар","Шарик"]
+const ESTATE := {"dog_name":0,"dog_meal":-1,"lamp":false}
 var s := {"hunger":100.0,"water":100.0,"warmth":100.0,"wood":2,"hay":2,
     "milk":0,"wool":0,"female":false,"plate":2026,"paint":0,"trailer":false,
     "heat":0.0,"milk_day":-1,"wool_day":-1,"work_day":-1,"daily":-1,"badge":0,
@@ -24,6 +26,7 @@ func _init(scene) -> void:
     life = world.life
     career = world.career
     s.merge(SAT_DEFAULTS)
+    s.merge(ESTATE)
     for key in COST: s[key] = false
 
 func day() -> int:
@@ -69,6 +72,7 @@ func save(config: ConfigFile) -> void:
 
 func restore(config: ConfigFile) -> void:
     s.merge(SAT_DEFAULTS,true)
+    s.merge(ESTATE,true)
     var incoming = config.get_value("household","v1",{})
     if not incoming is Dictionary: return
     for key in s:
@@ -81,6 +85,7 @@ func restore(config: ConfigFile) -> void:
     if s.mount not in [0,1,2] or (s.mount==1 and (s.sat_model not in [0,1,2,3,4,6] or not (career.data.fleet & (1<<s.sat_model)))):
         s.mount=0
     s.until=clampi(s.until,0,ceili(life.clock)+7200)
+    s.dog_name = clampi(s.dog_name,0,DOG_NAMES.size()-1)
     s.paint = clampi(s.paint,0,4)
     s.plate = clampi(s.plate,0,9999)
     s.trailer = s.trailer and career.data.model != 5
@@ -112,6 +117,9 @@ func tick(dt: float) -> void:
     rider.stamina = 0.55 if minf(s.water,minf(s.hunger,s.warmth)) < 15 else 1.0
     if s.Solar and fmod(life.clock / 240 + 0.35,1.0) > 0.25 and fmod(life.clock / 240 + 0.35,1.0) < 0.75:
         s.power = minf(100,s.power+dt)
+    if s.lamp:
+        s.power = maxf(0,s.power-dt*0.15)
+        if s.power<=0: s.lamp=false
     if cold and s.fed != day() and not s.Barn:
         life.energy = maxf(0,life.energy-dt*0.1)
     var speed: float = v.linear_velocity.length()
@@ -162,6 +170,22 @@ func act(key: String) -> String:
                 v.condition.repair()
             _: world.garage.toggle(key)
         return key
+    if key=="Lamp":
+        if not inside and not at("Plot"): return "Гэр • GPS"
+        if not s.lamp and s.power<=0: return "Аккумулятор цэнэггүй"
+        s.lamp = not s.lamp
+        return "Гэрэл аслаа" if s.lamp else "Гэрэл унтарлаа"
+    if key in ["Name dog","Feed dog"]:
+        if not s.Bankhar: return "Банхар хэрэгтэй"
+        if not at("Plot"): return "Гэр • GPS"
+        if key=="Name dog":
+            s.dog_name = (s.dog_name+1)%DOG_NAMES.size()
+            return DOG_NAMES[s.dog_name]
+        if s.dog_meal==day(): return "Өнөөдөр хооллосон"
+        if career.data.food<1: return "Хүнс хэрэгтэй"
+        career.data.food-=1
+        s.dog_meal=day()
+        return DOG_NAMES[s.dog_name]+" • Хооллосон"
     if key in COST:
         if s[key]: return "Owned"
         if key in ["Fence","Barn","House","Garage+","Solar","Chair"]:
@@ -169,6 +193,7 @@ func act(key: String) -> String:
         elif not at("Town"): return "Town • GPS"
         if not career.pay(COST[key]): return "Need ₮%d" % COST[key]
         s[key] = true
+        if key=="Bankhar": world.dog.position=world.sheep[0].position+Vector3.RIGHT*3
         return key
     match key:
         "Character": s.female = not s.female

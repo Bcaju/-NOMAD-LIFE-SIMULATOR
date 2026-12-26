@@ -2,12 +2,16 @@ extends "res://scripts/frontier/frontier.gd"
 
 var household
 var garage = preload("res://scripts/steppe/garage.gd").new()
+var den: Vector3
 var wolf := Node3D.new()
 var dog := Node3D.new()
 var wild := Node3D.new()
 var chair := Node3D.new()
 var interior := Node3D.new()
 var buildings := {}
+var porch := OmniLight3D.new()
+var indoor := OmniLight3D.new()
+var dog_tag := Label3D.new()
 var find_sheep := false
 var countdown := 90.0
 var phone := Label.new()
@@ -96,8 +100,23 @@ func build_region() -> void:
         for z in [-0.4,0.4]:
             block(animal,Vector3(0,0.23,z),Vector3(0.34,0.5,0.17),color)
     wild.scale = Vector3.ONE*1.6
-    wolf.position = ground(Vector2(189,84))
-    dog.position = ground(Vector2(152,57))
+    den = ground(career.SITES.Plot+Vector2(38,27)) if career.SITES.Plot.y>10000 else ground(Vector2(189,84))
+    wolf.position = den
+    dog.position = ground(career.SITES.Plot+Vector2(3,5))
+    dog.add_child(dog_tag)
+    dog_tag.position.y = 1.35
+    dog_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    dog_tag.visibility_range_end = 16
+    dog_tag.font_size = 23
+    camp.add_child(porch)
+    interior.add_child(indoor)
+    porch.position = Vector3(0,2.3,3.6)
+    indoor.position = Vector3(0,2.4,0)
+    for lamp in [porch,indoor]:
+        lamp.light_color = Color("#ffcf91")
+        lamp.light_energy = 2.5
+        lamp.omni_range = 8
+        lamp.hide()
     var base: Vector2 = career.SITES.Plot
     for key in ["Fence","House","Garage+","Barn","Solar"]:
         var structure := Node3D.new()
@@ -109,6 +128,10 @@ func build_region() -> void:
             block(structure,Vector3(6.6,1,0),Vector3(14,0.2,0.15),Color.SADDLE_BROWN)
         elif key == "Solar":
             block(structure,Vector3.UP*1.4,Vector3(5,0.3,3),Color.MIDNIGHT_BLUE)
+            for x in range(-2,3):
+                block(structure,Vector3(x,1.56,0),Vector3(0.025,0.02,3),Color.SILVER)
+            block(structure,Vector3(0,1.56,0),Vector3(5,0.02,0.025),Color.SILVER)
+            block(structure,Vector3(1,0.32,0),Vector3(0.9,0.64,0.6),Color.DARK_SLATE_GRAY)
             block(structure,Vector3.UP*0.7,Vector3(0.3,1.4,0.3),Color.DARK_GRAY)
         else:
             block(structure,Vector3.UP*1.8,Vector3(7,3.6,7),Color.WHEAT)
@@ -169,7 +192,7 @@ func choose(action: String) -> void:
     if action == "Jump":
         rider.jump = true
         return
-    if household.inside and action not in ["Menu","Enter ger","Chair","Move chair","Stove","Eat","MN / EN"]:
+    if household.inside and action not in ["Menu","Enter ger","Chair","Move chair","Stove","Lamp","Eat","MN / EN"]:
         tell("Exit ger first")
         return
     if action in ["Menu","GPS","Horse","Exit / Enter","Herd"] or action.begins_with("@") or action in career.FLEET or action in career.SPECIES or action in ["Fuel","Wash","Repair","Sell sheep","Graze","Breed","Cook","Sleep","Fish","Hunt","Loan","Repay","Shop","Taxi","Freight","Deliver","Business","Collect","Buy plot","Build ger","Move ger"]:
@@ -221,14 +244,18 @@ func update_flock(dt: float) -> void:
     wild.position = ground(Vector2(168+cos(time*0.13)*5,59+sin(time*0.13)*5))
     var attack: bool = fmod(time,240) > 170 and enemy_day != household.day()
     var target: Vector3 = sheep[0].position
+    if state.Bankhar and dog.position.distance_to(target)>500:
+        dog.position = target+Vector3.RIGHT*3
     dog.visible = state.Bankhar
-    dog.position = dog.position.move_toward(wolf.position if attack else target+Vector3.RIGHT*3,dt*6)
+    dog_tag.text = household.DOG_NAMES[state.dog_name]
+    var pace := 9.0 if state.dog_meal==household.day() else 6.0
+    dog.position = dog.position.move_toward(wolf.position if attack else target+Vector3.RIGHT*3,dt*pace)
     var defended: bool = state.Bankhar and dog.position.distance_to(wolf.position)<6
-    wolf.position = wolf.position.move_toward(target if attack and not defended else ground(Vector2(189,84)),dt*2)
+    wolf.position = wolf.position.move_toward(target if attack and not defended else den,dt*2)
     if attack and not defended and wolf.position.distance_to(target)<2:
         enemy_day = household.day()
         if not state.Fence and not state.Bankhar:
-            sheep[0].position = ground(Vector2(210,80))
+            sheep[0].position = ground(career.SITES.Plot+Vector2(60,30)) if career.SITES.Plot.y>10000 else ground(Vector2(210,80))
             tell("Lost sheep • Life → Find")
     if not following:
         for i in life.herd:
@@ -256,6 +283,8 @@ func _process(delta: float) -> void:
             $UAZ.drive_power *= 0.58
     household.sync_fittings()
     garage.update(delta,household.s)
+    porch.visible = household.s.lamp and household.s.power>0
+    indoor.visible = porch.visible
     var current_event: String = household.event()
     if current_event != previous_event:
         previous_event = current_event

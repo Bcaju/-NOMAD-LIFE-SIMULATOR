@@ -191,7 +191,9 @@ func show_page(page:String) -> void:
     if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Wash","Back"]
     if page=="Panels": keys=["Door","Hood","Boot","Paint","Plate","Back"]
     if page=="Jobs": keys = ["Job","Rest","Buy sheep","Herd","Ger","LAN","Back"]
-    if page=="Jobs" and w.journey.mode=="career": keys.push_front("Milk run")
+    if page=="Jobs" and w.journey.mode=="career":
+        keys.push_front("Milk run")
+        sheet_title.text = w.journey.job_summary()
     if page=="Garage":
         keys = ["Porter","Prius 20","Prius 30","UAZ-469","LC 80","LC 100","Steppe 150","Buy","Back"]
         sheet_title.text = "Гарааш   /   Үнэгүй турших • Машинаа зогсооно уу" if w.language=="mn" else "GARAGE   /   Free test drive • Stop first"

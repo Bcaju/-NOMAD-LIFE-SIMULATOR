@@ -204,8 +204,13 @@ func _physics_process(delta: float) -> void:
     # Never accumulate torque or tire forces on a temporarily static chassis.
     if freeze or parked: return
     if mobile_controls.blocked or get_viewport().gui_get_focus_owner() is LineEdit:
-        engine_force = 0
-        brake = 45
+        engine_force = 0.0
+        # Explicit wheel forces can outlive the chassis force assignment.
+        for wheel in [front_left, front_right, rear_left, rear_right]:
+            wheel.engine_force = 0.0
+        motor.throttle = 0.0
+        motor.wheel_torque = 0.0
+        brake = 100.0 if parking_brake else 45.0
         return
     var gas := 1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0
     var braking := Input.is_physical_key_pressed(KEY_S)

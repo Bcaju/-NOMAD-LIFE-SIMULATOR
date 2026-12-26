@@ -1,4 +1,5 @@
 extends Control
+const UI = preload("res://scripts/ui/interface.gd")
 
 const SCENE := "res://scenes/world/open_world_v7.tscn"
 var language := "mn"
@@ -17,29 +18,24 @@ var progress := ProgressBar.new()
 
 func _ready() -> void:
     language = Settings.values.language
-    var backdrop := ColorRect.new()
-    backdrop.color = Color("#102932")
-    backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-    add_child(backdrop)
+    resized.connect(queue_redraw)
     var center := CenterContainer.new()
     center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+    center.anchor_right = 0.46
     add_child(center)
     center.add_child(column)
-    column.add_theme_constant_override("separation",8)
-    var icon := TextureRect.new()
-    icon.texture = preload("res://assets/nomad.svg")
-    icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-    icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-    icon.custom_minimum_size.y = 76
-    column.add_child(icon)
+    column.custom_minimum_size.x = 370
+    column.add_theme_constant_override("separation",10)
+    UI.reveal(column)
     var title := Label.new()
-    title.text = "NOMAD LIFE   /   0.55"
-    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    title.add_theme_font_size_override("font_size",38)
-    title.modulate = Color("#ffd082")
+    title.text = "NOMAD LIFE"
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    title.add_theme_font_size_override("font_size",48)
+    title.modulate = Color("#f5f8ff")
     column.add_child(title)
     var lang := Button.new()
     lang.text = "Монгол  /  English"
+    UI.apply(avatar)
     column.add_child(avatar)
     avatar.add_item("Малчин   /   Эрэгтэй")
     avatar.add_item("Малчин   /   Эмэгтэй")
@@ -48,21 +44,18 @@ func _ready() -> void:
     for button in [career,free_mode,start,load_game,lang]:
         column.add_child(button)
         button.custom_minimum_size.y = 44
-        var skin:=StyleBoxFlat.new()
-        skin.set_corner_radius_all(11)
-        skin.bg_color=Color("#216955") if button==career else Color("#203e4d")
-        button.add_theme_stylebox_override("normal",skin)
-        var hover:=skin.duplicate()
-        hover.bg_color=skin.bg_color.lightened(0.12)
-        button.add_theme_stylebox_override("hover",hover)
+        UI.apply(button,button==career)
+        button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+        button.custom_minimum_size.y = 50
     career.pressed.connect(select_slot.bind("career"))
     free_mode.pressed.connect(select_slot.bind("free"))
     start.pressed.connect(begin.bind(false))
     load_game.pressed.connect(begin.bind(true))
     load_game.disabled = not FileAccess.file_exists("user://steppe_auto.cfg")
     lang.pressed.connect(switch_language)
+    help.modulate = Color("#b3c6de")
     column.add_child(help)
-    help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
     column.add_child(progress)
     progress.hide()
     translate_menu()
@@ -107,3 +100,27 @@ func open_world() -> void:
         waiting = false
         progress.hide()
         help.text = "Load failed"
+
+func _draw() -> void:
+    var sky := Gradient.new()
+    sky.colors = PackedColorArray([Color("#071331"),Color("#4467b6"),Color("#ff9982"),Color("#131c3a")])
+    sky.offsets = PackedFloat32Array([0,0.38,0.64,1])
+    for i in 256:
+        draw_rect(Rect2(0,size.y*i/256,size.x,size.y/256+1),sky.sample(i/255.0))
+    var sun := size*Vector2(0.765,0.46)
+    for ring in range(12,0,-1):
+        draw_circle(sun,size.y*(0.105+ring*0.013),Color(1,0.63,0.49,0.029))
+    draw_circle(sun,size.y*0.105,Color("#fff2ce"),true,-1,true)
+    var colors := ["#52629a","#344e84","#203966","#132747","#0a152c"]
+    for layer in colors.size():
+        var ridge := PackedVector2Array([Vector2(0,size.y)])
+        for i in 241:
+            var x := i/240.0
+            var elevation := 0.52+layer*0.085+0.047*sin(14*x+layer*2)
+            elevation += (0.033*sin(37*x+layer)+0.008*sin(135*x))*(1.0-layer*0.21)
+            ridge.append(Vector2(x,elevation)*size)
+        ridge.append(size)
+        draw_colored_polygon(ridge,Color(colors[layer]))
+    for i in 192:
+        var opacity := 1.0-smoothstep(0.32,0.72,i/192.0)
+        draw_rect(Rect2(i*size.x/192,0,size.x/192+1,size.y),Color(0.025,0.045,0.085,opacity))

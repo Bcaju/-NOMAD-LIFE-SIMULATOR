@@ -1,4 +1,6 @@
 extends CanvasLayer
+const UI = preload("res://scripts/ui/interface.gd")
+var tab_buttons := {}
 
 var overlay: ColorRect
 var content: VBoxContainer
@@ -32,7 +34,7 @@ func _ready() -> void:
     fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
     overlay = ColorRect.new()
-    overlay.color = Color("#151b20")
+    overlay.color = Color("#0a101d")
     add_child(overlay)
 
     overlay.set_anchors_and_offsets_preset(
@@ -70,6 +72,7 @@ func _ready() -> void:
         var button := Button.new()
         button.text = tab
         button.custom_minimum_size.y = 38
+        tab_buttons[tab] = button
         tabs.add_child(button)
         button.pressed.connect(show_tab.bind(tab))
 
@@ -94,7 +97,9 @@ func _ready() -> void:
     var resume := Button.new()
     resume.text = "RESUME GAME"
     resume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    resume.modulate = Color("#a5c995")
+    UI.apply(reset)
+    UI.apply(resume,true)
+    resume.custom_minimum_size.y = 44
     footer.add_child(resume)
     resume.pressed.connect(toggle_menu)
 
@@ -127,6 +132,8 @@ func toggle_menu() -> void:
 
 func show_tab(tab: String) -> void:
     active_tab = tab
+    for key in tab_buttons:
+        UI.apply(tab_buttons[key],key==tab)
 
     for child in content.get_children():
         content.remove_child(child)
@@ -274,6 +281,7 @@ func add_options(
     content.add_child(label)
 
     var dropdown := OptionButton.new()
+    UI.apply(dropdown)
     content.add_child(dropdown)
 
     for item in labels:

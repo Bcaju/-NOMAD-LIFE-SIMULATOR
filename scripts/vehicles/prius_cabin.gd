@@ -227,6 +227,7 @@ func draw_text(at:Vector2,text:String,width:float,size_:int,color:Color) -> void
 
 func alerts() -> Array[String]:
     var result: Array[String] = []
+    if car.water_depth>0.45: result.append("DEEP")
     if car.parking_brake: result.append("(P)")
     if car.condition.fuel <= car.condition.CAPACITY * 0.12: result.append("FUEL")
     if car.condition.temperature > 105: result.append("HOT")
@@ -260,10 +261,11 @@ func draw_panel() -> void:
     draw_text(Vector2(136,0),"F",16,14,CYAN)
     center = project(screen_pos)
     overlay.draw_set_transform(center,0,Vector2.ONE*scale_)
-    draw_text(Vector2(0,-13),["TRIP","GPS","ENERGY"][page],120,15,Color.WHITE)
-    var readout: String = ["%.1f L   %d°C" % [car.condition.fuel,car.condition.temperature],
+    draw_text(Vector2(0,-13),["TRIP","GPS","ENERGY","AVG"][page],120,15,Color.WHITE)
+    var readout: String = [car.condition.trip_display(),
         "%s  %dm" % [world.map.title,Vector2(car.position.x,car.position.z).distance_to(world.map.destination)],
-        "%d RPM" % car.motor.rpm][page]
+        "%d RPM" % car.motor.rpm,
+        car.condition.economy_display()][page]
     draw_text(Vector2(0,11),readout,134,14,CYAN)
     var strip := project(Vector3(0.304,-0.39,-0.84))
     overlay.draw_set_transform(strip,0,Vector2.ONE*scale_)
@@ -278,7 +280,7 @@ func _unhandled_input(event:InputEvent) -> void:
         if event.position.distance_to(project(power_pos))<29:
             if car.linear_velocity.length()<0.45: car.vehicle_action("START")
         elif (event.position-project(screen_pos)).abs().x<66 and absf(event.position.y-project(screen_pos).y)<36:
-            page = (page+1)%3
+            page = (page+1)%4
         else: return
         get_viewport().set_input_as_handled()
 

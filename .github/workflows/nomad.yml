@@ -7,7 +7,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -115,3 +115,17 @@ jobs:
           until adb get-state 2>/dev/null | grep -qx device; do kill -0 "$emulator_pid"; sleep 2; done
           until [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; do sleep 2; done
           bash tests/android_online.sh
+      - name: Verify release packaging with disposable signing key
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          unzip -j /tmp/templates.zip templates/android_source.zip -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/qa.jks"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER=nomadqa
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$(openssl rand -hex 20)"
+          echo "::add-mask::$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD"
+          trap 'rm -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"' EXIT
+          keytool -genkeypair -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" -storepass:env GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD -keypass:env GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD -alias nomadqa -keyalg RSA -validity 30 -dname "CN=Nomad QA"
+          bash packaging/android_release.sh

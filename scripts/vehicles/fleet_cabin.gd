@@ -185,8 +185,14 @@ func draw_panel() -> void:
         var needle := Vector2.RIGHT.rotated(2.36+4.712*clampf(value/limit,0,1))
         overlay.draw_line(center,center+needle*r*0.76,Color.CORAL,3,true)
         overlay.draw_circle(center,3,SILVER)
+        if i==0 and not small and r>=30:
+            draw_text(center+Vector2.DOWN*r*0.76,car.condition.trip_display(),68,10,CHROME)
         draw_text(center+Vector2.DOWN*r*0.49,"×1000" if unit=="rpm" else unit,58,10,light)
-    if model==0: return
+    if model==0:
+        if not view.is_position_behind(to_global(dials[0])):
+            var origin:=project(dials[0])
+            draw_alerts(origin+Vector2.UP*56,0.9)
+        return
     if model==3 and not view.is_position_behind(to_global(dash_pos)):
         var anchor := project(dash_pos)
         var scale_ := anchor.distance_to(project(dash_pos+Vector3.RIGHT*0.3))/126
@@ -200,8 +206,7 @@ func draw_panel() -> void:
     if view.is_position_behind(to_global(screen_pos)): return
     var at := project(screen_pos)
     var k := at.distance_to(project(screen_pos+Vector3.RIGHT*0.1))/53
-    if model != 5:
-        draw_alerts(at + Vector2.DOWN * k * (33 if model==6 else 54), k)
+    draw_alerts(at + Vector2.DOWN * k * (24 if model==5 else (33 if model==6 else 54)), k)
     overlay.draw_set_transform(at,0,Vector2.ONE*k)
     match model:
         1:

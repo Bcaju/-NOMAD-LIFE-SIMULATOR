@@ -83,20 +83,45 @@ func civic_building(title: String, location: Vector2, trim: Color, bays: int) ->
     building.position = w.ground(location)
     var width := bays * 2.0
     var size := Vector3(width, 4, 7)
-    w.block(building, Vector3.UP * 2, size, Color("#e2d7bb"))
+    var facade=preload("res://scripts/steppe/forms.gd").new()
+    facade.box(Vector3.UP*2,size,Color("#e2d7bb"))
+    facade.box(Vector3.UP*0.25,Vector3(width+0.08,0.5,7.08),STEEL)
+    facade.box(Vector3.UP*4.3,Vector3(width+0.34,0.4,7.25),STEEL)
     var collision := CollisionShape3D.new()
     var shell := BoxShape3D.new()
     shell.size = size
     collision.shape = shell
     collision.position.y = 2
     building.add_child(collision)
-    w.block(building, Vector3.UP * 4, Vector3(width+0.6,0.35,7.6), trim)
+    facade.box(Vector3.UP * 4, Vector3(width+0.6,0.35,7.6), trim)
     for bay in bays:
         var x := 2.0 * bay - width / 2 + 1
         if bay == 0:
-            w.block(building, Vector3(x,1.1,3.53),Vector3(1.25,2.2,0.12),trim)
+            facade.box(Vector3(x,1.1,3.53),Vector3(1.25,2.2,0.12),trim)
         else:
-            w.block(building, Vector3(x,1.95,3.53),Vector3(1.45,1.25,0.12),Color("#536d79"))
+            facade.box(Vector3(x,1.95,3.53),Vector3(1.45,1.25,0.12),Color("#536d79"))
+            facade.box(Vector3(x,1.95,3.61),Vector3(0.055,1.29,0.06),Color.WHITE)
+            facade.box(Vector3(x,2.24,3.61),Vector3(1.47,0.055,0.06),Color.WHITE)
+            facade.box(Vector3(x,1.28,3.62),Vector3(1.64,0.09,0.26),STEEL)
+    var door:=1.0-width/2
+    facade.box(Vector3(door,1.45,3.61),Vector3(0.99,1.13,0.06),STEEL)
+    facade.box(Vector3(door,2.42,4.04),Vector3(2.16,0.15,1.24),trim)
+    for side in [-1,1]:
+        facade.box(Vector3(door+side*0.95,1.2,4.5),Vector3(0.09,2.4,0.09),STEEL)
+        facade.box(Vector3(side*(width/2-0.12),2,3.54),Vector3(0.23,4,0.14),trim)
+    for step in 3:
+        facade.box(Vector3(door,0.055+step*0.11,4.5-step*0.33),Vector3(1.87,0.11,1.0),Color("#8e9596"))
+    if title=="Эмнэлэг":
+        for dims in [Vector3(0.24,0.78,0.1),Vector3(0.78,0.24,0.1)]:
+            facade.box(Vector3(door,3.38,3.6),dims,trim)
+    elif title=="Сургууль":
+        facade.box(Vector3(door,3.42,3.6),Vector3(0.84,0.84,0.1),Color.WHITE)
+        facade.box(Vector3(door,3.56,3.67),Vector3(0.05,0.32,0.04),STEEL)
+        facade.box(Vector3(door+0.1,3.42,3.67),Vector3(0.24,0.05,0.04),STEEL)
+    else:
+        for column in bays:
+            facade.box(Vector3(column*2-width/2+0.1,1.65,3.69),Vector3(0.17,3.3,0.25),trim)
+    facade.finish(building,"facade",210)
     var sign := Label3D.new()
     sign.text = title
     sign.position = Vector3(0,3.45,3.57)

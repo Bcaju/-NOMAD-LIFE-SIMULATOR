@@ -102,6 +102,9 @@ func _ready() -> void:
     ui.handset.close()
     check(not pad.blocked and ui.compact.visible,"phone restores driving controls")
     check(ui.models.models.is_empty(),"defer unselected bodies")
+    for title in ["Сургууль","Эмнэлэг","Банк"]:
+        var site=w.get_node("District/"+title)
+        check(site.get_child_count()==3 and site.get_child(0) is CollisionShape3D and site.get_child(1).mesh.get_surface_count()==1,"batched building "+title)
     check(w.get_node("District").people.size()==4 and w.career.SITES.has("Wash"),"district pedestrians and wash bay")
     check(v.road_audio.PAVED.loop and v.road_audio.GRAVEL.loop and v.road_audio.PAVED!=v.road_audio.GRAVEL,"separate rolling loops")
     check(v.road_audio.Surface.paved(20,-84) and not v.road_audio.Surface.paved(0,0),"yard and dirt surface audio")
@@ -245,6 +248,9 @@ func _ready() -> void:
     touch(8,screen,true)
     touch(8,screen,false)
     check(ui.prius.page==2,"touch console energy")
+    touch(8,screen,true)
+    touch(8,screen,false)
+    check(ui.prius.page==3,"touch console consumption")
     var power: Vector2 = ui.prius.project(ui.prius.power_pos)
     touch(9,power,true)
     touch(9,power,false)
@@ -474,6 +480,12 @@ func _ready() -> void:
         check(ui.prius.active if idx==4 else ui.fleet.active and ui.fleet.model==idx,"cabin "+str(idx))
         check(pad.vertical_gate,"cockpit controls avoid center console")
         check(audio.model==idx and audio.stream.loop and audio.stream.get_length()>1,"engine loop "+str(idx))
+        check(v.condition.trip_model==idx,"trip meter linked to model "+str(idx))
+        var original_running:bool=v.motor.running
+        v.motor.running=true
+        audio._process(0.5)
+        check(is_equal_approx(audio.insulation,audio.CABIN_DB[idx]),"cabin attenuation "+str(idx))
+        v.motor.running=original_running
         streams[audio.stream.resource_path]=true
         if idx!=4:
             var gauges:Array = ui.fleet.dial_values()

@@ -88,6 +88,7 @@ func _ready() -> void:
     panel.add_child(scroll)
     columns.size_flags_horizontal=Control.SIZE_EXPAND_FILL
     columns.add_theme_constant_override("separation",36)
+    scroll.add_theme_constant_override("scrollbar_h_separation",12)
     scroll.add_child(columns)
     var footer:=HBoxContainer.new()
     root.add_child(footer)
@@ -133,6 +134,37 @@ func toggle_menu() -> void:
         show_tab(active_tab)
     else:
         get_tree().paused = previous_pause
+
+var marks:Dictionary={}
+
+func mark(selected:bool,radio:bool) -> ImageTexture:
+    var key:=int(selected)+2*int(radio)
+    if marks.has(key): return marks[key]
+    var img:=Image.create(26,26,false,Image.FORMAT_RGBA8)
+    for x in 26:
+        for y in 26:
+            var p:=Vector2(x,y)
+            var d:=p.distance_to(Vector2(12.5,12.5)) if radio else maxf(absf(x-12.5),absf(y-12.5))
+            if d>11.5: continue
+            var ink:=Color("#56c4ea") if d>=9 else Color("#102431")
+            if selected and radio and d<=6: ink=Color.WHITE
+            if selected and not radio:
+                ink=BLUE
+                var a:=Geometry2D.get_closest_point_to_segment(p,Vector2(5,13),Vector2(10,18))
+                var b:=Geometry2D.get_closest_point_to_segment(p,Vector2(10,18),Vector2(21,6))
+                if minf(a.distance_to(p),b.distance_to(p))<=1.7: ink=Color.WHITE
+            img.set_pixel(x,y,ink)
+    marks[key]=ImageTexture.create_from_image(img)
+    return marks[key]
+
+func checkbox() -> CheckBox:
+    var box:=CheckBox.new()
+    box.add_theme_constant_override("h_separation",10)
+    for radio in [false,true]:
+        var prefix: String="radio_" if radio else ""
+        box.add_theme_icon_override(prefix+"checked",mark(true,radio))
+        box.add_theme_icon_override(prefix+"unchecked",mark(false,radio))
+    return box
 
 func column(title:String) -> void:
     content=VBoxContainer.new()
@@ -188,7 +220,7 @@ func show_tab(tab:String) -> void:
                 [0, 1, 2])
 
             add_toggle("VSync", "vsync")
-            add_toggle("Potato • Chromebook / 30 FPS", "performance_mode")
+            add_toggle(caption("Хөнгөн горим • 30 FPS","Performance • 30 FPS"), "performance_mode")
 
             add_slider("Render distance", "render_distance",
                 100, 1000, 50)
@@ -204,7 +236,7 @@ func show_tab(tab:String) -> void:
             column(caption("Жолоодлого","Steering"))
             var group:=ButtonGroup.new()
             for index in [1,0,2]:
-                var choice:=CheckBox.new()
+                var choice:=checkbox()
                 choice.text=tr(["Wheel","Arrow","Tilt"][index])
                 choice.button_group=group
                 choice.button_pressed=Settings.values.steering_mode==index
@@ -234,10 +266,10 @@ func show_tab(tab:String) -> void:
             add_toggle("ESP","esp")
             add_toggle(caption("Хазайлт тогтворжуулах","Roll stabilization"),"anti_roll")
             add_toggle(caption("Хурдаас хамаарах жолоо","Speed-adaptive steering"),"speed_steer")
-            add_options("Wipers","wipers",["Auto","Off","On"],[0,1,2])
+            add_options("Wipers","wipers",[caption("Автомат","Automatic"),"Off","On"],[0,1,2])
             add_slider("Clutch release speed","clutch_speed",20,150,5)
             if is_instance_valid(car):
-                var auto:=CheckBox.new()
+                var auto:=checkbox()
                 auto.text=caption("Автомат хурдны хайрцаг","Automatic transmission")
                 auto.custom_minimum_size.y=44
                 auto.button_pressed=car.transmission.automatic
@@ -296,7 +328,7 @@ func show_tab(tab:String) -> void:
             content.add_child(info)
 
 func add_toggle(title: String, key: String) -> void:
-    var button := CheckBox.new()
+    var button := checkbox()
     button.custom_minimum_size.y=42
     button.text = title
     button.button_pressed = bool(Settings.values[key])

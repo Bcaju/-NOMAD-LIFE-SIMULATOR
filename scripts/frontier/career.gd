@@ -139,6 +139,8 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
             if not data.land: return "Buy plot first"
             data.camp = action == "Build ger"
         "Shop":
+            var hour := fposmod(life.clock/240.0+0.35,1.0)*24
+            if priced_start and (hour<8 or hour>=21): return "Дэлгүүр • 08:00–21:00"
             if data.food >= 50 or not pay(500): return "Full or need ₮500"
             data.food += 1
         "Cook":

@@ -31,8 +31,14 @@ async def test():
     await extra.close()
     await send(a, op="chat", text="Сайн уу")
     assert "Сайн уу" in (await receive(b, "chat"))["chat"]
+    await send(b, op="role", role="Admin")
+    assert (await receive(b,"error"))["error"]=="Unknown role"
+    await send(b, op="role", role="Mechanic")
+    assert (await receive(b,"role"))["role"]=="Mechanic"
     await send(b, op="pose", p=[24, 20, 14905, 0])
-    assert (await receive(a,"p"))["p"][2] == 14905
+    pose = await receive(a,"p")
+    assert pose["p"][2] == 14905 and pose["job"]=="Mechanic"
+    print("PASS role selection and pose labels")
     assert (await receive(b, "p"))["player"] == second["me"]
     await send(a, op="pose", p=[10, 20, 30, 0])
     assert (await receive(b, "p"))["p"][0] == 10

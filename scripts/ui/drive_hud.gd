@@ -36,7 +36,7 @@ const TITLES := {
     "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
     "hand":"Гартаа авах","load":"Машинд ачих","store":"Амбаарт тавих","fill":"Дүүргэх","pour":"Машинд юүлэх","buy":"Сав авах",
     "Phone":"Утас",
-    "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Panels":"Кузов","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"Нэмэлт","Settings":"Тохиргоо","Recover":"Босгох",
+    "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Panels":"Тоноглол","Suspension":"Амортизатор","Trailer":"Чиргүүл","Repair":"Засвар","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"Нэмэлт","Settings":"Тохиргоо","Recover":"Босгох",
     "Jobs":"Ажил","Close":"Хаах","Back":"Буцах","Trial":"Турших","Buy":"Худалдан авах",
     "Enter":"Суух","Exit":"Буух","Camera":"Камер","Menu":"Цэс","Run":"Гүйх","Jump":"Үсрэх","Horse":"Морь","Ger":"Гэр",
     "More":"Бусад","Controls":"Удирдлага","Drive mode":"Хөтлөгч","Job":"Ажил","Rest":"Амрах","Buy sheep":"Хонь авах","Herd":"Мал туух","Map":"Газрын зураг",
@@ -189,7 +189,13 @@ func show_page(page:String) -> void:
         keys=["Supplies","Outfit","Phone","Back","Close"]
     if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
     if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Wash","Back"]
-    if page=="Panels": keys=["Door","Hood","Boot","Paint","Plate","Back"]
+    if page=="Panels":
+        w.household.sync_fittings()
+        keys=["Door","Hood","Boot","Paint","Plate","Trailer","Suspension","Repair","Back"]
+        var mn:bool = w.language=="mn"
+        var ride := ("Хатуу" if mn else "Firm") if w.household.firm else ("Зөөлөн" if mn else "Soft")
+        sheet_title.text = "%s  •  %04d УБА  •  %s" % [w.career.FLEET[w.career.data.model],w.household.s.plate,ride]
+        sheet_title.text += "\n"+(("Гэмтэл %d%%   •   Дугуйн элэгдэл %d%%" if mn else "Damage %d%%   •   Tyre wear %d%%") % [car.transmission.damage,car.transmission.wear])
     if page=="Jobs": keys = ["Job","Rest","Buy sheep","Herd","Ger","LAN","Back"]
     if page=="Jobs" and w.journey.mode=="career":
         keys.push_front("Milk run")
@@ -211,6 +217,7 @@ func show_page(page:String) -> void:
             for state in ["normal","pressed","hover","disabled","focus"]:
                 b.get_theme_stylebox(state).content_margin_left = 43
             b.draw.connect(draw_symbol.bind(b,key))
+        if key=="Repair": b.text+="  ₮1000"
         if key=="Milk run": b.text="Сүү хүргэх" if w.journey.delivery else "Сүү авах  •  ₮2500"
         if key=="buy": b.text+=" ₮%d"%w.journey.COST[can_index]
         if key=="fill":
@@ -299,7 +306,7 @@ func perform(action:String) -> void:
             "Drive mode": car.change_drive_mode()
             "Recover":
                 if not w.rider.walking: w.get_node("VehicleRecovery").recover_vehicle()
-            "Door","Hood","Boot","Paint","Plate","Wash": w.choose(action)
+            "Door","Hood","Boot","Paint","Plate","Wash","Suspension","Trailer","Repair": w.choose(action)
             "World": w.choose("Menu")
             "Map": w.choose("GPS")
             "Buy":

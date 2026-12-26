@@ -13,6 +13,9 @@ var s := {"hunger":100.0,"water":100.0,"warmth":100.0,"wood":2,"hay":2,
 var world
 var life
 var career
+var fitted_model := -1
+var fittings := {}
+var firm := false
 var race_end := 0.0
 var inside := false
 
@@ -35,7 +38,33 @@ func fuel_price() -> int:
 func sheep_price() -> int:
     return 3600 + (day() * 431) % 2000
 
+func remember_fittings() -> void:
+    if fitted_model >= 0:
+        fittings[fitted_model] = {"plate":s.plate,"paint":s.paint,"firm":firm,"trailer":s.trailer}
+
+func fit_suspension() -> void:
+    var v = world.vehicle
+    for wheel in [v.front_left,v.front_right,v.rear_left,v.rear_right]:
+        wheel.suspension_stiffness = 38 if firm else 28
+
+func sync_fittings() -> void:
+    if fitted_model == career.data.model: return
+    remember_fittings()
+    fitted_model = career.data.model
+    var spec = fittings.get(fitted_model,{})
+    if not spec is Dictionary: spec = {}
+    var number = spec.get("plate",2026)
+    var color = spec.get("paint",0)
+    s.plate = clampi(number,0,9999) if number is int else 2026
+    s.paint = clampi(color,0,4) if color is int else 0
+    s.trailer = fitted_model != 5 and spec.get("trailer") is bool and spec.trailer
+    firm = spec.get("firm") is bool and spec.firm
+    fit_suspension()
+
 func save(config: ConfigFile) -> void:
+    sync_fittings()
+    remember_fittings()
+    config.set_value("household","fittings",fittings.duplicate(true))
     config.set_value("household","v1",s.duplicate())
 
 func restore(config: ConfigFile) -> void:
@@ -55,6 +84,18 @@ func restore(config: ConfigFile) -> void:
     s.paint = clampi(s.paint,0,4)
     s.plate = clampi(s.plate,0,9999)
     s.trailer = s.trailer and career.data.model != 5
+    fitted_model = -1
+    fittings = {}
+    var saved = config.get_value("household","fittings",{})
+    if saved is Dictionary:
+        for index in career.FLEET.size():
+            if saved.has(index): fittings[index] = saved[index]
+    if fittings.is_empty():
+        fitted_model = career.data.model
+        firm = false
+        fit_suspension()
+    else:
+        sync_fittings()
     race_end = 0.0
     inside = false
 
@@ -107,13 +148,14 @@ func act(key: String) -> String:
     var v = world.vehicle
     if key in ["Door","Hood","Boot","Paint","Plate","Trailer","Parts","Suspension"]:
         if rider.walking or world.actor_speed() > 0.5 or career.data.model == 5: return "Stop in car"
+        sync_fittings()
         match key:
             "Paint": s.paint = (s.paint+1)%5
             "Plate": s.plate = (s.plate+1)%10000
             "Trailer": s.trailer = not s.trailer
             "Suspension":
-                for wheel in [v.front_left,v.front_right,v.rear_left,v.rear_right]:
-                    wheel.suspension_stiffness = 38 if wheel.suspension_stiffness < 35 else 28
+                firm = not firm
+                fit_suspension()
             "Parts":
                 if not at("Garage") or not career.pay(700): return "Garage • ₮700"
                 s.wear = 0.0

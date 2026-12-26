@@ -25,6 +25,23 @@ func _ready() -> void:
     w.choose("Suspension")
     w.garage.update(1.0,h.s)
     check(w.garage.panels.Door.rotation.y < -1 and w.garage.trailer.visible and h.s.plate == 2027 and v.front_left.suspension_stiffness == 38,"garage actions")
+    w.choose("Paint")
+    var snapshot := ConfigFile.new()
+    h.save(snapshot)
+    w.career.data.model = 6
+    h.sync_fittings()
+    check(h.s.paint==0 and h.s.plate==2026 and not h.s.trailer and v.front_left.suspension_stiffness==28,"Porter starts with stock equipment")
+    w.choose("Plate")
+    w.choose("Plate")
+    h.save(snapshot)
+    w.career.data.model = 0
+    h.restore(snapshot)
+    check(h.s.paint==1 and h.s.plate==2027 and h.s.trailer and v.rear_right.suspension_stiffness==38,"UAZ equipment restored")
+    w.career.data.model = 6
+    h.sync_fittings()
+    check(h.s.plate==2028 and not h.firm,"Porter equipment isolated")
+    w.career.data.model = 0
+    h.sync_fittings()
     w.life.cash = 30000
     v.position = w.ground(w.career.SITES.Town)
     w.choose("Deel")

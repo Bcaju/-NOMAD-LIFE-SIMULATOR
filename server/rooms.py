@@ -7,6 +7,7 @@ import math
 import os
 import secrets
 import google_login
+import pairing
 from storage import SCHEMA, open_store
 import time
 from websockets.asyncio.server import serve
@@ -115,6 +116,15 @@ async def session(ws):
         raw = await asyncio.wait_for(ws.recv(), 10)
         hello = json.loads(raw)
         if not isinstance(hello, dict):
+            return
+        if "google_proof" in hello:
+            subject = pairing.consume(hello["google_proof"])
+            if subject:
+                await send(ws, google_ticket=google_ticket(subject))
+            else:
+                await send(ws, waiting=True)
+            # Godot polls on frame boundaries. Let the client drain its reply before closing.
+            await asyncio.wait_for(ws.wait_closed(), 5)
             return
         code = hello.get("room")
         token = hello.get("token", "")

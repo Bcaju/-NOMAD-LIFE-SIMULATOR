@@ -21,9 +21,14 @@ Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI (same U
 only in Render. Keep request query strings out of logs. Without these settings the
 Google route returns 503. Keep the public endpoint behind HTTPS.
 
-In Online choose Google, select an account in the browser, copy the 120-second
-one-use code, paste it into Google код and tap Connect. Leave before signing in on
-another device. Google and guest saves remain separate. A new Google login replaces
+In Online choose Google. Verify the six-character label in the game and browser
+matches before proceeding, select a Google account, then switch back to the game.
+Do not approve unsolicited links. Start within five minutes and return promptly
+after sign-in (120 seconds maximum, within the game's five-minute window).
+The game keeps its random proof in memory only. Restart login after process
+termination or server restart. Leave cancels a pending login. Old clients can
+still use the manual one-use code at /auth/google. Guest and Google saves are separate.
+A new Google login replaces
 the prior Google device token. Guest selects the existing device profile.
 
 Verify /health, real Google login twice with the same account, and cloud load after

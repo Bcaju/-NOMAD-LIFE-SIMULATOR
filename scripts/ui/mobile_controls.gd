@@ -25,7 +25,8 @@ var vertical_gate := false
 var mode := 0
 var plates := {}
 const ACCENT := Color("#70baff")
-const BASE := Color("#0b1222d9")
+var BASE:Color:
+    get: return Color("#0b1222d9") if Settings.values.dark_buttons else Color("#101a2358")
 const EDGE := Color("#bdd7ff55")
 const ROTATION := 2.35
 
@@ -219,11 +220,11 @@ func move_touch(id: int, pos: Vector2) -> void:
                     steering_input = clampf(steering_input-previous.angle_to(now)/ROTATION,-1,1)
                 previous = now
         "clutch":
-            clutch = pedal_value(clutch_area, pos)
+            clutch = pedal_value(clutch_area, pos) if Settings.values.analog_clutch else 1.0
         "brake":
-            braking = pedal_value(brake_area, pos)
+            braking = pedal_value(brake_area, pos) if Settings.values.analog_brake else 1.0
         "gas":
-            gas = pedal_value(gas_area, pos)
+            gas = pedal_value(gas_area, pos) if Settings.values.analog_gas else 1.0
         "gear":
             gear_cursor = pos
 
@@ -268,6 +269,7 @@ func tilt_axis(x: float) -> float:
     return -signf(x)*clampf((absf(x)-0.42)/4.2,0,1)
 
 func plate(area: Rect2, tint: Color, edge: Color, radius := 14) -> void:
+    if not Settings.values.dark_buttons and edge==EDGE: edge=Color("#ffffff99")
     var key := str(tint)+str(edge)+str(radius)
     if not plates.has(key):
         var box := StyleBoxFlat.new()
@@ -284,14 +286,15 @@ func label(area: Rect2, title: String, color: Color, px := 18) -> void:
 func draw_controls() -> void:
     var c := wheel_area.get_center()
     var r := wheel_area.size.x*0.43
+    var rim:=BASE if Settings.values.dark_buttons else Color("#ffffff6a")
     if mode==0:
         var a := -steering_input*ROTATION
         surface.draw_circle(c,r,Color("#111a2148"))
-        surface.draw_arc(c,r,0,TAU,72,BASE,20,true)
+        surface.draw_arc(c,r,0,TAU,72,rim,16,true)
         surface.draw_arc(c,r+10,0,TAU,72,EDGE,2,true)
         for offset in [0.0,PI,PI/2]:
             var tip := c+Vector2.from_angle(a+offset)*r
-            surface.draw_line(c,tip,BASE,15,true)
+            surface.draw_line(c,tip,rim,11,true)
             surface.draw_line(c,tip,EDGE,2,true)
         surface.draw_arc(c,r,a-PI/2-0.1,a-PI/2+0.1,8,ACCENT,16,true)
         surface.draw_circle(c,28,BASE)
@@ -323,7 +326,7 @@ func draw_controls() -> void:
             var name_: String = options[i]
             var selected: bool = name_==vehicle.transmission.selector
             if selected: plate(cell.grow(-5),ACCENT,ACCENT,10)
-            label(cell,name_,BASE if selected else Color.WHITE,21)
+            label(cell,name_,Color("#101a23") if selected else Color.WHITE,21)
         return
     draw_pedal(clutch_area,"CLUTCH",clutch,Color.SKY_BLUE)
     for pair in [[1,2],[3,4],[0,-1]]:
@@ -334,10 +337,18 @@ func draw_controls() -> void:
         var p: Vector2 = gear_positions[gear]
         var selected: bool = vehicle.motor.gear==gear
         surface.draw_circle(p,21,ACCENT if selected else Color("#243846"))
-        label(Rect2(p-Vector2.ONE*21,Vector2.ONE*42),"N" if gear==0 else ("R" if gear==-1 else str(gear)),BASE if selected else Color.WHITE)
+        label(Rect2(p-Vector2.ONE*21,Vector2.ONE*42),"N" if gear==0 else ("R" if gear==-1 else str(gear)),Color("#101a23") if selected else Color.WHITE)
     if fingers.values().has("gear"): surface.draw_circle(gear_cursor,14,Color("#70baffaa"))
 
 func draw_pedal(area: Rect2,title: String,value: float,tint: Color) -> void:
+    if not Settings.values.dark_buttons:
+        var inset:=area.grow(-3)
+        plate(inset,Color(tint,0.10+value*0.34),Color("#ffffffbf"),19)
+        for j in 5:
+            var start:=inset.position+Vector2(14,18+j*(inset.size.y-56)/4.0)
+            surface.draw_line(start,start+Vector2(inset.size.x-28,0),tint if value*5>4-j else Color("#ffffff70"),3,true)
+        label(Rect2(inset.position+Vector2(0,inset.size.y-34),Vector2(inset.size.x,28)),title,Color.WHITE,14)
+        return
     plate(area,BASE,tint if value>0.03 else EDGE)
     surface.draw_line(area.position+Vector2(15,10),area.position+Vector2(area.size.x-15,10),tint,3,true)
     for i in 6:

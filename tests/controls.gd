@@ -521,7 +521,27 @@ func _ready() -> void:
     check(streams.size()==7,"unique fleet recordings")
     ui.perform("Controls")
     check(SettingsMenu.opened and SettingsMenu.active_tab=="Controls","controls shortcut")
+    check(SettingsMenu.tab_buttons.size()==4,"four settings tabs")
+    for tab in ["Controls","Graphics","Car","Other"]:
+        SettingsMenu.show_tab(tab)
+        for frame in 3: await get_tree().process_frame
+        check(SettingsMenu.columns.get_child_count()==2 and SettingsMenu.scroll.get_h_scroll_bar().max_value<=SettingsMenu.scroll.size.x+1,"two columns fit "+tab)
+        await capture("settings-"+tab)
     SettingsMenu.toggle_menu()
+    Settings.values.analog_gas=false
+    pad.begin_touch(9,pad.gas_area.get_center())
+    check(pad.gas==1,"digital accelerator")
+    pad.clear_controls()
+    Settings.values.analog_gas=true
+    v.linear_velocity=Vector3.ZERO
+    v.motor.gear=0
+    v.set_drive_mode(1)
+    check(v.drive_mode==1 and v.front_left.use_as_traction,"4H traction")
+    v.linear_velocity=Vector3.BACK*10
+    v.set_drive_mode(0)
+    check(v.drive_mode==1,"moving drive change blocked")
+    v.linear_velocity=Vector3.ZERO
+    v.set_drive_mode(0)
     if gallery:
         # The last ignition shutdown is a one-shot played by the audio mixer.
         var timeout := Time.get_ticks_msec()+4000

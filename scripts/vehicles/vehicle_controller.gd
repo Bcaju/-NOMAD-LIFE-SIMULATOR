@@ -277,6 +277,17 @@ func _physics_process(delta: float) -> void:
         / 0.38 / driven_wheels
     )
 
+    var brake_release:=false
+    var aids=Settings.values
+    var longitudinal:=absf(linear_velocity.dot(global_basis.z))
+    if aids.tcs or aids.abs_enabled:
+        var slip:=ground_slip(longitudinal)
+        if aids.tcs: engine_force*=1.0-0.68*smoothstep(1.5,6.0,slip.y)
+        if aids.abs_enabled and longitudinal>3.0 and slip.x< -longitudinal*0.24:
+            brake_release=true
+    if aids.esp and longitudinal>4.0 and (rear_left.is_in_contact() or rear_right.is_in_contact()):
+        var lateral:=linear_velocity.dot(global_basis.x)
+        apply_central_force(-global_basis.x*mass*clampf(lateral*1.7,-3.2,3.2))
     if transmission.locked:
         var diff := clampf((rear_left.get_rpm()-rear_right.get_rpm())*3,-350,350)
         rear_left.engine_force = engine_force - diff
@@ -289,6 +300,7 @@ func _physics_process(delta: float) -> void:
         mobile_controls.braking * 45.0
     )
 
+    if brake_release: brake*=0.32
     brake += motor.engine_brake
     if transmission.automatic and transmission.selector=="B" and gas<0.05 and motor.running:
         brake += minf(8.0,linear_velocity.length()*1.5)
@@ -331,7 +343,7 @@ func _physics_process(delta: float) -> void:
     )
 
     var max_steering := lerpf(
-        0.45, 0.165, speed_factor
+        0.45, 0.165, speed_factor if aids.speed_steer else 0.0
     )
 
     var sensitivity := float(
@@ -358,7 +370,7 @@ func _physics_process(delta: float) -> void:
     for i in range(signal_lamps.size()):
         signal_lamps[i].visible = (indicator == 3 or indicator == i % 2 + 1) and Time.get_ticks_msec() % 1000 < 500
     update_surface_physics()
-    apply_anti_roll()
+    if aids.anti_roll: apply_anti_roll()
     hud_timer -= delta
     if hud_timer <= 0.0:
         hud_timer = 0.1
@@ -398,14 +410,27 @@ func _unhandled_key_input(event: InputEvent) -> void:
         KEY_F5: vehicle_action("SAVE")
         KEY_F9: vehicle_action("LOAD")
 
+func ground_slip(speed:float) -> Vector2:
+    var limits:=Vector2.ZERO
+    for wheel:VehicleWheel3D in [front_left,front_right,rear_left,rear_right]:
+        if not wheel.is_in_contact(): continue
+        var slip:=absf(wheel.get_rpm())*(TAU/60.0)*wheel.wheel_radius-speed
+        limits.x=minf(limits.x,slip)
+        if wheel.use_as_traction: limits.y=maxf(limits.y,slip)
+    return limits
+
 func change_drive_mode() -> void:
+    set_drive_mode((drive_mode+1)%3)
+
+func set_drive_mode(index:int) -> void:
+    if index<0 or index>=drive_modes.size(): return
     if linear_velocity.length() > 0.5:
         return
 
     if motor.gear != 0:
         return
 
-    drive_mode = (drive_mode + 1) % 3
+    drive_mode = index
 
     front_left.use_as_traction = drive_mode != 0
     front_right.use_as_traction = drive_mode != 0

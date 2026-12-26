@@ -138,6 +138,7 @@ func _process(dt:float) -> void:
     for i in people.size():
         var a:=phase*0.21+i*1.74
         var person:=people[i]
+        person.visible=i<Settings.values.pedestrian_count
         person.position=center+Vector3(16 if i%2 else 7,0,10*sin(a))
         person.rotation.y=PI if cos(a)<0 else 0.0
         for j in 2: person.get_child(j+2).rotation.x=sin(phase*6+j*PI)*0.46*cos(a)

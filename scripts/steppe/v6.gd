@@ -267,7 +267,7 @@ func choose(action: String) -> void:
                 tell("Released")
             else:
                 for i in traffic.size():
-                    if vehicle.position.distance_to(traffic[i].position)<10:
+                    if traffic[i].visible and vehicle.position.distance_to(traffic[i].position)<10:
                         tow_target = i
                         break
                 tell("Towing" if tow_target >= 0 else "Move within 10 m")
@@ -325,7 +325,7 @@ func _process(delta: float) -> void:
     super(delta)
     household.tick(delta)
     if tow_target >= 0:
-        if household.s.trailer or career.data.model==5: tow_target = -1
+        if not traffic[tow_target].visible or household.s.trailer or career.data.model==5: tow_target = -1
         else:
             var towed: Node3D = traffic[tow_target]
             var back: Vector3 = vehicle.position-vehicle.basis.z*5.4

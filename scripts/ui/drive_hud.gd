@@ -76,6 +76,7 @@ func anchor(node: Control, spot: int, x:float,y:float,width:float,height:float) 
 func setup(world) -> void:
     w = world
     car = w.vehicle
+    SettingsMenu.car=car
     mobile = car.mobile_controls
     models.setup(w)
     layer = 23
@@ -108,9 +109,17 @@ func setup(world) -> void:
     compact.add_child(right)
     anchor(right,Control.PRESET_TOP_RIGHT,-330,18,310,52)
     right.alignment = BoxContainer.ALIGNMENT_END
-    camera = button(right,"Camera","Camera")
+    var config:=button(right,"Controls","Controls",54)
+    config.text=""
+    config.tooltip_text=title("Controls")
+    config.draw.connect(draw_symbol.bind(config,"Controls",true))
+    camera = button(right,"Camera","Camera",54)
+    camera.tooltip_text=title("Camera")
+    camera.draw.connect(draw_camera)
     enter = button(right,"Exit","Exit")
     button(right,"Menu","Menu")
+    for shortcut in right.get_children():
+        shortcut.add_theme_stylebox_override("normal",UI.card(Color("#07142164"),Color("#ffffff58"),24))
     compact.add_child(route)
     anchor(route,Control.PRESET_TOP_LEFT,187,20,355,48)
     route.add_theme_stylebox_override("normal",style(INK,Color.TRANSPARENT))
@@ -379,7 +388,7 @@ func refresh() -> void:
     car.get_node("Camera").camera_button.hide()
     w.layer.get_node("WalkActions").hide()
     camera.visible = not w.household.inside
-    camera.text = ("3P" if w.rider.first_person else "1P") if walking else title("Camera")
+    camera.text = ("3P" if w.rider.first_person else "1P") if walking else ""
     enter.text = title("Enter" if walking else "Exit")
     var context:String=w.journey.context()
     nearby.visible=context!="" and w.actor_speed()<0.55 and (walking or context=="Supplies") and not w.household.inside
@@ -400,9 +409,11 @@ func refresh() -> void:
         gear = car.transmission.selector
         if gear=="D": gear += str(car.motor.gear)
     elif car.parking_brake: gear+=" • P"
-    gauge.text = "%03d km/h   %s\n%d rpm   %.1f L" % [car.linear_velocity.length()*3.6,gear,car.motor.rpm,car.condition.fuel]
+    var unit:="mph" if Settings.values.mph else "km/h"
+    var speed:float=car.linear_velocity.length()*(2.236936 if Settings.values.mph else 3.6)
+    gauge.text = "%03d %s   %s\n%d rpm   %.1f L" % [speed,unit,gear,car.motor.rpm,car.condition.fuel]
     gauge.custom_minimum_size.x=116 if Settings.values.small_hud else 184
-    if Settings.values.small_hud: gauge.text="%d km/h  %s"%[car.linear_velocity.length()*3.6,gear]
+    if Settings.values.small_hud: gauge.text="%d %s  %s"%[speed,unit,gear]
     route.visible=not Settings.values.small_hud or w.notice_time>0 or w.progress.d.mode==1
     route.text = w.notice if w.notice_time>0 else "%s   •   ₮%d" % [w.career.FLEET[w.career.data.model] if not walking else title("World"),w.life.cash]
     if w.journey.mode=="career" and not w.journey.owns_car() and w.notice_time<=0: route.text="₮%d   •   Цэс → Гарааш"%w.life.cash
@@ -418,6 +429,13 @@ func refresh() -> void:
 func _exit_tree() -> void:
     if is_instance_valid(SettingsMenu) and SettingsMenu.has_node("SettingsButton"):
         SettingsMenu.get_node("SettingsButton").show()
+
+func draw_camera() -> void:
+    if camera.text!="": return
+    var c:=camera.size/2
+    camera.draw_rect(Rect2(c-Vector2(12,8),Vector2(24,17)),Color.WHITE,false,2,true)
+    camera.draw_arc(c,5,0,TAU,20,Color.WHITE,2,true)
+    camera.draw_line(c+Vector2(-6,-11),c+Vector2(6,-11),Color.WHITE,3,true)
 
 func draw_menu(button_node:Button) -> void:
     var center := button_node.size*0.5
@@ -445,9 +463,9 @@ const ICONS := {
     "Ride":[[-9,0,9,0],[2,-7,9,0,2,7]]
 }
 
-func draw_symbol(b:Button,key:String) -> void:
+func draw_symbol(b:Button,key:String,centered:=false) -> void:
     for path in ICONS[key]:
         var points := PackedVector2Array()
         for i in range(0,path.size(),2):
-            points.append(Vector2(22,b.size.y/2)+Vector2(path[i],path[i+1]))
-        b.draw_polyline(points,ACCENT,1.8,true)
+            points.append(Vector2(b.size.x/2 if centered else 22,b.size.y/2)+Vector2(path[i],path[i+1]))
+        b.draw_polyline(points,Color.WHITE if centered else ACCENT,2,true)

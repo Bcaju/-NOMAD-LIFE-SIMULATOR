@@ -3,6 +3,7 @@ const DEFAULT_SERVER := "wss://nomad-life-server.onrender.com"
 
 var world
 var voice = preload("res://scripts/frontier/voice.gd").new()
+var google_mode := false
 var transfer := LineEdit.new()
 var talk := Button.new()
 var members := []
@@ -25,6 +26,68 @@ var identity := ConfigFile.new()
 var friends := []
 var server := ""
 var syncing := false
+
+var login_proof := ""
+var login_grant := ""
+var login_socket: WebSocketPeer
+var login_deadline := 0
+var login_next := 0
+var login_sent := false
+var login_timeout := 0
+
+func cancel_login() -> void:
+    login_proof = ""
+    login_grant = ""
+    if login_socket:
+        login_socket.close()
+        login_socket = null
+    transfer.editable = true
+
+func begin_google() -> String:
+    cancel_login()
+    login_proof = Crypto.new().generate_random_bytes(32).hex_encode()
+    login_deadline = Time.get_ticks_msec() + 300000
+    login_next = Time.get_ticks_msec() + 2500
+    transfer.editable = false
+    var device := login_proof.sha256_text()
+    log_line.text = "Google · %s · Буцаж ирэхэд холбоно" % device.left(6).to_upper()
+    return "https://nomad-life-server.onrender.com/auth/game?device=" + device
+
+func poll_google() -> void:
+    var now := Time.get_ticks_msec()
+    if now >= login_deadline or endpoint.text.strip_edges() != DEFAULT_SERVER:
+        cancel_login()
+        log_line.text = "Google нэвтрэлтийг дахин эхлүүлнэ үү"
+        return
+    if login_socket == null:
+        if now < login_next: return
+        login_socket = WebSocketPeer.new()
+        login_sent = false
+        login_timeout = now + 20000
+        if login_socket.connect_to_url(DEFAULT_SERVER) != OK:
+            login_socket = null
+            login_next = now + 3000
+        return
+    login_socket.poll()
+    var state := login_socket.get_ready_state()
+    if state == WebSocketPeer.STATE_OPEN and not login_sent:
+        login_sent = true
+        login_socket.send_text(JSON.stringify({"google_proof":login_proof}))
+    if login_socket.get_available_packet_count() > 0:
+        var response = JSON.parse_string(login_socket.get_packet().get_string_from_utf8())
+        if response is Dictionary and response.get("google_ticket") is String:
+            cancel_login()
+            login_grant = response.google_ticket
+            action("Connect")
+            if not connected: login_grant = ""
+            return
+        login_socket.close()
+        login_socket = null
+        login_next = now + 3000
+    elif state == WebSocketPeer.STATE_CLOSED or now >= login_timeout:
+        login_socket.close()
+        login_socket = null
+        login_next = now + 3000
 
 func setup(parent) -> void:
     world = parent
@@ -56,7 +119,7 @@ func setup(parent) -> void:
     add_child(tools)
     tools.add_child(transfer)
     tools.add_child(talk)
-    for title in ["Mute","MONGOLIA","Transfer"]:
+    for title in ["Mute","MONGOLIA","Transfer","Google","Guest"]:
         var button := Button.new()
         button.text = title
         tools.add_child(button)
@@ -94,8 +157,52 @@ func action(title: String) -> void:
         if voice.muted: voice.prune([])
         log_line.text = "Voice muted" if voice.muted else "Voice enabled"
         return
+    if title in ["Google", "Guest"]:
+        if connected:
+            log_line.text = "Эхлээд Leave дарна уу"
+            return
+        cancel_login()
+        google_mode = title == "Google"
+        transfer.clear()
+        transfer.placeholder_text = "Google код" if google_mode else "Шилжүүлэх код • 120 сек"
+        if google_mode:
+            endpoint.text = DEFAULT_SERVER
+            var link := begin_google()
+            login_next = login_deadline
+            var dialog := ConfirmationDialog.new()
+            dialog.title = "Google · NOMAD LIFE"
+            dialog.dialog_text = "Хөтөч дээр энэ тэмдэглэгээг шалгаарай\n\n" + login_proof.sha256_text().left(6).to_upper()
+            dialog.ok_button_text = "Хөтөч нээх"
+            dialog.cancel_button_text = "Цуцлах"
+            add_child(dialog)
+            dialog.confirmed.connect(func():
+                login_next = Time.get_ticks_msec() + 2500
+                if login_proof.is_empty() or OS.shell_open(link) != OK:
+                    cancel_login()
+                    log_line.text = "Хөтөч нээгдсэнгүй"
+                dialog.queue_free()
+            )
+            dialog.canceled.connect(func():
+                cancel_login()
+                log_line.text = "Нэвтрэлтийг цуцаллаа"
+                dialog.queue_free()
+            )
+            dialog.popup_centered()
+        else:
+            log_line.text = "Зочин"
+        return
     if title=="Transfer":
+        if google_mode:
+            log_line.text = "Шинэ төхөөрөмж дээр Google-ээр нэвтэрнэ үү"
+            return
         if not account.is_empty(): send({"op":"transfer"})
+        return
+    if not login_proof.is_empty():
+        if title == "Leave":
+            cancel_login()
+            log_line.text = "Нэвтрэлтийг цуцаллаа"
+        elif title == "MONGOLIA":
+            room.text = "MONGOLIA"
         return
     if title=="MONGOLIA" and not connected:
         room.text="MONGOLIA"
@@ -106,7 +213,11 @@ func action(title: String) -> void:
         if not (server.begins_with("wss://") or server.begins_with("ws://127.0.0.1:")):
             status.text = "Use WSS"
             return
-        if transfer.text!="" and identity.has_section_key(server.sha256_text(),"token"):
+        if google_mode and (server != DEFAULT_SERVER or (login_grant.is_empty() and transfer.text.length() != 20 and
+                not (transfer.text.is_empty() and identity.has_section_key(server.sha256_text(),"google_token")))):
+            log_line.text = "Google код болон серверээ шалгана уу"
+            return
+        if not google_mode and transfer.text!="" and identity.has_section_key(server.sha256_text(),"token"):
             log_line.text="Энэ төхөөрөмжид бүртгэл байна"
             return
         socket = WebSocketPeer.new()
@@ -148,6 +259,7 @@ func action(title: String) -> void:
             send({"op":op,"to":players.get_item_text(players.selected)})
 
 func disconnect_room() -> void:
+    login_grant = ""
     connected = false
     syncing = false
     account = ""
@@ -160,6 +272,9 @@ func disconnect_room() -> void:
     status.text = "Offline"
 
 func _process(delta: float) -> void:
+    if not login_proof.is_empty():
+        poll_google()
+        return
     if not connected: return
     socket.poll()
     if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
@@ -168,7 +283,14 @@ func _process(delta: float) -> void:
     if socket.get_ready_state() != WebSocketPeer.STATE_OPEN: return
     if authenticating:
         authenticating = false
-        send({"room":room.text,"token":identity.get_value(server.sha256_text(), "token", ""),"transfer":transfer.text.strip_edges()})
+        var slot := "google_token" if google_mode else "token"
+        var hello := {"room":room.text, "token":identity.get_value(server.sha256_text(), slot, "")}
+        if google_mode and not login_grant.is_empty():
+            hello["google"] = login_grant
+            login_grant = ""
+        elif not transfer.text.is_empty():
+            hello["google" if google_mode else "transfer"] = transfer.text.strip_edges()
+        send(hello)
         transfer.clear()
     if voice.mic.playing:
         if not talk.button_pressed or not is_visible_in_tree(): voice.stop()
@@ -196,7 +318,7 @@ func receive(msg: Dictionary) -> void:
         select_role(roles.selected)
         friends = msg.friends
         room.text = msg.room
-        identity.set_value(server.sha256_text(), "token", msg.token)
+        identity.set_value(server.sha256_text(), "google_token" if google_mode else "token", msg.token)
         if identity.save("user://online.cfg") != OK: log_line.text = "Account storage failed"
     if msg.has("revision"): revision = int(msg.revision)
     if msg.has("coins"): status.text = "%s • ₵%d • Wool %d • Trucks %d • Friends %s" % [account,msg.coins,msg.wool,msg.get("trucks",0),str(friends)]

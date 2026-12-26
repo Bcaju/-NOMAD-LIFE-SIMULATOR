@@ -6,20 +6,14 @@ import json
 import math
 import os
 import secrets
-import sqlite3
+import google_login
+import pairing
+from storage import SCHEMA, open_store
 import time
 from websockets.asyncio.server import serve
 
-db = sqlite3.connect(os.getenv("NOMAD_DB", "rooms.sqlite"))
-db.executescript("""
-CREATE TABLE IF NOT EXISTS players(
- id TEXT PRIMARY KEY, secret TEXT UNIQUE, coins INTEGER DEFAULT 100,
- wool INTEGER DEFAULT 2, save TEXT DEFAULT '{}', revision INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS ranch(code TEXT PRIMARY KEY, herd INTEGER DEFAULT 3,
- feed INTEGER DEFAULT 0, revenue INTEGER DEFAULT 0, last_sale INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS friends(owner TEXT, friend TEXT, PRIMARY KEY(owner,friend));
-""")
-db.execute("CREATE TABLE IF NOT EXISTS trucks(owner TEXT PRIMARY KEY, amount INTEGER DEFAULT 1)")
+db = open_store()
+db.executescript(SCHEMA)
 rooms = {}
 coops = {}
 vehicle_offers = {}
@@ -27,24 +21,39 @@ active = {}
 transfers = {}
 PUBLIC_ROOM = "MONGOLIA"
 with db:
-    db.execute("INSERT OR IGNORE INTO ranch(code) VALUES(?)", (PUBLIC_ROOM,))
+    db.execute("INSERT INTO ranch(code) VALUES(?) ON CONFLICT DO NOTHING", (PUBLIC_ROOM,))
 
 
-def issue_transfer(uid):
+def google_ticket(subject):
+    row = db.execute("SELECT owner FROM google_accounts WHERE subject=?", (subject,)).fetchone()
+    if row:
+        uid = row[0]
+    else:
+        uid = secrets.token_hex(5)
+        with db:
+            db.execute("INSERT INTO players(id,secret) VALUES(?,?)",
+                       (uid, digest(secrets.token_urlsafe(32))))
+            db.execute("INSERT INTO google_accounts(subject,owner) VALUES(?,?)", (subject,uid))
+    return issue_transfer(uid, "google")
+
+
+def issue_transfer(uid, kind="device"):
     now = time.monotonic()
-    for key, (owner, expires) in list(transfers.items()):
+    for key, (owner, expires, _) in list(transfers.items()):
         if expires <= now or owner == uid:
             del transfers[key]
     code = secrets.token_hex(10)
-    transfers[digest(code)] = (uid, now + 120)
+    transfers[digest(code)] = (uid, now + 120, kind)
     return code
 
 
-def claim_transfer(code):
+def claim_transfer(code, kind="device"):
     if not isinstance(code, str) or len(code) != 20:
         return None, None
     key = digest(code)
-    owner, expires = transfers.get(key, (None, 0))
+    owner, expires, issued = transfers.get(key, (None, 0, None))
+    if kind != issued:
+        return None, None
     if not owner or expires <= time.monotonic() or owner in active:
         return None, None
     token = secrets.token_urlsafe(32)
@@ -108,6 +117,15 @@ async def session(ws):
         hello = json.loads(raw)
         if not isinstance(hello, dict):
             return
+        if "google_proof" in hello:
+            subject = pairing.consume(hello["google_proof"])
+            if subject:
+                await send(ws, google_ticket=google_ticket(subject))
+            else:
+                await send(ws, waiting=True)
+            # Godot polls on frame boundaries. Let the client drain its reply before closing.
+            await asyncio.wait_for(ws.wait_closed(), 5)
+            return
         code = hello.get("room")
         token = hello.get("token", "")
         if not isinstance(token, str) or not isinstance(code, str):
@@ -120,14 +138,17 @@ async def session(ws):
             await send(ws, error="Room missing or full")
             return
         transfer = hello.get("transfer")
-        uid, token = claim_transfer(transfer) if transfer else account(token)
+        if "google" in hello:
+            uid, token = claim_transfer(hello["google"], "google")
+        else:
+            uid, token = claim_transfer(transfer) if transfer else account(token)
         if not uid or uid in active:
             await send(ws, error="Invalid or active account")
             return
         with db:
             if creating:
                 db.execute("INSERT INTO ranch(code) VALUES(?)", (code,))
-            db.execute("INSERT OR IGNORE INTO trucks(owner) VALUES(?)", (uid,))
+            db.execute("INSERT INTO trucks(owner) VALUES(?) ON CONFLICT DO NOTHING", (uid,))
         room = rooms.setdefault(code, {})
         coop = coops.setdefault(code, set())
         vehicle_offers[uid] = set()
@@ -275,7 +296,7 @@ async def session(ws):
                     continue
                 if op == "friend":
                     with db:
-                        db.execute("INSERT OR IGNORE INTO friends VALUES(?,?)", (uid, other))
+                        db.execute("INSERT INTO friends VALUES(?,?) ON CONFLICT DO NOTHING", (uid, other))
                     await send(ws, friend=other)
                 elif op == "offer":
                     offers.add(other)
@@ -310,9 +331,11 @@ async def session(ws):
                 del coops[code]
 
 
-def healthcheck(connection, request):
+async def healthcheck(connection, request):
     if request.path == "/health":
+        db.execute("SELECT 1").fetchone()
         return connection.respond(200, "ready\n")
+    return await google_login.route(connection, request.path, google_ticket)
 
 
 async def main():

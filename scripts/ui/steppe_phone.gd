@@ -44,7 +44,7 @@ func setup(owner_hud) -> void:
     message.position=Vector2(14,455)
     message.size=Vector2(298,42)
     message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-    message.modulate=Color("#8ff4d8")
+    message.modulate=Color("#99cbff")
     message.add_theme_font_size_override("font_size",15)
     panel.add_child(image)
     image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -75,13 +75,13 @@ func fit() -> void:
 
 func paint() -> void:
     panel.draw_style_box(hud.style(Color("#0b1423"),Color("#7091ab")),Rect2(0,0,326,560))
-    panel.draw_style_box(hud.style(Color("#183553"),Color.TRANSPARENT),Rect2(8,9,310,541))
+    panel.draw_style_box(hud.style(Color("#172745"),Color.TRANSPARENT),Rect2(8,9,310,541))
     for i in 3:
         var path:=PackedVector2Array([Vector2(9,535)])
         for j in 23:
             path.append(Vector2(9+j*14,342+i*44+sin(j*0.48+i)*26+cos(j*1.35)*8))
         path.append(Vector2(317,535))
-        panel.draw_colored_polygon(path,[Color("#294e62"),Color("#1f424a"),Color("#112b35")][i])
+        panel.draw_colored_polygon(path,[Color("#3058ab"),Color("#213875"),Color("#101936")][i])
     panel.draw_circle(Vector2(163,13),4,Color("#020912"))
     panel.draw_line(Vector2(108,543),Vector2(218,543),Color.WHITE,3,true)
     if page!="home": return
@@ -132,8 +132,8 @@ func key(title:String,action:String,x:int,y:int,width:int,height:=44) -> void:
         caption.position=Vector2(0,73)
         caption.size=Vector2(width,23)
         b.add_child(caption)
-    b.add_theme_stylebox_override("normal",StyleBoxEmpty.new() if app else hud.style(Color("#0b2034"),Color("#477089")))
-    for state in ["hover","pressed"]: b.add_theme_stylebox_override(state,hud.style(Color("#48deca29"),Color("#5de1c8")))
+    b.add_theme_stylebox_override("normal",StyleBoxEmpty.new() if app else hud.style(Color("#101723"),Color("#344969")))
+    for state in ["hover","pressed"]: b.add_theme_stylebox_override(state,hud.style(Color("#3079fa45"),Color("#70baff")))
     b.pressed.connect(act.bind(action))
 
 func open() -> void:

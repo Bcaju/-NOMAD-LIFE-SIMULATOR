@@ -1,7 +1,8 @@
 extends CanvasLayer
 
-const INK := Color("#11202be6")
-const MINT := Color("#66efc5")
+const UI = preload("res://scripts/ui/interface.gd")
+const INK := UI.SURFACE
+const ACCENT := UI.ACCENT
 var w
 var car
 var mobile
@@ -35,33 +36,30 @@ const TITLES := {
     "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
     "hand":"Гартаа авах","load":"Машинд ачих","store":"Амбаарт тавих","fill":"Дүүргэх","pour":"Машинд юүлэх","buy":"Сав авах",
     "Phone":"Утас",
-    "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Panels":"Кузов","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"V7","Settings":"Тохиргоо","Recover":"Босгох",
+    "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Panels":"Кузов","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"Нэмэлт","Settings":"Тохиргоо","Recover":"Босгох",
     "Jobs":"Ажил","Close":"Хаах","Back":"Буцах","Trial":"Турших","Buy":"Худалдан авах",
     "Enter":"Суух","Exit":"Буух","Camera":"Камер","Menu":"Цэс","Run":"Гүйх","Jump":"Үсрэх","Horse":"Морь","Ger":"Гэр",
     "More":"Бусад","Controls":"Удирдлага","Drive mode":"Хөтлөгч","Job":"Ажил","Rest":"Амрах","Buy sheep":"Хонь авах","Herd":"Мал туух","Map":"Газрын зураг",
     "Start":"Асаах","Stop":"Унтраах","Park":"Гар тоормос","Light":"Гэрэл","Horn":"Дохио","Signal":"Эргэх","Service":"Засвар","Save":"Хадгалах","Load":"Сэргээх"}
 
 func title(key:String) -> String:
-    return TITLES.get(key,key) if w.language=="mn" else key
+    if w.language=="mn": return TITLES.get(key,key)
+    return "More" if key=="V7" else key
 
 func style(tint: Color, border: Color) -> StyleBoxFlat:
-    var box := StyleBoxFlat.new()
-    box.bg_color = tint
-    box.border_color = border
-    box.set_border_width_all(1)
-    box.set_corner_radius_all(15)
-    box.content_margin_left = 14
-    box.content_margin_right = 14
-    return box
+    return UI.card(tint,border)
 
 func button(parent: Node, key:String, action:String, width:=84) -> Button:
     var b := Button.new()
     b.text = title(key)
     b.focus_mode = Control.FOCUS_NONE
     b.custom_minimum_size = Vector2(width,52)
-    b.add_theme_stylebox_override("normal",style(INK,Color("#547180")))
-    b.add_theme_stylebox_override("hover",style(Color("#214051"),MINT))
-    b.add_theme_stylebox_override("pressed",style(Color("#126856"),MINT))
+    UI.apply(b,action=="Context")
+    if action=="Menu":
+        b.text = ""
+        b.tooltip_text = title(key)
+        b.custom_minimum_size.x = 56
+        b.draw.connect(draw_menu.bind(b))
     b.add_theme_font_size_override("font_size",17)
     b.pressed.connect(perform.bind(action))
     parent.add_child(b)
@@ -128,8 +126,8 @@ func setup(world) -> void:
     gauge.custom_minimum_size = Vector2(184,58)
     gauge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     gauge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    gauge.add_theme_stylebox_override("normal",style(INK,Color("#547180")))
-    gauge.modulate = MINT
+    gauge.add_theme_stylebox_override("normal",style(INK,Color("#456181")))
+    gauge.modulate = ACCENT
     mode = button(cluster,"AT","Mode",78)
     compact.add_child(walk)
     anchor(walk,Control.PRESET_BOTTOM_RIGHT,-326,-88,304,62)
@@ -140,7 +138,7 @@ func setup(world) -> void:
     nearby=button(compact,"Context","Context",165)
     anchor(nearby,Control.PRESET_CENTER_BOTTOM,-102,-157,204,52)
     add_child(sheet)
-    sheet.add_theme_stylebox_override("panel",style(Color("#10202bfa"),Color("#668596")))
+    sheet.add_theme_stylebox_override("panel",style(Color("#0b1120fa"),Color("#536782")))
     anchor(sheet,Control.PRESET_CENTER,-314,-158,628,316)
     sheet.grow_horizontal = Control.GROW_DIRECTION_BOTH
     sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -150,7 +148,7 @@ func setup(world) -> void:
     box.add_theme_constant_override("separation",15)
     sheet_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     sheet_title.add_theme_font_size_override("font_size",20)
-    sheet_title.modulate = MINT
+    sheet_title.modulate = ACCENT
     box.add_child(sheet_title)
     grid.columns = 3
     grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -206,6 +204,11 @@ func show_page(page:String) -> void:
         sheet_title.text=w.journey.describe(can_index)+"   /   ₮%d"%w.life.cash
     for key in keys:
         var b := button(grid,key,key,184)
+        if page=="Menu" and key in ICONS:
+            b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+            for state in ["normal","pressed","hover","disabled","focus"]:
+                b.get_theme_stylebox(state).content_margin_left = 43
+            b.draw.connect(draw_symbol.bind(b,key))
         if key=="Milk run": b.text="Сүү хүргэх" if w.journey.delivery else "Сүү авах  •  ₮2500"
         if key=="buy": b.text+=" ₮%d"%w.journey.COST[can_index]
         if key=="fill":
@@ -215,8 +218,9 @@ func show_page(page:String) -> void:
             var i:int=w.career.FLEET.find(key)
             if w.journey.mode=="career" and not (w.career.data.fleet & (1<<i)):
                 b.text+=" ₮%d"%w.career.cost(i)
-            elif w.career.data.model==i: b.modulate=MINT
-        if key==["20 L","40 L"][can_index]: b.modulate=MINT
+            elif w.career.data.model==i: b.modulate=ACCENT
+        if key==["20 L","40 L"][can_index]: b.modulate=ACCENT
+    if not sheet.visible: UI.reveal(sheet)
     sheet.show()
     refresh()
 
@@ -374,3 +378,36 @@ func refresh() -> void:
 func _exit_tree() -> void:
     if is_instance_valid(SettingsMenu) and SettingsMenu.has_node("SettingsButton"):
         SettingsMenu.get_node("SettingsButton").show()
+
+func draw_menu(button_node:Button) -> void:
+    var center := button_node.size*0.5
+    for y in [-7,0,7]:
+        var start := center+Vector2(-11,y)
+        button_node.draw_line(start,start+Vector2(22 if y!=7 else 14,0),Color.WHITE,2.5,true)
+
+const ICONS := {
+    "Drive":[[-10,4,-10,-2,-6,-8,6,-8,10,-2,10,5,-10,5],[-9,-2,9,-2],[-7,6,-7,9],[7,6,7,9]],
+    "Garage":[[-10,9,-10,-4,0,-10,10,-4,10,9],[-6,9,-6,-2,6,-2,6,9],[-6,3,6,3]],
+    "Pack":[[-8,9,-8,-4,-4,-7,4,-7,8,-4,8,9,-8,9],[-3,-7,-3,-10,3,-10,3,-7],[-5,7,-5,2,5,2,5,7]],
+    "Jobs":[[-10,-5,10,-5,10,8,-10,8,-10,-5],[-4,-5,-4,-9,4,-9,4,-5],[-10,0,10,0],[0,0,0,3]],
+    "Phone":[[-6,-10,6,-10,6,10,-6,10,-6,-10],[-2,7,2,7]],
+    "Map":[[-10,-7,-3,-10,3,-7,10,-10,10,7,3,10,-3,7,-10,10,-10,-7],[-3,-10,-3,7],[3,-7,3,10]],
+    "Controls":[[-10,-5,10,-5],[-10,5,10,5],[-4,-9,-4,-1],[4,1,4,9]],
+    "World":[[-11,7,-3,-8,6,7,-11,7],[1,-2,5,-6,11,7,6,7]],
+    "Recover":[[-9,-3,-4,-8,4,-8,9,-3,9,4,4,9,-4,9,-8,5],[-9,-9,-9,-2,-2,-2]],
+    "Supplies":[[-9,-5,0,-10,9,-5,9,5,0,10,-9,5,-9,-5],[-9,-5,0,0,9,-5],[0,0,0,10]],
+    "Save":[[-9,-9,5,-9,9,-5,9,9,-9,9,-9,-9],[-5,9,-5,2,5,2,5,9],[-4,-9,-4,-4,3,-4,3,-9]],
+    "Close":[[-7,-7,7,7],[-7,7,7,-7]],
+    "V7":[[-9,1,-2,1,-2,-9,9,-9,9,2,2,2,2,9,-9,9,-9,1]],
+    "Key":[[-9,9,1,-1],[-6,6,-3,9],[0,-2,0,-7,4,-10,9,-7,9,-2,4,1,0,-2]],
+    "Outfit":[[-4,-9,0,-5,4,-9,11,-4,8,1,5,-1,5,9,-5,9,-5,-1,-8,1,-11,-4,-4,-9]],
+    "Mount":[[-8,9,-5,0,-10,-2,-4,-9,-2,-6,5,-8,9,-2,9,9]],
+    "Ride":[[-9,0,9,0],[2,-7,9,0,2,7]]
+}
+
+func draw_symbol(b:Button,key:String) -> void:
+    for path in ICONS[key]:
+        var points := PackedVector2Array()
+        for i in range(0,path.size(),2):
+            points.append(Vector2(22,b.size.y/2)+Vector2(path[i],path[i+1]))
+        b.draw_polyline(points,ACCENT,1.8,true)

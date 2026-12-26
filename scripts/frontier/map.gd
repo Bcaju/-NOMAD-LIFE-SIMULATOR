@@ -10,7 +10,7 @@ var focus := Vector2.ZERO
 var dragging := false
 var start := Vector2.ZERO
 var pins := {}
-const BLUE := Color("#2474ed")
+const BLUE := Color("#186bff")
 const INK := Color("#17384d")
 const WATER := Color("#8ecfed")
 const LAND := Color("#deeada")
@@ -84,10 +84,10 @@ func _draw() -> void:
     var k := zoom if expanded else 0.32
     var origin := center-(focus if expanded else pos)*k
     var area := Rect2(Vector2.ZERO,size)
-    draw_rect(area,LAND if expanded else Color("#223d40"))
+    draw_rect(area,LAND if expanded else Color("#101a2f"))
     if not expanded:
-        draw_circle(center,68,Color("#325150"))
-        draw_arc(center,69,0,TAU,48,Color("#72a295"),1,true)
+        draw_circle(center,68,Color("#1c2d47"))
+        draw_arc(center,69,0,TAU,48,Color("#74baff"),1,true)
     var a := maxf(-9995,-origin.y/k-25)
     var b := minf(15995,(size.y-origin.y)/k+25)
     draw_circle(origin+Vector2(-120,220)*k,34*k,WATER)
@@ -112,7 +112,7 @@ func _draw() -> void:
         else:
             var width := maxf(4,k*6)
             draw_polyline(path,Color("#b2bfb9"),width+2,true)
-            draw_polyline(path,Color.WHITE if expanded else Color("#96aca7"),width,true)
+            draw_polyline(path,Color.WHITE if expanded else Color("#859aba"),width,true)
     var me := origin+pos*k
     var pin := origin+destination*k
     if not expanded: pin=center+(pin-center).limit_length(70)

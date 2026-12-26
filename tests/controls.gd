@@ -81,6 +81,10 @@ func _ready() -> void:
     ui.perform("Menu")
     await get_tree().create_timer(0.2).timeout
     await capture("00-menu")
+    ui.perform("Drive")
+    ui.perform("Panels")
+    check(ui.grid.get_child_count()==9 and ui.sheet_title.text.contains("УБА"),"equipment menu and plate")
+    await capture("equipment-59")
     ui.perform("Close")
     ui.perform("Phone")
     check(ui.handset.visible and pad.blocked and not ui.compact.visible,"open phone blocks driving HUD")

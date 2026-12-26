@@ -177,7 +177,7 @@ func choose(action: String) -> void:
         career.sale_price = household.sheep_price()
         super(action)
         if household.inside: rider.locked = true
-        if career.data.model == 5: household.s.trailer = false
+        household.sync_fittings()
         return
     menu.hide()
     rider.locked = household.inside
@@ -254,6 +254,7 @@ func _process(delta: float) -> void:
             towed.position = ground(Vector2(back.x,back.z))
             towed.rotation.y = vehicle.rotation.y
             $UAZ.drive_power *= 0.58
+    household.sync_fittings()
     garage.update(delta,household.s)
     var current_event: String = household.event()
     if current_event != previous_event:

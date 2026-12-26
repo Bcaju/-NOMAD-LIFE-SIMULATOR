@@ -17,6 +17,17 @@ var lift_time:=0.0
 var locks:=0
 var delivery:=false
 var paid_day:=-1
+var completed_runs := 0
+const RUN_XP := 25
+const LEVEL_XP := 100
+
+func level() -> int:
+    return 1 + floori(completed_runs * RUN_XP / float(LEVEL_XP))
+
+func job_summary() -> String:
+    var label := "Түвшин %d   •   XP %d/%d   •   Нэр хүнд %d" if w.language=="mn" else "Level %d   •   XP %d/%d   •   Reputation %d"
+    return label % [level(),completed_runs*RUN_XP%LEVEL_XP,LEVEL_XP,completed_runs]
+
 
 func milk_run() -> String:
     if w.actor_speed()>0.5 or w.household.inside: return "Гадаа зогсоно уу"
@@ -31,7 +42,8 @@ func milk_run() -> String:
     delivery=false
     paid_day=w.household.day()
     w.life.cash+=2500
-    return "Сүү хүргэлээ   +₮2500"
+    completed_runs += 1
+    return "+₮2500   •   +%d XP   •   +1 %s" % [RUN_XP,"нэр хүнд" if w.language=="mn" else "rep"]
 
 
 func _init(world) -> void:
@@ -117,6 +129,7 @@ func save(cfg:ConfigFile) -> void:
     if mode=="": return
     cfg.set_value("journey","delivery",delivery)
     cfg.set_value("journey","paid_day",paid_day)
+    cfg.set_value("journey","completed_runs",completed_runs)
     cfg.set_value("journey","valley",w.career.SITES.Plot.y>10000)
     cfg.set_value("journey","mode",mode)
     cfg.set_value("journey","walking",w.rider.walking)
@@ -145,6 +158,8 @@ func restore(cfg:ConfigFile) -> void:
     delivery=cfg.get_value("journey","delivery",false)==true
     var paid=cfg.get_value("journey","paid_day",-1)
     paid_day=paid if paid is int else -1
+    var runs = cfg.get_value("journey","completed_runs",0)
+    completed_runs = clampi(runs,0,1000000) if runs is int else 0
     if delivery: w.household.at("Town")
     var v=w.vehicle
     if mode=="free": w.career.data.fleet=127

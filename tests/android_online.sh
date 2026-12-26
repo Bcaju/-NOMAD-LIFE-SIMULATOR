@@ -17,10 +17,10 @@ sed 's|res://tests/frontier.gd|res://roomtest.gd|' tests/frontier.tscn >roomtest
 sed 's/OS.get_environment("PORT") == "18765"/true/; /get_tree().quit(failures)/i\    if failures == 0: print("NOMAD_ANDROID_ROOM_PASS")' tests/frontier.gd >roomtest.gd
 godot --headless --editor --quit
 godot --headless --export-debug Android "$tmp/roomtest.apk"
-adb install "$tmp/roomtest.apk"
+adb install -g "$tmp/roomtest.apk"
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
 for attempt in {1..90}; do
-    adb logcat -d -s godot >"$tmp/log"
+    adb logcat -d -s godot Godot AndroidRuntime >"$tmp/log"
     if grep -q NOMAD_ANDROID_ROOM_PASS "$tmp/log"; then
         grep 'Godot cloud round trip' "$tmp/log"
         adb uninstall "$pkg"

@@ -133,4 +133,16 @@ func _ready() -> void:
     check(w.career.SITES.Plot==Vector2(85,-160) and w.household.near("Plot"),"pre-valley career keeps old homestead")
     w.queue_free()
     for i in 3: await get_tree().process_frame
+    for kind in ["ride","online"]:
+        get_tree().set_meta("showroom_launch",{"kind":kind,"model":4,"place":"Gobi"})
+        w=WORLD.instantiate()
+        add_child(w)
+        for i in 10: await get_tree().physics_frame
+        check(w.career.data.model==4 and not w.vehicle.allow_save and not get_tree().has_meta("showroom_launch"),"showroom isolated "+kind)
+        if kind=="online":
+            check(w.online.is_visible_in_tree(),"online opens room browser")
+        else:
+            check(w.terrain.chunks.has(w.terrain.get_chunk_position(w.vehicle.position)) and absf(w.vehicle.position.z-3800)<4,"Gobi test drive")
+        w.queue_free()
+        await get_tree().process_frame
     get_tree().quit(failures)

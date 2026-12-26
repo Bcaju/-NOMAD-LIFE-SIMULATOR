@@ -277,6 +277,14 @@ func _physics_process(delta: float) -> void:
         / 0.38 / driven_wheels
     )
 
+    # Low-speed climbing reduction. Fade out on level ground and at road speed.
+    var uphill := global_basis.z.y * signf(engine_force)
+    if uphill > 0.0 and abs(motor.gear) <= 2:
+        var grade := smoothstep(0.025, 0.34, uphill)
+        var crawl := 1.0 - smoothstep(3.0, 9.0, absf(forward_speed))
+        var gain := 0.55 if abs(motor.gear) == 2 else 1.95
+        engine_force *= 1.0 + grade * crawl * gain / range_ratio
+
     var brake_release:=false
     var aids=Settings.values
     var longitudinal:=absf(linear_velocity.dot(global_basis.z))

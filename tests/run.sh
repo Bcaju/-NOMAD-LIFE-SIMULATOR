@@ -17,6 +17,7 @@ run tests/frontier.tscn
 run tests/steppe.tscn
 run tests/realism.tscn
 run tests/controls.tscn
+run --fixed-fps 60 tests/climb.tscn
 run tests/phone.tscn
 run tests/journey.tscn
 run --fixed-fps 60 tests/motion.tscn

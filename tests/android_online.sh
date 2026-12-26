@@ -8,7 +8,6 @@ unset NOMAD_DATABASE_URL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_U
 NOMAD_DB=:memory: NOMAD_BIND=127.0.0.1 PORT=18765 python3 server/rooms.py &
 pid=$!
 trap 'kill "$pid" || true; adb reverse --remove tcp:18765 || true; rm -rf "$tmp"' EXIT
-adb reverse tcp:18765 tcp:18765
 git archive HEAD | tar -x -C "$tmp"
 cd "$tmp"
 sed -i 's|res://scenes/start.tscn|res://roomtest.tscn|' project.godot
@@ -17,6 +16,8 @@ sed 's|res://tests/frontier.gd|res://roomtest.gd|' tests/frontier.tscn >roomtest
 sed 's/OS.get_environment("PORT") == "18765"/true/; /get_tree().quit(failures)/i\    if failures == 0: print("NOMAD_ANDROID_ROOM_PASS")' tests/frontier.gd >roomtest.gd
 godot --headless --editor --quit
 godot --headless --export-debug Android "$tmp/roomtest.apk"
+timeout 90 adb wait-for-device
+adb reverse tcp:18765 tcp:18765
 adb install -g "$tmp/roomtest.apk"
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
 for attempt in {1..90}; do

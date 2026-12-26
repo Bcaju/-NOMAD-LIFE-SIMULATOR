@@ -45,6 +45,10 @@ func after_build() -> void:
     add_child(pasture)
     pasture.setup(self)
     journey.begin()
+    if get_tree().has_meta("showroom_launch"):
+        var request:Dictionary = get_tree().get_meta("showroom_launch")
+        get_tree().remove_meta("showroom_launch")
+        launch_from_menu(request)
     vehicle.allow_save=journey.can_save
     drive_hud.refresh()
     print("REALISM V7 READY")
@@ -215,3 +219,28 @@ func _process(delta: float) -> void:
     display.text = "%s • HP %d • ₮%d • %s • %s • %.1f bar • %d%% / %d%%\n%s\n%s\n%s" % [
         progress.MODES[d.mode] if mn else progress.MODES_EN[d.mode],d.health,life.cash,"AT" if tx.automatic else "MT","LOCK" if tx.locked else "OPEN",tx.pressure,tx.wear,tx.damage,
         line % [d.stock,d.water,d.power,d.grain,d.flour,d.cheese],progress.task(),notice if notice_time>0 else "Q • V7"]
+
+func launch_from_menu(request:Dictionary) -> void:
+    if request.kind=="job":
+        if journey.delivery and request.place=="Plot":
+            household.at("Town")
+        else:
+            household.at(request.place)
+        return
+    vehicle.allow_save = false
+    journey.can_save = false
+    life.unlimited = true
+    career.data.fleet = (1<<career.FLEET.size())-1
+    career.data.model = request.model
+    career.apply_car()
+    household.s.female = get_tree().get_meta("avatar_female",false)
+    if request.kind=="online":
+        choose("Menu")
+        online.get_parent().current_tab = online.get_index()
+        return
+    var point:Vector2 = career.SITES[request.place]
+    if request.place=="Town": point = Vector2(12,-95)
+    vehicle.position = ground(point)+Vector3.UP*1.1
+    vehicle.linear_velocity = Vector3.ZERO
+    vehicle.angular_velocity = Vector3.ZERO
+    terrain.vehicle = vehicle

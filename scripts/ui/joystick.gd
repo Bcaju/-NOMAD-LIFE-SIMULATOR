@@ -44,10 +44,10 @@ func _notification(what: int) -> void:
 
 func _draw() -> void:
     var c := size/2
-    draw_circle(c,RADIUS,Color("#101f2ba0"))
+    draw_circle(c,RADIUS,Color("#0b1222ae"))
     draw_arc(c,RADIUS,0,TAU,64,Color("#adcbd4aa"),2,true)
     for i in range(4):
         var a := PI*0.5*i
         draw_arc(c,71,a-0.08,a+0.08,8,Color("#cee1e7"),4,true)
-    draw_circle(c+axis*58,32,Color("#274657d2"))
-    draw_arc(c+axis*58,32,0,TAU,48,Color("#61e3c1"),3,true)
+    draw_circle(c+axis*58,32,Color("#1652aadd"))
+    draw_arc(c+axis*58,32,0,TAU,48,Color("#70baff"),3,true)

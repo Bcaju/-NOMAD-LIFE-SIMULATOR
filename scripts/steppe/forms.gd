@@ -48,8 +48,8 @@ func finish(parent:Node3D,key:String,limit:=90.0) -> MeshInstance3D:
     if not meshes.has(key):
         st.index()
         meshes[key]=st.commit()
-        st.clear()
-        st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    st.clear()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
     var item:=MeshInstance3D.new()
     item.mesh=meshes[key]
     item.material_override=paint

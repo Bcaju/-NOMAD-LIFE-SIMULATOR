@@ -28,6 +28,32 @@ func touch(id:int, p:Vector2, pressed:bool) -> void:
 
 func _ready() -> void:
     gallery = "--gallery" in OS.get_cmdline_user_args()
+    var home = preload("res://scripts/steppe/start.gd").new()
+    add_child(home)
+    home.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    for language in ["mn","en"]:
+        home.language = language
+        home.translate_menu()
+        await get_tree().process_frame
+        await get_tree().process_frame
+        check(get_viewport().get_visible_rect().encloses(home.column.get_global_rect()),"home fits "+language)
+        if language=="mn":
+            await get_tree().create_timer(0.2).timeout
+            await capture("00-home")
+    home.language = "mn"
+    var sleeve = home.showroom.builder.f.meshes["sleeve"]
+    check(sleeve.get_aabb().size.y < 0.85,"sleeve excludes cached leg vertices")
+    for page in ["garage","driver","mode","jobs","spawn"]:
+        home.navigate(page)
+        await get_tree().create_timer(0.21).timeout
+        check(get_viewport().get_visible_rect().encloses(home.column.get_global_rect()),"layout "+page)
+        await capture("showroom-"+page)
+    home.navigate("garage")
+    for model in home.CARS:
+        home.select_car(model)
+        await get_tree().process_frame
+        check(home.showroom.vehicle.is_visible_in_tree() and home.model==model,"display vehicle "+str(model))
+    home.free()
     w = preload("res://scenes/world/open_world_v7.tscn").instantiate()
     add_child(w)
     if gallery:
@@ -52,6 +78,10 @@ func _ready() -> void:
     Settings.values.small_hud=false
     ui.refresh()
     await capture("01-manual")
+    ui.perform("Menu")
+    await get_tree().create_timer(0.2).timeout
+    await capture("00-menu")
+    ui.perform("Close")
     ui.perform("Phone")
     check(ui.handset.visible and pad.blocked and not ui.compact.visible,"open phone blocks driving HUD")
     await capture("18-phone")

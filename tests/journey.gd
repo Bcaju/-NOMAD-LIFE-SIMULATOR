@@ -107,11 +107,25 @@ func _ready() -> void:
     check(w.life.cash==2900 and w.journey.litres==[16.0,40.0] and w.career.data.fleet==1,"career stock and money persist")
     check(w.rider.walking and w.rider.mounted and w.rider.camera.current,"mounted resume")
     check(w.journey.delivery,"pending delivery resumes")
+    check(w.journey.completed_runs==0,"pickup gives no XP")
     check(w.household.near("Plot") and w.rider.position.z>14900 and w.vehicle.position.z>14800,"valley coordinates survive reload")
     w.rider.position=w.ground(w.career.SITES.Town)
     w.journey.milk_run()
     w.journey.milk_run()
     check(w.life.cash==5400 and not w.journey.delivery,"single payout for completed delivery")
+    check(w.journey.completed_runs==1,"same day repeat gives no XP")
+    w.drive_hud.perform("Jobs")
+    check(w.drive_hud.sheet_title.text.contains("25/100"),"career XP shown in jobs")
+    var snapshot := ConfigFile.new()
+    w.journey.save(snapshot)
+    w.journey.completed_runs=4
+    check(w.journey.level()==2,"four runs reach level two")
+    w.journey.restore(snapshot)
+    w.journey.milk_run()
+    check(w.journey.completed_runs==1 and w.life.cash==5400,"resume retains progress and payout guard")
+    snapshot.erase_section_key("journey","completed_runs")
+    w.journey.restore(snapshot)
+    check(w.journey.completed_runs==0 and w.journey.level()==1,"old saves start at level one")
     w.queue_free()
     await get_tree().process_frame
     w=spawn("free")
@@ -133,4 +147,16 @@ func _ready() -> void:
     check(w.career.SITES.Plot==Vector2(85,-160) and w.household.near("Plot"),"pre-valley career keeps old homestead")
     w.queue_free()
     for i in 3: await get_tree().process_frame
+    for kind in ["ride","online"]:
+        get_tree().set_meta("showroom_launch",{"kind":kind,"model":4,"place":"Gobi"})
+        w=WORLD.instantiate()
+        add_child(w)
+        for i in 10: await get_tree().physics_frame
+        check(w.career.data.model==4 and not w.vehicle.allow_save and not get_tree().has_meta("showroom_launch"),"showroom isolated "+kind)
+        if kind=="online":
+            check(w.online.is_visible_in_tree(),"online opens room browser")
+        else:
+            check(w.terrain.chunks.has(w.terrain.get_chunk_position(w.vehicle.position)) and absf(w.vehicle.position.z-3800)<4,"Gobi test drive")
+        w.queue_free()
+        await get_tree().process_frame
     get_tree().quit(failures)

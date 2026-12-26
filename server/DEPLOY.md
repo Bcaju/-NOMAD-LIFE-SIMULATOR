@@ -31,3 +31,14 @@ a restart before release. Test Android on a disposable emulator using
 `bash tests/android_online.sh` after preparing the debug export tools as in CI.
 The smoke APK is built from HEAD and never shipped. Check real microphone permission,
 background/resume and voice between two physical devices separately.
+
+### Offline copy
+
+Before the first server start, set NOMAD_DATABASE_URL for a new empty target.
+Use a consistent SQLite backup made after stopping writes. Run
+`python server/migrate.py /private/backup.sqlite` to verify and roll back.
+Only after verifying counts run the same command with `--apply`. All five tables
+are locked during the copy. Existing rows abort the transaction. Legacy SQLite
+backups can omit google_accounts. Keep the source backup private for rollback.
+Test with `PYTHONPATH=server python tests/storage_cutover.py` using a separate empty
+NOMAD_TEST_DATABASE_URL. The test leaves fixture records in that disposable DB.

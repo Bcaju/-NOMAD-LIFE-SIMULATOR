@@ -7,21 +7,12 @@ import math
 import os
 import secrets
 import google_login
-from storage import open_store
+from storage import SCHEMA, open_store
 import time
 from websockets.asyncio.server import serve
 
 db = open_store()
-db.executescript("""
-CREATE TABLE IF NOT EXISTS players(
- id TEXT PRIMARY KEY, secret TEXT UNIQUE, coins INTEGER DEFAULT 100,
- wool INTEGER DEFAULT 2, save TEXT DEFAULT '{}', revision INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS google_accounts(subject TEXT PRIMARY KEY, owner TEXT UNIQUE REFERENCES players(id));
-CREATE TABLE IF NOT EXISTS ranch(code TEXT PRIMARY KEY, herd INTEGER DEFAULT 3,
- feed INTEGER DEFAULT 0, revenue INTEGER DEFAULT 0, last_sale INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS friends(owner TEXT, friend TEXT, PRIMARY KEY(owner,friend));
-""")
-db.execute("CREATE TABLE IF NOT EXISTS trucks(owner TEXT PRIMARY KEY, amount INTEGER DEFAULT 1)")
+db.executescript(SCHEMA)
 rooms = {}
 coops = {}
 vehicle_offers = {}

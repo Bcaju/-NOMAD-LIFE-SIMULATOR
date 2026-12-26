@@ -47,9 +47,37 @@ func option(text:String, action:Callable, primary:=false) -> Button:
     b.custom_minimum_size.y = 48
     b.alignment = HORIZONTAL_ALIGNMENT_LEFT
     UI.apply(b,primary)
+    if page=="home":
+        b.add_theme_font_size_override("font_size",19)
+        b.custom_minimum_size.y=55
+        for state in ["normal","hover","pressed","disabled","focus"]:
+            b.get_theme_stylebox(state).content_margin_left=52
+        b.draw.connect(draw_shortcut.bind(b,column.get_child_count()-3))
     b.pressed.connect(action)
     column.add_child(b)
     return b
+
+func draw_shortcut(b:Button,idx:int) -> void:
+    var c:=Vector2(26,b.size.y*0.5)
+    var ink:=Color.WHITE if idx==0 else UI.ACCENT
+    match idx:
+        0: b.draw_colored_polygon([c+Vector2(-6,-10),c+Vector2(10,0),c+Vector2(-6,10)],ink)
+        1:
+            b.draw_polyline([c+Vector2(-11,9),c+Vector2(-11,-4),c+Vector2(0,-11),c+Vector2(11,-4),c+Vector2(11,9)],ink,2,true)
+            for y in [0,4,8]: b.draw_line(c+Vector2(-6,y),c+Vector2(6,y),ink,2,true)
+        2:
+            b.draw_arc(c+Vector2.UP*5,5,0,TAU,24,ink,2,true)
+            b.draw_arc(c+Vector2.DOWN*11,9,PI,TAU,24,ink,2,true)
+        3:
+            for y in [-7,0,7]:
+                b.draw_circle(c+Vector2(-9,y),1.7,ink)
+                b.draw_line(c+Vector2(-4,y),c+Vector2(10,y),ink,2,true)
+        _:
+            b.draw_arc(c,10,0,TAU,32,ink,2,true)
+            b.draw_line(c-Vector2.RIGHT*10,c+Vector2.RIGHT*10,ink,1.5,true)
+            b.draw_line(c-Vector2.UP*10,c+Vector2.UP*10,ink,1.5,true)
+    var end:=Vector2(b.size.x-22,c.y)
+    b.draw_polyline([end+Vector2(-4,-6),end+Vector2(2,0),end+Vector2(-4,6)],ink,2,true)
 
 func switch_language() -> void:
     language = "mn" if language=="en" else "en"
@@ -89,6 +117,7 @@ func translate_menu() -> void:
     for boot in showroom.builder.sleeves: boot.visible = Settings.values.wear_Boots
     var title := Label.new()
     title.text = "NOMAD LIFE"
+    title.add_theme_color_override("font_color",Color("#f3faff"))
     title.add_theme_font_size_override("font_size",43)
     column.add_child(title)
     help.modulate = UI.ACCENT

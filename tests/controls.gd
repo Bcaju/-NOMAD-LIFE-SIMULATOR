@@ -527,7 +527,7 @@ func _ready() -> void:
                 cam.yaw=look
                 cam.place_camera(0.0,false)
                 check(cam.global_position.distance_to(cabin.global_position)<0.01 and not ui.models.visible,"driver eye fixed "+str(idx))
-                if idx in [1,4,6] and look>0: await capture("look-"+str(idx)+("-rear" if look>3 else "-side"))
+                if idx in [1,4,6]: await capture("look-"+str(idx)+("-rear" if look>3 else ("-passenger" if look<0 else "-side")))
             cam.reset_view()
             cam.place_camera(0.0,false)
             Settings.set_value("camera_mode",0)

@@ -137,7 +137,7 @@ func setup(world) -> void:
     gauge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     gauge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     gauge.add_theme_stylebox_override("normal",style(INK,Color("#456181")))
-    gauge.modulate = ACCENT
+    gauge.modulate = Color("#b6f0ff")
     mode = button(cluster,"AT","Mode",78)
     compact.add_child(walk)
     anchor(walk,Control.PRESET_BOTTOM_RIGHT,-326,-88,304,62)
@@ -148,7 +148,7 @@ func setup(world) -> void:
     nearby=button(compact,"Context","Context",165)
     anchor(nearby,Control.PRESET_CENTER_BOTTOM,-102,-157,204,52)
     add_child(sheet)
-    sheet.add_theme_stylebox_override("panel",style(Color("#0b1120fa"),Color("#536782")))
+    sheet.add_theme_stylebox_override("panel",style(Color("#0d161ef5"),Color("#758da566")))
     anchor(sheet,Control.PRESET_CENTER,-314,-158,628,316)
     sheet.grow_horizontal = Control.GROW_DIRECTION_BOTH
     sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -259,7 +259,7 @@ func show_page(page:String) -> void:
             var i:int=w.career.FLEET.find(key)
             if w.journey.mode=="career" and not (w.career.data.fleet & (1<<i)):
                 b.text+=" ₮%d"%w.career.cost(i)
-            elif w.career.data.model==i: b.modulate=ACCENT
+            elif w.career.data.model==i: UI.apply(b,true)
         if key==["20 L","40 L"][can_index]: b.modulate=ACCENT
     if not sheet.visible: UI.reveal(sheet)
     sheet.show()

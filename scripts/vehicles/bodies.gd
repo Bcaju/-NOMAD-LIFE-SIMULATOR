@@ -12,6 +12,7 @@ func setup(scene) -> void:
     world = scene
     car = scene.vehicle
     car.add_child(self)
+    car.get_node("Visual").cabin_changed.connect(sync_exterior)
     build_rims()
     update()
 
@@ -74,6 +75,10 @@ func truck(b: Node3D) -> void:
         part(b,Vector3(side*0.79,0.75,2.39),Vector3(0.32,0.22,0.06),Color.LIGHT_YELLOW)
         part(b,Vector3(side*0.7,0.39,-2.5),Vector3(0.41,0.18,0.06),Color.CRIMSON)
 
+func sync_exterior(in_cabin:bool) -> void:
+    visible=not in_cabin
+    for rim in steel_rims: rim.visible=visible and active in [0,2,6]
+
 func update() -> void:
     var model: int = world.career.data.model
     if active!=model:
@@ -81,8 +86,7 @@ func update() -> void:
         for key in models: models[key].visible = key==model
         active = model
         configure_trim(model)
-    visible = not car.get_node("Visual").cockpit
-    for rim in steel_rims: rim.visible=visible and model in [0,2,6]
+    sync_exterior(car.get_node("Camera").current and car.get_node("Visual").cockpit)
     for lamp in running_lights: lamp.visible=car.headlights
     update_trim(model)
     car.get_node("Visual").visible = not models.has(model) and model!=5
@@ -202,7 +206,7 @@ func update_trim(idx:int) -> void:
     for i in mud_marks.size(): mud_marks[i].visible=world.career.data.dirt>(i%8)*12
     if idx==5: return
     var shade:Color=Color.hex(COLORS[idx])
-    if world.household.s.paint: shade=[Color.WHITE,Color.FIREBRICK,Color.STEEL_BLUE,Color.BLACK][world.household.s.paint-1]
+    if world.household.s.paint: shade=world.household.FINISHES[world.household.s.paint-1]
     if idx==1:
         models[1].shader.set_shader_parameter("paint",shade)
         models[1].shader.set_shader_parameter("dirt",world.career.data.dirt*0.01)

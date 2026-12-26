@@ -26,3 +26,11 @@ static func classify(x: float, z: float) -> int:
     if sin(x * 0.017 + z * 0.023) > 0.93:
         return 4
     return 1
+
+
+static func water_depth(point: Vector3) -> float:
+    if absf(point.z)<=400 and absf(point.x+360-12*sin(point.z*0.015))<=4:
+        return maxf(0.0,-3.8-point.y)
+    if Vector2(point.x+120,point.z-220).length_squared()<=900:
+        return maxf(0.0,-2.6685-point.y)
+    return 0.0

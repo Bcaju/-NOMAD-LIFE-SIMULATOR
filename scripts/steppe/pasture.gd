@@ -167,11 +167,20 @@ func _process(dt:float) -> void:
     for boot in sleeves: boot.visible=w.clothing.Boots.visible
     var holding:bool=w.journey.HAND in w.journey.place
     if rider.mounted: rider.body.position.y=0.735
+    var seated:bool=w.household.inside and w.household.s.Chair
+    if seated:
+        rider.body.position=w.chair.position+Vector3(0,-0.08,0.16)
+        rider.body.rotation=Vector3(0.05,PI,0)
+    elif rider.walking and not rider.mounted and not w.household.inside:
+        rider.body.position.y+=0.042*absf(sin(rider.stride))*minf(1,rider.velocity.length()/5)
     var swing:=sin(rider.stride)*minf(1,rider.velocity.length()*0.16)
     for i in 2:
         w.region.arms[i].rotation.x=0.85 if rider.mounted else (0.23 if holding and i==1 else -rider.legs[i].rotation.x)
         w.region.arms[i].rotation.z=(i*2-1)*(0.19 if holding or rider.mounted else 0.065)
-        if rider.mounted: rider.legs[i].rotation=Vector3(0.51,(i*2-1)*-0.32,(i*2-1)*0.51)
+        if seated:
+            rider.legs[i].rotation=Vector3(0.94,0,(i*2-1)*0.12)
+            w.region.arms[i].rotation.x=0.52
+        elif rider.mounted: rider.legs[i].rotation=Vector3(0.51,(i*2-1)*-0.32,(i*2-1)*0.51)
         else:
             rider.legs[i].rotation.z=0
             rider.legs[i].rotation.y=0
@@ -218,6 +227,22 @@ func camp() -> void:
     f.box(Vector3(0,0.093,3.18),Vector3(1.293,0.177,0.498),WOOD)
     f.part("tube",Vector3(0,3.65,0),Vector3(0.17,1.7,0.17),DARK)
     f.finish(w.camp,"ger",148)
+    # Batch furnishings so the interior adds a single static mesh.
+    f.box(Vector3(0,0.012,0.15),Vector3(5.5,0.018,3.7),RED)
+    f.box(Vector3(0,0.025,0.15),Vector3(5.24,0.014,3.45),GOLD)
+    f.box(Vector3(0,0.036,0.15),Vector3(5.1,0.012,3.31),BLUE)
+    for side in [-1,1]:
+        f.box(Vector3(side*3.4,0.26,-1),Vector3(1.2,0.52,3.5),WOOD)
+        f.box(Vector3(side*3.4,0.58,-1),Vector3(1.17,0.16,3.44),RED)
+        f.oval(Vector3(side*3.4,0.75,-2.2),Vector3(0.87,0.24,0.55),CREAM)
+        f.box(Vector3(side*1.74,0.46,-4.05),Vector3(2.12,0.92,0.77),WOOD)
+        for i in 3:
+            var x:float=side*1.74+(i-1)*0.67
+            f.box(Vector3(x,0.48,-3.65),Vector3(0.61,0.76,0.045),RED)
+            f.box(Vector3(x,0.48,-3.61),Vector3(0.21,0.21,0.04),GOLD,PI/4)
+        f.part("tube",Vector3(side*1.18,1.9,-2.7),Vector3(0.15,3.8,0.15),RED)
+    f.part("tube",Vector3(0,2.55,-2.2),Vector3(0.2,2.55,0.2),DARK)
+    f.finish(w.interior,"furniture")
     smoke = CPUParticles3D.new()
     smoke.position = Vector3.UP*4.5
     smoke.emitting = false

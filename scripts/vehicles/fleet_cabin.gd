@@ -33,17 +33,26 @@ func assemble() -> void:
             shell(wheel,Vector3(side*0.47,0.297,0),Vector3(0.17,0.105,0.04),GUN)
             shell(wheel,Vector3(side*0.47,0.297,0.016),Vector3(0.15,0.09,0.02),Color("#829dac"))
     else:
+        CabinShell.new().build(self,model)
         var dash := trim if classic else GUN
         shell(self,Vector3(0.19,top-0.25,-1.16),Vector3(2.12,0.5,0.43),dash)
         box(self,Vector3(0.19,-0.34,-0.934),Vector3(2.06,0.057 if luxury else 0.027,0.027),trim)
         for side in [-1,1]:
-            var pillar := box(self,Vector3(0.18+side*0.94,0.07,-0.88),Vector3(0.09,1.4,0.12),dash,side*(-0.09 if truck or classic else -0.36))
+            var pillar := box(self,Vector3(0.18+side*0.94,0.07,-0.88),Vector3(0.09,1.4,0.12),dash,side*(0.09 if truck or classic else 0.36))
             pillar.rotation.x = 0.12 if truck else 0.46
             shell(self,Vector3(0.18+side*0.92,-0.49,-0.46),Vector3(0.21,0.59,1.08),RUBBER)
             box(self,Vector3(0.18+side*0.81,-0.31,-0.47),Vector3(0.045,0.042,0.67),trim)
         if truck:
             box(self,Vector3(0.69,-0.215,-0.92),Vector3(0.59,0.065,0.2),RUBBER)
             box(self,Vector3(-0.74,0.06,-0.85),Vector3(0.035,0.3,0.04),SILVER)
+        # Rolled dash seam, passenger vent and door mirrors.
+        for side in [-1,1]:
+            var pos:=Vector3(0.18+side*1.051,-0.057,-0.71)
+            var h:=0.216 if truck else 0.132
+            shell(self,pos,Vector3(0.246,h,0.105),BLACK)
+            shell(self,pos+Vector3.BACK*0.051,Vector3(0.208,h-0.02,0.019),Color("#647d8a"))
+        box(self,Vector3(0.71,top-0.046,-0.938),Vector3(0.54,0.005,0.018),trim.lightened(0.28))
+        if not truck: vents(Vector3(0.864,top-0.105,-0.915),0.135)
         console(trim)
         wheel.position = Vector3(-0.135,-0.344,-0.66)
         ring(wheel,Vector3.ZERO,0.177 if truck else 0.164,0.011 if classic else 0.019,BLACK)
@@ -52,6 +61,13 @@ func assemble() -> void:
             var angle := TAU*i/count+(PI/4 if count==4 else PI/6 if count==3 else 0.0)
             box(wheel,Vector3(cos(angle),sin(angle),0)*0.092,Vector3(0.159,0.022 if classic else 0.046,0.03),SILVER if digital or luxury else RUBBER,angle)
         shell(wheel,Vector3.ZERO,Vector3(0.102 if classic else 0.16,0.108,0.058),BLACK)
+        if not classic:
+            for side in [-1,1]:
+                shell(wheel,Vector3(side*0.098,0,0.023),Vector3(0.061,0.057,0.026),GUN)
+                for k in [-1,0,1]:
+                    box(wheel,Vector3(side*0.098,k*0.014,0.037),Vector3(0.033,0.009,0.006),BLACK)
+                    box(wheel,Vector3(side*0.098,k*0.014,0.041),Vector3(0.011,0.002,0.002),CHROME)
+            box(wheel,Vector3(0,0.164,0.013),Vector3(0.009,0.035,0.014),Color.hex(LIGHT[model]))
         ring(wheel,Vector3(0,0,0.032),0.025,0.002,trim,0.7)
         lever.position = Vector3(0.184 if digital else 0.24,-0.53,-0.705)
         box(lever,Vector3(0,0.052,0),Vector3(0.019,0.104,0.02),SILVER)
@@ -160,7 +176,7 @@ func dial_values() -> Array:
     return []
 
 func draw_panel() -> void:
-    if not active: return
+    if not active or absf(view.yaw)>1.24: return
     var light := Color.hex(LIGHT[model])
     var gear := str(car.transmission.selector if car.transmission.automatic else car.motor.gear)
     var readings := dial_values()
@@ -185,8 +201,14 @@ func draw_panel() -> void:
         var needle := Vector2.RIGHT.rotated(2.36+4.712*clampf(value/limit,0,1))
         overlay.draw_line(center,center+needle*r*0.76,Color.CORAL,3,true)
         overlay.draw_circle(center,3,SILVER)
+        if i==0 and not small and r>=30:
+            draw_text(center+Vector2.DOWN*r*0.76,car.condition.trip_display(),68,10,CHROME)
         draw_text(center+Vector2.DOWN*r*0.49,"×1000" if unit=="rpm" else unit,58,10,light)
-    if model==0: return
+    if model==0:
+        if not view.is_position_behind(to_global(dials[0])):
+            var origin:=project(dials[0])
+            draw_alerts(origin+Vector2.UP*56,0.9)
+        return
     if model==3 and not view.is_position_behind(to_global(dash_pos)):
         var anchor := project(dash_pos)
         var scale_ := anchor.distance_to(project(dash_pos+Vector3.RIGHT*0.3))/126
@@ -200,8 +222,7 @@ func draw_panel() -> void:
     if view.is_position_behind(to_global(screen_pos)): return
     var at := project(screen_pos)
     var k := at.distance_to(project(screen_pos+Vector3.RIGHT*0.1))/53
-    if model != 5:
-        draw_alerts(at + Vector2.DOWN * k * (33 if model==6 else 54), k)
+    draw_alerts(at + Vector2.DOWN * k * (24 if model==5 else (33 if model==6 else 54)), k)
     overlay.draw_set_transform(at,0,Vector2.ONE*k)
     match model:
         1:

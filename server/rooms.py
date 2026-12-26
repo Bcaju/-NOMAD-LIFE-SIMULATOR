@@ -107,6 +107,17 @@ async def broadcast(room, **message):
                          return_exceptions=True)
 
 
+def valid_text(value):
+    # PostgreSQL text excludes NUL and cannot encode isolated surrogates.
+    if not isinstance(value, str) or "\0" in value:
+        return False
+    try:
+        value.encode("utf-8")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
 async def session(ws):
     uid = None
     code = None
@@ -128,7 +139,7 @@ async def session(ws):
             return
         code = hello.get("room")
         token = hello.get("token", "")
-        if not isinstance(token, str) or not isinstance(code, str):
+        if not valid_text(token) or not valid_text(code):
             return
         creating = code == ""
         if creating:
@@ -231,11 +242,14 @@ async def session(ws):
                     await broadcast(room, chat=f"[{role}] {uid} {text}")
             elif op == "save":
                 payload = msg.get("data")
-                if not isinstance(payload, str) or len(payload) > 8000:
+                revision = msg.get("revision")
+                if (not valid_text(payload) or len(payload) > 8000 or
+                        type(revision) is not int or not 0 <= revision < 2147483647):
+                    await send(ws, error="Invalid save")
                     continue
                 with db:
                     ok = db.execute("UPDATE players SET save=?,revision=revision+1 WHERE id=? AND revision=?",
-                                    (payload, uid, msg.get("revision") if type(msg.get("revision")) is int else -1))
+                                    (payload, uid, revision))
                 if ok.rowcount:
                     await send(ws, revision=msg["revision"] + 1, saved=True)
                 else:
@@ -309,7 +323,7 @@ async def session(ws):
                             await send(room[other], **wallet(other))
                     else:
                         await send(ws, error="Check balance or stock")
-    except (ValueError, TimeoutError, OverflowError):
+    except (ValueError, TimeoutError, OverflowError, RecursionError):
         pass
     finally:
         if uid and rooms.get(code, {}).get(uid) is ws:

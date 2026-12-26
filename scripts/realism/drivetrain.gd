@@ -81,12 +81,18 @@ func tick(car, dt: float, gas: float) -> void:
         car.clutch_input = 1
         return
     shift_delay = maxf(0,shift_delay-dt)
-    var gear := range_gear(speed*3.6,car.motor.gear)
+    # Rolling backwards must not trigger an upshift or release the clutch.
+    var direction := -1.0 if selector == "R" else 1.0
+    var travel := maxf(0.0, car.linear_velocity.dot(car.global_basis.z) * direction)
+    var gear := range_gear(travel*3.6,car.motor.gear)
+    # Hold first under load to prevent repeated shifts on steep climbs.
+    if selector != "R" and gas > 0.5 and car.global_basis.z.y > 0.16 and car.motor.gear == 1 and car.motor.rpm < 3900:
+        gear = 1
     if gear != car.motor.gear and shift_delay <= 0:
         car.motor.clutch = 1
         car.motor.shift_gear(gear)
         shift_delay = 0.33
-    var slip := 1.0-smoothstep(0.0,3.6,speed)
+    var slip := 1.0-smoothstep(0.0,3.6,travel)
     car.clutch_input = maxf(shift_delay*3,slip*(1.0-0.56*gas))
 
 func grip(kind: int) -> float:

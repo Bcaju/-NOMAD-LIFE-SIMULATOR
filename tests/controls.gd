@@ -27,6 +27,10 @@ func touch(id:int, p:Vector2, pressed:bool) -> void:
     get_viewport().push_input(e,true)
 
 func _ready() -> void:
+    check(is_equal_approx(Settings.adjust_scale(0.75,0.75,20,30),0.65),"adaptive resolution drops under load")
+    for j in 3: check(is_equal_approx(Settings.adjust_scale(0.65,0.75,30,30),0.65),"wait for stable frame rate")
+    check(is_equal_approx(Settings.adjust_scale(0.65,0.75,30,30),0.70),"adaptive resolution recovers gradually")
+    check(is_equal_approx(Settings.adjust_scale(0.25,0.25,10,30),0.25),"respect manual resolution ceiling")
     gallery = "--gallery" in OS.get_cmdline_user_args()
     var home = preload("res://scripts/steppe/start.gd").new()
     add_child(home)
@@ -87,7 +91,7 @@ func _ready() -> void:
     await capture("equipment-59")
     ui.perform("Pack")
     ui.perform("Estate")
-    check(ui.grid.get_child_count()==9 and ui.sheet.visible,"estate controls")
+    check(ui.grid.get_child_count()==10 and ui.sheet.visible and ui.grid.get_child(2).text.begins_with(ui.title("Garage+")),"estate controls include workshop")
     await capture("estate-59")
     ui.perform("Close")
     ui.perform("Phone")
@@ -102,6 +106,9 @@ func _ready() -> void:
     ui.handset.close()
     check(not pad.blocked and ui.compact.visible,"phone restores driving controls")
     check(ui.models.models.is_empty(),"defer unselected bodies")
+    for title in ["Сургууль","Эмнэлэг","Банк"]:
+        var site=w.get_node("District/"+title)
+        check(site.get_child_count()==3 and site.get_child(0) is CollisionShape3D and site.get_child(1).mesh.get_surface_count()==1,"batched building "+title)
     check(w.get_node("District").people.size()==4 and w.career.SITES.has("Wash"),"district pedestrians and wash bay")
     check(v.road_audio.PAVED.loop and v.road_audio.GRAVEL.loop and v.road_audio.PAVED!=v.road_audio.GRAVEL,"separate rolling loops")
     check(v.road_audio.Surface.paved(20,-84) and not v.road_audio.Surface.paved(0,0),"yard and dirt surface audio")
@@ -245,6 +252,9 @@ func _ready() -> void:
     touch(8,screen,true)
     touch(8,screen,false)
     check(ui.prius.page==2,"touch console energy")
+    touch(8,screen,true)
+    touch(8,screen,false)
+    check(ui.prius.page==3,"touch console consumption")
     var power: Vector2 = ui.prius.project(ui.prius.power_pos)
     touch(9,power,true)
     touch(9,power,false)
@@ -474,6 +484,12 @@ func _ready() -> void:
         check(ui.prius.active if idx==4 else ui.fleet.active and ui.fleet.model==idx,"cabin "+str(idx))
         check(pad.vertical_gate,"cockpit controls avoid center console")
         check(audio.model==idx and audio.stream.loop and audio.stream.get_length()>1,"engine loop "+str(idx))
+        check(v.condition.trip_model==idx,"trip meter linked to model "+str(idx))
+        var original_running:bool=v.motor.running
+        v.motor.running=true
+        audio._process(0.5)
+        check(is_equal_approx(audio.insulation,audio.CABIN_DB[idx]),"cabin attenuation "+str(idx))
+        v.motor.running=original_running
         streams[audio.stream.resource_path]=true
         if idx!=4:
             var gauges:Array = ui.fleet.dial_values()
@@ -498,6 +514,33 @@ func _ready() -> void:
             ui.perform("Start")
             check(v.motor.running,"Prius 30 display powered")
         await capture("09-model"+str(idx))
+        var cabin=ui.prius if idx==4 else ui.fleet
+        var surround=cabin.get_node_or_null("CabinShell")
+        if idx==5:
+            check(surround==null,"bike stays open")
+        else:
+            check(surround!=null and surround.is_visible_in_tree() and surround.mesh.get_surface_count()==1,"one visible cabin shell "+str(idx))
+            if surround:
+                var bounds:AABB=surround.mesh.get_aabb()
+                check(bounds.has_point(Vector3.ZERO) and bounds.end.z>0.5 and bounds.position.y< -0.9,"eye inside complete cabin "+str(idx))
+            for look in [-1.57,1.57,PI]:
+                cam.yaw=look
+                cam.place_camera(0.0,false)
+                check(cam.global_position.distance_to(cabin.global_position)<0.01 and not ui.models.visible,"driver eye fixed "+str(idx))
+                if idx in [1,4,6]: await capture("look-"+str(idx)+("-rear" if look>3 else ("-passenger" if look<0 else "-side")))
+            cam.reset_view()
+            cam.place_camera(0.0,false)
+            Settings.set_value("camera_mode",0)
+            cam.sync_mode()
+            check(ui.models.visible and not v.get_node("Visual").cockpit,"restore exterior immediately "+str(idx))
+            Settings.set_value("camera_mode",1)
+            cam.place_camera(0.0,false)
+        if idx==6:
+            v.linear_velocity=Vector3.ZERO
+            w.rider.set_walking(true)
+            check(ui.models.visible and not v.get_node("Visual").cockpit,"exit from inside restores exterior")
+            w.rider.set_walking(false)
+            check(cam.current and not ui.models.visible and v.get_node("Visual").cockpit,"return to cockpit without stale body")
         if idx==4:
             v.motor.stop_engine()
             for frame in 3: await get_tree().process_frame
@@ -505,7 +548,27 @@ func _ready() -> void:
     check(streams.size()==7,"unique fleet recordings")
     ui.perform("Controls")
     check(SettingsMenu.opened and SettingsMenu.active_tab=="Controls","controls shortcut")
+    check(SettingsMenu.tab_buttons.size()==4,"four settings tabs")
+    for tab in ["Controls","Graphics","Car","Other"]:
+        SettingsMenu.show_tab(tab)
+        for frame in 3: await get_tree().process_frame
+        check(SettingsMenu.columns.get_child_count()==2 and SettingsMenu.scroll.get_h_scroll_bar().max_value<=SettingsMenu.scroll.size.x+1,"two columns fit "+tab)
+        await capture("settings-"+tab)
     SettingsMenu.toggle_menu()
+    Settings.values.analog_gas=false
+    pad.begin_touch(9,pad.gas_area.get_center())
+    check(pad.gas==1,"digital accelerator")
+    pad.clear_controls()
+    Settings.values.analog_gas=true
+    v.linear_velocity=Vector3.ZERO
+    v.motor.gear=0
+    v.set_drive_mode(1)
+    check(v.drive_mode==1 and v.front_left.use_as_traction,"4H traction")
+    v.linear_velocity=Vector3.BACK*10
+    v.set_drive_mode(0)
+    check(v.drive_mode==1,"moving drive change blocked")
+    v.linear_velocity=Vector3.ZERO
+    v.set_drive_mode(0)
     if gallery:
         # The last ignition shutdown is a one-shot played by the audio mixer.
         var timeout := Time.get_ticks_msec()+4000

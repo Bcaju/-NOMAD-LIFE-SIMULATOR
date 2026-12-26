@@ -96,7 +96,8 @@ func terrain_height(x: float, z: float) -> float:
     height = lerpf(-4.0, height, smoothstep(22.0, 48.0, lake_distance))
     if z >= -400.0 and z <= 400.0:
         var river_x := -360.0 + 12.0 * sin(z * 0.015)
-        height = lerpf(-5.0, height, smoothstep(4.0, 18.0, absf(x - river_x)))
+        var bed := lerpf(-4.15,-5.0,smoothstep(4,16,absf(z-90)))
+        height = lerpf(bed, height, smoothstep(4.0, 18.0, absf(x - river_x)))
     height = lerpf(-2.49, height, smoothstep(0, 10, bridge))
     height += 135.0 * smoothstep(2650.0, 3600.0, -z) * (1.0 - smoothstep(3700.0, 4750.0, -z))
     # A level service yard, eased into the hills outside the marked bays.
@@ -355,7 +356,7 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
                 strip.set_normal(Vector3.UP)
                 strip.add_vertex(point)
         add_landmark(body, strip.commit(), Vector3.ZERO, Color(0.19, 0.40, 0.48))
-    if key == Vector2i(2, 7):
+    if key == Vector2i(3, 7):
         var lake := CylinderMesh.new()
         lake.top_radius = 23.0
         lake.bottom_radius = 23.0

@@ -4,6 +4,12 @@ extends AudioStreamPlayer3D
 const NAMES := ["uaz","lc80","lc100","p20","p30","steppe","porter"]
 const PITCH := [1.04,0.86,0.73,1.22,1.37,1.65,0.94]
 const LEVEL := [-7,-8,-10,-15,-18,-9,-6]
+# Approximate sound insulation in dB per cabin. Bike has no enclosure.
+const CABIN_DB := [3.0,5.5,8.0,6.5,7.5,0.0,3.5]
+var insulation := 0.0
+var shift_dip := 0.0
+var last_gear := 0
+@onready var camera = get_parent().get_node_or_null("Camera")
 var model := -1
 var revs := 800.0
 @onready var vehicle = get_parent()
@@ -14,6 +20,9 @@ func select_engine(index:int) -> void:
     spool=0
     electric_mix=0
     model = index
+    insulation=0
+    shift_dip=0
+    last_gear=0
     var clip := load("res://assets/motors/%s.ogg" % NAMES[index]) as AudioStreamOggVorbis
     clip.loop = true
     stream = clip
@@ -30,13 +39,23 @@ func _process(delta:float) -> void:
         squeal.stop()
         spool=0
         electric_mix=0
+        last_gear=0
+        shift_dip=0
         return
     if model<0: select_engine(0)
+    var enclosed:bool=camera!=null and camera.current and camera.mode==1
+    insulation=move_toward(insulation,CABIN_DB[model] if enclosed else 0.0,delta*36)
+    var gear:int=motor.gear
+    shift_dip=move_toward(shift_dip,0.0,delta*24)
+    if gear>0 and last_gear>0 and gear!=last_gear and model not in [3,4]:
+        shift_dip=4.0
+    last_gear=gear
+    gain*=db_to_linear(-insulation)
     revs = lerpf(revs,float(motor.rpm),1-exp(-delta*9))
     mechanical(delta,gain)
     pitch_scale = clampf(PITCH[model]*pow(maxf(revs,650)/1550,0.61),0.45,3.5)
     volume_db = LEVEL[model]+linear_to_db(gain*(0.48+0.52*absf(motor.throttle)))
-    volume_db-=electric_mix*54
+    volume_db-=electric_mix*54+shift_dip
     if not playing and DisplayServer.get_name()!="headless": play()
 
 func _exit_tree() -> void:

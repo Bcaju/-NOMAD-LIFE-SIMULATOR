@@ -21,5 +21,13 @@ func _initialize() -> void:
     model.repair()
     if not model.can_run():
         failures += 1
+    model.select_model(1)
+    if model.economy_display()!="— L/100 km": failures+=1
+    model.tick(60,true,0,800,60)
+    model.refuel(10)
+    model.select_model(1)
+    if model.trip_display()!="1.0 km" or model.economy_display()!="2.0 L/100 km": failures+=1
+    model.select_model(4)
+    if model.trip_km!=0 or model.used_liters!=0: failures+=1
     print("Vehicle condition failures: ", failures)
     quit(1 if failures else 0)

@@ -77,15 +77,15 @@ func fit() -> void:
     panel.position=(size-panel.size*panel.scale)*0.5
 
 func paint() -> void:
-    panel.draw_style_box(hud.style(Color("#0b1423"),Color("#7091ab")),Rect2(0,0,326,560))
-    panel.draw_style_box(hud.style(Color("#172745"),Color.TRANSPARENT),Rect2(8,9,310,541))
+    panel.draw_style_box(hud.style(Color("#080d13"),Color("#90a6b6")),Rect2(0,0,326,560))
+    panel.draw_style_box(hud.style(Color("#102e43"),Color.TRANSPARENT),Rect2(8,9,310,541))
     for i in 3:
         var path:=PackedVector2Array([Vector2(9,535)])
         for j in 23:
             path.append(Vector2(9+j*14,342+i*44+sin(j*0.48+i)*26+cos(j*1.35)*8))
         path.append(Vector2(317,535))
-        panel.draw_colored_polygon(path,[Color("#3058ab"),Color("#213875"),Color("#101936")][i])
-    panel.draw_circle(Vector2(163,13),4,Color("#020912"))
+        panel.draw_colored_polygon(path,[Color("#157e96"),Color("#10516c"),Color("#0c1a2d")][i])
+    panel.draw_style_box(hud.style(Color("#020912"),Color.TRANSPARENT),Rect2(132,8,62,11))
     panel.draw_line(Vector2(108,543),Vector2(218,543),Color.WHITE,3,true)
     if page!="home": return
     panel.draw_circle(Vector2(271,333),24,Color("#f9c67755"))

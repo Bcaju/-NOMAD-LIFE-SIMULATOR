@@ -1,5 +1,6 @@
 extends RefCounted
 
+const FINISHES := [Color.WHITE,Color.FIREBRICK,Color.STEEL_BLUE,Color.BLACK,Color("#167362"),Color("#dc9e44")]
 const AUTO := "user://steppe_auto.cfg"
 var auto_path:=AUTO
 const EVENTS := ["Tsagaan Sar","Flood","Clear","Naadam","Drought","Fire","Clear","Flood","Clear","Dzud","Blizzard","Clear"]
@@ -68,7 +69,7 @@ func sync_fittings() -> void:
     var number = spec.get("plate",2026)
     var color = spec.get("paint",0)
     s.plate = clampi(number,0,9999) if number is int else 2026
-    s.paint = clampi(color,0,4) if color is int else 0
+    s.paint = clampi(color,0,FINISHES.size()) if color is int else 0
     s.trailer = fitted_model != 5 and spec.get("trailer") is bool and spec.trailer
     s.covered = spec.get("covered") is bool and spec.covered
     firm = spec.get("firm") is bool and spec.firm
@@ -96,7 +97,7 @@ func restore(config: ConfigFile) -> void:
         s.mount=0
     s.until=clampi(s.until,0,ceili(life.clock)+7200)
     s.dog_name = clampi(s.dog_name,0,DOG_NAMES.size()-1)
-    s.paint = clampi(s.paint,0,4)
+    s.paint = clampi(s.paint,0,FINISHES.size())
     s.plate = clampi(s.plate,0,9999)
     s.trailer = s.trailer and career.data.model != 5
     fitted_model = -1
@@ -166,14 +167,38 @@ func at(site: String) -> bool:
     world.gps = true
     return near(site)
 
+func in_workshop() -> bool:
+    if not s["Garage+"] or world.rider.walking: return false
+    var p:Vector3=world.buildings["Garage+"].to_local(world.vehicle.global_position)
+    return absf(p.x)<2.35 and absf(p.z)<3.2 and absf(p.y)<2.0
+
 func act(key: String) -> String:
     var rider = world.rider
     var v = world.vehicle
+    if key=="Workshop":
+        if not in_workshop(): return "Хувийн гараашдаа машинаа оруулна уу"
+        if v.motor.running or world.actor_speed()>0.5: return "Зогсоод хөдөлгүүрээ унтраана уу"
+        if v.condition.health>=100 and not career.data.flat and s.wear<=0 and v.transmission.damage<=0 and v.transmission.wear<=0 and is_equal_approx(v.transmission.pressure,2.2):
+            return "Засвар шаардлагагүй"
+        if not career.pay(500): return "₮500 хэрэгтэй"
+        v.condition.repair()
+        v.transmission.service()
+        s.wear=0.0
+        career.data.flat=false
+        career.apply_car()
+        return "Засвар дууслаа"
     if key in ["Door","Hood","Boot","Paint","Plate","Trailer","Parts","Suspension"]:
         if rider.walking or world.actor_speed() > 0.5 or career.data.model == 5: return "Stop in car"
         sync_fittings()
         match key:
-            "Paint": s.paint = (s.paint+1)%5
+            "Paint":
+                var choices := 4
+                if "journey" in world and world.journey!=null:
+                    if world.journey.mode=="free": choices=FINISHES.size()
+                    elif world.journey.mode=="career": choices+=mini(2,world.journey.level()-1)
+                s.paint = (s.paint+1)%(choices+1)
+                if s.paint==5: return "Тайга • II"
+                if s.paint==6: return "Говь • III"
             "Plate": s.plate = (s.plate+1)%10000
             "Trailer": s.trailer = not s.trailer
             "Suspension":

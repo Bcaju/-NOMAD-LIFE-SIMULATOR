@@ -160,7 +160,7 @@ func update(delta: float, state: Dictionary) -> void:
     paint.albedo_color = car.get_node("Visual/LowerBody").material_override.albedo_color
     if idx!=0 and "drive_hud" in world: paint.albedo_color=Color.hex(world.drive_hud.models.COLORS[idx])
     if state.paint:
-        paint.albedo_color = [Color.WHITE,Color.FIREBRICK,Color.STEEL_BLUE,Color.BLACK][state.paint-1]
+        paint.albedo_color = world.household.FINISHES[state.paint-1]
         for part in ["Roof","LowerBody","Cabin"]:
             car.get_node("Visual/"+part).material_override.albedo_color = paint.albedo_color
     trailer.visible = state.trailer

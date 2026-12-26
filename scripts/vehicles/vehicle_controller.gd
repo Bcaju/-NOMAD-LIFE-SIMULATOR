@@ -112,6 +112,8 @@ func vehicle_action(action: String) -> void:
             elif transmission.automatic and transmission.selector not in ["P","N"]:
                 return
             elif condition.can_run():
+                var world = get_parent()
+                if world and "household" in world and world.household and not world.household.can_ignite(): return
                 motor.start_engine()
         "PARK":
             if transmission.automatic:

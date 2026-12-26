@@ -68,6 +68,10 @@ async def test():
     assert (await receive(b, "coins"))["coins"] == 55
     await send(b, op="rank")
     assert (await receive(b, "rank"))["rank"][0] == first["me"] + " 175"
+    await send(a, op="gift", to=second["me"])
+    assert (await receive(a, "coins"))["coins"] == 165
+    assert (await receive(b, "coins"))["coins"] == 65
+    print("PASS room gift conserves coins")
     print("PASS truck title sale, co-op and ranking")
     await send(a, op="feed")
     assert (await receive(b,"ranch"))["ranch"]["feed"] == 1

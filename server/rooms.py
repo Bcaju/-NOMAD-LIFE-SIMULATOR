@@ -189,6 +189,17 @@ async def session(ws):
                 else:
                     await send(ws, **wallet(uid))
             elif isinstance(other, str) and other != uid and other in room:
+                if op == "gift":
+                    with db:
+                        debit = db.execute("UPDATE players SET coins=coins-10 WHERE id=? AND coins>=10", (uid,))
+                        if debit.rowcount:
+                            db.execute("UPDATE players SET coins=coins+10 WHERE id=?", (other,))
+                    if not debit.rowcount:
+                        await send(ws, error="Need 10 coins")
+                    else:
+                        await send(ws, **wallet(uid))
+                        await send(room[other], **wallet(other))
+                    continue
                 if op == "list_car" and wallet(uid)["trucks"] > 0:
                     vehicle_offers[uid].add(other)
                     await send(room[other], listing=uid)

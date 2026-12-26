@@ -1,6 +1,7 @@
 extends Node3D
 
 var panels := {}
+var blanket := Node3D.new()
 var plate := Label3D.new()
 var trailer := Node3D.new()
 var world
@@ -59,6 +60,12 @@ func setup(scene) -> void:
     car = scene.vehicle
     last_model=world.career.data.model
     car.add_child(self)
+    add_child(blanket)
+    var cloth := Color("#364655")
+    world.block(blanket,Vector3.ZERO,Vector3(1.94,0.06,1.07),cloth)
+    for side in [-1,1]:
+        world.block(blanket,Vector3(side*0.97,-0.18,0),Vector3(0.04,0.4,1.07),cloth)
+        world.block(blanket,Vector3(side*0.58,0.035,0),Vector3(0.04,0.02,1.07),Color("#e39c47"))
     for key in ["Door","Hood","Boot"]:
         var hinge := Node3D.new()
         add_child(hinge)
@@ -112,6 +119,8 @@ func toggle(key: String) -> void:
 
 func update(delta: float, state: Dictionary) -> void:
     var idx:int=world.career.data.model
+    blanket.visible = state.covered and idx!=5
+    blanket.position = Vector3(0, [0.86,1.02,0.93,0.64,0.64,0,2.08][idx], 1.76 if idx!=6 else 1.42)
     # Model changes reset hinges before the first command on a new body.
     if idx!=last_model:
         last_model=idx

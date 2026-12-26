@@ -33,7 +33,7 @@ func setup(parent) -> void:
         line.custom_minimum_size.x = 560
     for item in [endpoint, room, status, log_line, message, players]:
         add_child(item)
-    for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"],["List car","Buy ₵50","Co-op wool","Rank"],["Feed ₵5","Sheep ₵25","Produce","Copy code"]]:
+    for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"],["List car","Buy ₵50","Co-op wool","Rank"],["Feed ₵5","Sheep ₵25","Produce","Copy code","Gift ₵10"]]:
         var row := HBoxContainer.new()
         add_child(row)
         for title in titles:
@@ -91,7 +91,7 @@ func action(title: String) -> void:
             send({"op":"load"})
         _:
             if players.selected < 0: return
-            var op = {"List car":"list_car","Buy ₵50":"buy_car","Add friend":"friend","Offer wool":"offer","Buy ₵10":"buy"}[title]
+            var op = {"Gift ₵10":"gift","List car":"list_car","Buy ₵50":"buy_car","Add friend":"friend","Offer wool":"offer","Buy ₵10":"buy"}[title]
             send({"op":op,"to":players.get_item_text(players.selected)})
 
 func disconnect_room() -> void:

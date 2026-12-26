@@ -3,6 +3,7 @@ const DEFAULT_SERVER := "wss://nomad-life-server.onrender.com"
 
 var world
 var voice = preload("res://scripts/frontier/voice.gd").new()
+var google_mode := false
 var transfer := LineEdit.new()
 var talk := Button.new()
 var members := []
@@ -56,7 +57,7 @@ func setup(parent) -> void:
     add_child(tools)
     tools.add_child(transfer)
     tools.add_child(talk)
-    for title in ["Mute","MONGOLIA","Transfer"]:
+    for title in ["Mute","MONGOLIA","Transfer","Google","Guest"]:
         var button := Button.new()
         button.text = title
         tools.add_child(button)
@@ -94,7 +95,25 @@ func action(title: String) -> void:
         if voice.muted: voice.prune([])
         log_line.text = "Voice muted" if voice.muted else "Voice enabled"
         return
+    if title in ["Google", "Guest"]:
+        if connected:
+            log_line.text = "Эхлээд Leave дарна уу"
+            return
+        google_mode = title == "Google"
+        transfer.clear()
+        transfer.placeholder_text = "Google код" if google_mode else "Шилжүүлэх код • 120 сек"
+        if google_mode:
+            endpoint.text = DEFAULT_SERVER
+            log_line.text = "Google кодоо оруулаад Connect дарна уу"
+            if OS.shell_open("https://nomad-life-server.onrender.com/auth/google") != OK:
+                log_line.text = "Хөтөч нээгдсэнгүй"
+        else:
+            log_line.text = "Зочин"
+        return
     if title=="Transfer":
+        if google_mode:
+            log_line.text = "Шинэ төхөөрөмж дээр Google-ээр нэвтэрнэ үү"
+            return
         if not account.is_empty(): send({"op":"transfer"})
         return
     if title=="MONGOLIA" and not connected:
@@ -106,7 +125,11 @@ func action(title: String) -> void:
         if not (server.begins_with("wss://") or server.begins_with("ws://127.0.0.1:")):
             status.text = "Use WSS"
             return
-        if transfer.text!="" and identity.has_section_key(server.sha256_text(),"token"):
+        if google_mode and (server != DEFAULT_SERVER or (transfer.text.length() != 20 and
+                not (transfer.text.is_empty() and identity.has_section_key(server.sha256_text(),"google_token")))):
+            log_line.text = "Google код болон серверээ шалгана уу"
+            return
+        if not google_mode and transfer.text!="" and identity.has_section_key(server.sha256_text(),"token"):
             log_line.text="Энэ төхөөрөмжид бүртгэл байна"
             return
         socket = WebSocketPeer.new()
@@ -168,7 +191,11 @@ func _process(delta: float) -> void:
     if socket.get_ready_state() != WebSocketPeer.STATE_OPEN: return
     if authenticating:
         authenticating = false
-        send({"room":room.text,"token":identity.get_value(server.sha256_text(), "token", ""),"transfer":transfer.text.strip_edges()})
+        var slot := "google_token" if google_mode else "token"
+        var hello := {"room":room.text, "token":identity.get_value(server.sha256_text(), slot, "")}
+        if not transfer.text.is_empty():
+            hello["google" if google_mode else "transfer"] = transfer.text.strip_edges()
+        send(hello)
         transfer.clear()
     if voice.mic.playing:
         if not talk.button_pressed or not is_visible_in_tree(): voice.stop()
@@ -196,7 +223,7 @@ func receive(msg: Dictionary) -> void:
         select_role(roles.selected)
         friends = msg.friends
         room.text = msg.room
-        identity.set_value(server.sha256_text(), "token", msg.token)
+        identity.set_value(server.sha256_text(), "google_token" if google_mode else "token", msg.token)
         if identity.save("user://online.cfg") != OK: log_line.text = "Account storage failed"
     if msg.has("revision"): revision = int(msg.revision)
     if msg.has("coins"): status.text = "%s • ₵%d • Wool %d • Trucks %d • Friends %s" % [account,msg.coins,msg.wool,msg.get("trucks",0),str(friends)]

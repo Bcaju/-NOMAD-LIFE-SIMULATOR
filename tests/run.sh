@@ -7,7 +7,7 @@ run() {
     local log
     log=$(mktemp "$XDG_DATA_HOME/log.XXXXXX")
     timeout 60 godot --headless "$@" 2>&1 | tee "$log" || return 1
-    if grep -Eq 'SCRIPT ERROR|ERROR:|FAIL:' "$log"; then return 1; fi
+    if grep -Eq 'SCRIPT ERROR|ERROR:|FAIL:|ObjectDB instances were leaked' "$log"; then return 1; fi
 }
 run --editor --quit
 for test in tests/test_*.gd; do run --script "$test"; done

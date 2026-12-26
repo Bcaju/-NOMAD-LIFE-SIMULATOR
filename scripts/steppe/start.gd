@@ -160,29 +160,24 @@ func begin(saved: bool) -> void:
     column.move_child(progress,-1)
     showroom.set_driver(false)
     progress.visible = waiting
-    progress.indeterminate = false
-    progress.value = 0
-    var status:=ResourceLoader.load_threaded_request(SCENE)
-    if status==OK:
-        var fraction: Array = []
-        while ResourceLoader.load_threaded_get_status(SCENE,fraction)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-            if not fraction.is_empty(): progress.value = fraction[0]*100
-            await get_tree().process_frame
-        if ResourceLoader.load_threaded_get_status(SCENE)==ResourceLoader.THREAD_LOAD_LOADED:
-            var packed:=ResourceLoader.load_threaded_get(SCENE) as PackedScene
-            progress.value=100
-            await get_tree().process_frame
-            open_world(packed)
-            return
-    open_world()
+    # Display the current stage, not a simulated byte percentage.
+    progress.indeterminate = true
+    progress.show_percentage = false
+    await get_tree().process_frame
+    await get_tree().process_frame
+    var packed:=ResourceLoader.load(SCENE,"PackedScene") as PackedScene
+    if packed:
+        help.text = "Орчныг бэлдэж байна…" if language=="mn" else "Preparing the world…"
+        await get_tree().process_frame
+    open_world(packed)
 
-func open_world(packed:PackedScene=null) -> void:
+func open_world(packed:PackedScene) -> void:
     var tree := get_tree()
     tree.set_meta("avatar_female",female)
     tree.set_meta("resume_auto",resume)
     if not launch.is_empty(): tree.set_meta("showroom_launch",launch)
     if slot!="": tree.set_meta("nomad_slot",slot)
-    var result:=tree.change_scene_to_packed(packed) if packed else tree.change_scene_to_file(SCENE)
+    var result:=tree.change_scene_to_packed(packed) if packed else ERR_CANT_OPEN
     if result != OK:
         waiting = false
         progress.hide()

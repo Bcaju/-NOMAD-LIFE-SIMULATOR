@@ -36,14 +36,15 @@ const TITLES := {
     "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
     "hand":"Гартаа авах","load":"Машинд ачих","store":"Амбаарт тавих","fill":"Дүүргэх","pour":"Машинд юүлэх","buy":"Сав авах",
     "Phone":"Утас",
-    "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Panels":"Кузов","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"V7","Settings":"Тохиргоо","Recover":"Босгох",
+    "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Panels":"Кузов","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"Нэмэлт","Settings":"Тохиргоо","Recover":"Босгох",
     "Jobs":"Ажил","Close":"Хаах","Back":"Буцах","Trial":"Турших","Buy":"Худалдан авах",
     "Enter":"Суух","Exit":"Буух","Camera":"Камер","Menu":"Цэс","Run":"Гүйх","Jump":"Үсрэх","Horse":"Морь","Ger":"Гэр",
     "More":"Бусад","Controls":"Удирдлага","Drive mode":"Хөтлөгч","Job":"Ажил","Rest":"Амрах","Buy sheep":"Хонь авах","Herd":"Мал туух","Map":"Газрын зураг",
     "Start":"Асаах","Stop":"Унтраах","Park":"Гар тоормос","Light":"Гэрэл","Horn":"Дохио","Signal":"Эргэх","Service":"Засвар","Save":"Хадгалах","Load":"Сэргээх"}
 
 func title(key:String) -> String:
-    return TITLES.get(key,key) if w.language=="mn" else key
+    if w.language=="mn": return TITLES.get(key,key)
+    return "More" if key=="V7" else key
 
 func style(tint: Color, border: Color) -> StyleBoxFlat:
     return UI.card(tint,border)

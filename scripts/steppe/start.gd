@@ -121,6 +121,11 @@ func _draw() -> void:
             ridge.append(Vector2(x,elevation)*size)
         ridge.append(size)
         draw_colored_polygon(ridge,Color(colors[layer]))
-    for i in 192:
-        var opacity := 1.0-smoothstep(0.32,0.72,i/192.0)
-        draw_rect(Rect2(i*size.x/192,0,size.x/192+1,size.y),Color(0.025,0.045,0.085,opacity))
+    var shade := Color("#070e1a")
+    var clear := Color(shade,0.0)
+    var left := Vector2(size.x*0.31,0)
+    var right := Vector2(size.x*0.74,0)
+    var down := Vector2(0,size.y)
+    draw_rect(Rect2(Vector2.ZERO,left+down),shade)
+    draw_polygon(PackedVector2Array([left,right,right+down,left+down]),
+        PackedColorArray([shade,clear,clear,shade]))

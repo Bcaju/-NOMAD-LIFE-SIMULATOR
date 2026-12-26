@@ -1,5 +1,6 @@
 """Private room service. Bind locally behind a TLS reverse proxy."""
 import asyncio
+import base64
 import hashlib
 import json
 import math
@@ -23,6 +24,35 @@ rooms = {}
 coops = {}
 vehicle_offers = {}
 active = {}
+transfers = {}
+PUBLIC_ROOM = "MONGOLIA"
+with db:
+    db.execute("INSERT OR IGNORE INTO ranch(code) VALUES(?)", (PUBLIC_ROOM,))
+
+
+def issue_transfer(uid):
+    now = time.monotonic()
+    for key, (owner, expires) in list(transfers.items()):
+        if expires <= now or owner == uid:
+            del transfers[key]
+    code = secrets.token_hex(10)
+    transfers[digest(code)] = (uid, now + 120)
+    return code
+
+
+def claim_transfer(code):
+    if not isinstance(code, str) or len(code) != 20:
+        return None, None
+    key = digest(code)
+    owner, expires = transfers.get(key, (None, 0))
+    if not owner or expires <= time.monotonic() or owner in active:
+        return None, None
+    token = secrets.token_urlsafe(32)
+    with db:
+        db.execute("UPDATE players SET secret=? WHERE id=?", (digest(token), owner))
+    del transfers[key]
+    return owner, token
+
 
 
 def digest(token):
@@ -89,7 +119,8 @@ async def session(ws):
                 "SELECT 1 FROM ranch WHERE code=?", (code,)).fetchone():
             await send(ws, error="Room missing or full")
             return
-        uid, token = account(token)
+        transfer = hello.get("transfer")
+        uid, token = claim_transfer(transfer) if transfer else account(token)
         if not uid or uid in active:
             await send(ws, error="Invalid or active account")
             return
@@ -109,6 +140,7 @@ async def session(ws):
         start = time.monotonic()
         count = 0
         previous = None
+        voice_at = 0.0
         async for raw in ws:
             if time.monotonic() - start >= 1:
                 start, count = time.monotonic(), 0
@@ -120,7 +152,23 @@ async def session(ws):
                 return
             op = msg.get("op")
             other = msg.get("to")
-            if op == "role":
+            if op == "transfer":
+                await send(ws, transfer=issue_transfer(uid))
+            elif op == "voice":
+                packet = msg.get("pcm")
+                now = time.monotonic()
+                if now < voice_at or not isinstance(packet, str) or len(packet) != 1708:
+                    continue
+                try:
+                    raw_audio = base64.b64decode(packet, validate=True)
+                except ValueError:
+                    continue
+                if len(raw_audio) != 1280:
+                    continue
+                voice_at = now + 0.055
+                listeners = {k: v for k, v in room.items() if k != uid}
+                await broadcast(listeners, speaker=uid, pcm=packet)
+            elif op == "role":
                 if msg.get("role") in ("Driver", "Herder", "Mechanic", "Medic", "Police"):
                     role = msg["role"]
                     await send(ws, role=role)
@@ -262,9 +310,14 @@ async def session(ws):
                 del coops[code]
 
 
+def healthcheck(connection, request):
+    if request.path == "/health":
+        return connection.respond(200, "ready\n")
+
+
 async def main():
-    async with serve(session, "127.0.0.1", int(os.getenv("PORT", "8765")),
-                     max_size=16384, compression=None):
+    async with serve(session, os.getenv("NOMAD_BIND", "127.0.0.1"), int(os.getenv("PORT", "8765")),
+                     max_size=16384, compression=None, process_request=healthcheck):
         print("Ready", flush=True)
         await asyncio.Future()
 

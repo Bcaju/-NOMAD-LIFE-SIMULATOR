@@ -1,6 +1,10 @@
 extends VBoxContainer
 
 var world
+var voice = preload("res://scripts/frontier/voice.gd").new()
+var transfer := LineEdit.new()
+var talk := Button.new()
+var members := []
 var socket := WebSocketPeer.new()
 const ROLES := ["Driver","Herder","Mechanic","Medic","Police"]
 var roles := OptionButton.new()
@@ -24,6 +28,16 @@ var syncing := false
 func setup(parent) -> void:
     world = parent
     identity.load("user://online.cfg")
+    endpoint.text = identity.get_value("connection","last","")
+    add_child(voice)
+    transfer.placeholder_text = "Шилжүүлэх код • 120 сек"
+    transfer.max_length = 20
+    transfer.secret = true
+    transfer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    talk.text = "Дарж ярих"
+    talk.button_down.connect(start_voice)
+    talk.button_up.connect(voice.stop)
+    visibility_changed.connect(voice.stop)
     endpoint.placeholder_text = "Trusted wss:// server or ws://127.0.0.1:8765"
     room.placeholder_text = "Room code • blank creates room"
     room.max_length = 12
@@ -37,6 +51,15 @@ func setup(parent) -> void:
     roles.item_selected.connect(select_role)
     for item in [endpoint, room, status, log_line, message, players, roles]:
         add_child(item)
+    var tools := HBoxContainer.new()
+    add_child(tools)
+    tools.add_child(transfer)
+    tools.add_child(talk)
+    for title in ["Mute","MONGOLIA","Transfer"]:
+        var button := Button.new()
+        button.text = title
+        tools.add_child(button)
+        button.pressed.connect(action.bind(title))
     for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"],["List car","Buy ₵50","Co-op wool","Rank"],["Feed ₵5","Sheep ₵25","Produce","Copy code","Gift ₵10"]]:
         var row := HBoxContainer.new()
         add_child(row)
@@ -45,6 +68,14 @@ func setup(parent) -> void:
             button.text = title
             row.add_child(button)
             button.pressed.connect(action.bind(title))
+
+func start_voice() -> void:
+    if account.is_empty(): return
+    if not voice.start(): log_line.text="Микрофоны зөвшөөрөл өгөөд дахин дарна уу"
+
+func _notification(what:int) -> void:
+    if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
+        voice.stop()
 
 func select_role(index:int) -> void:
     if not account.is_empty(): send({"op":"role","role":ROLES[index]})
@@ -57,11 +88,25 @@ func action(title: String) -> void:
     if title in ["Cloud save","Cloud load"] and "journey" in world and world.journey!=null and world.journey.mode!="":
         log_line.text="Local profile • separate save"
         return
+    if title=="Mute":
+        voice.muted = not voice.muted
+        if voice.muted: voice.prune([])
+        log_line.text = "Voice muted" if voice.muted else "Voice enabled"
+        return
+    if title=="Transfer":
+        if not account.is_empty(): send({"op":"transfer"})
+        return
+    if title=="MONGOLIA" and not connected:
+        room.text="MONGOLIA"
+        title="Connect"
     if title == "Connect":
         if connected: return
         server = endpoint.text.strip_edges()
         if not (server.begins_with("wss://") or server.begins_with("ws://127.0.0.1:")):
             status.text = "Use WSS"
+            return
+        if transfer.text!="" and identity.has_section_key(server.sha256_text(),"token"):
+            log_line.text="Энэ төхөөрөмжид бүртгэл байна"
             return
         socket = WebSocketPeer.new()
         if socket.connect_to_url(server) == OK:
@@ -105,6 +150,9 @@ func disconnect_room() -> void:
     connected = false
     syncing = false
     account = ""
+    members.clear()
+    voice.stop()
+    voice.prune([])
     players.clear()
     for car in remote.values(): car.queue_free()
     remote.clear()
@@ -119,7 +167,12 @@ func _process(delta: float) -> void:
     if socket.get_ready_state() != WebSocketPeer.STATE_OPEN: return
     if authenticating:
         authenticating = false
-        send({"room":room.text,"token":identity.get_value(server.sha256_text(), "token", "")})
+        send({"room":room.text,"token":identity.get_value(server.sha256_text(), "token", ""),"transfer":transfer.text.strip_edges()})
+        transfer.clear()
+    if voice.mic.playing:
+        if not talk.button_pressed or not is_visible_in_tree(): voice.stop()
+        var packet:String = voice.packet()
+        if packet!="": send({"op":"voice","pcm":packet})
     while socket.get_available_packet_count() > 0:
         var msg = JSON.parse_string(socket.get_packet().get_string_from_utf8())
         if msg is Dictionary: receive(msg)
@@ -131,7 +184,13 @@ func _process(delta: float) -> void:
         send({"op":"pose","p":[p.x,p.y,p.z,actor.rotation.y]})
 
 func receive(msg: Dictionary) -> void:
+    if msg.has("speaker") and msg.speaker in members and msg.get("pcm") is String:
+        voice.listen(msg.speaker,msg.pcm)
+    if msg.has("transfer"):
+        DisplayServer.clipboard_set(msg.transfer)
+        log_line.text="Код хуулагдлаа • Leave → шинэ төхөөрөмжид 120 сек дотор оруул"
     if msg.has("me"):
+        identity.set_value("connection","last",server)
         account = msg.me
         select_role(roles.selected)
         friends = msg.friends
@@ -146,6 +205,8 @@ func receive(msg: Dictionary) -> void:
     if msg.has("rank"): log_line.text = str(msg.rank)
     if msg.has("listing"): log_line.text = "Truck offered by " + str(msg.listing)
     if msg.has("members"):
+        members=msg.members
+        voice.prune(members)
         players.clear()
         for id in msg.members:
             if id != account: players.add_item(id)

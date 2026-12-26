@@ -77,6 +77,10 @@ func _ready() -> void:
             await get_tree().process_frame
             if net.account != "": break
         check(net.account != "", "Godot room connection")
+        var samples := PackedVector2Array()
+        for i in 3840: samples.append(Vector2(0.5,0.5))
+        var decoded:PackedVector2Array = net.voice.decode(net.voice.encode(samples))
+        check(decoded.size()==640 and absf(decoded[0].x-0.5)<0.001 and net.voice.decode("bad").is_empty(),"voice resample and reject invalid frames")
         net.action("Cloud save")
         for i in range(90):
             await get_tree().process_frame

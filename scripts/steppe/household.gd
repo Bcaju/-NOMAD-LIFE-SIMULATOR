@@ -5,6 +5,8 @@ var auto_path:=AUTO
 const EVENTS := ["Tsagaan Sar","Flood","Clear","Naadam","Drought","Fire","Clear","Flood","Clear","Dzud","Blizzard","Clear"]
 const COST := {"Fence":600,"Barn":1200,"House":3000,"Garage+":2500,"Solar":1600,"Chair":300,"Bankhar":800,"Deel":500,"Boots":300,"Hat":200}
 const SAT_DEFAULTS:={"kit":false,"mount":0,"sat_model":-1,"until":0,"switched":false,"auto_power":100.0}
+const DOG_NAMES := ["Банхар","Асар","Хүдэр","Галтар","Шарик"]
+const ESTATE := {"station_day":-1,"freight_day":-1,"covered":false,"dog_name":0,"dog_meal":-1,"lamp":false}
 var s := {"hunger":100.0,"water":100.0,"warmth":100.0,"wood":2,"hay":2,
     "milk":0,"wool":0,"female":false,"plate":2026,"paint":0,"trailer":false,
     "heat":0.0,"milk_day":-1,"wool_day":-1,"work_day":-1,"daily":-1,"badge":0,
@@ -13,6 +15,9 @@ var s := {"hunger":100.0,"water":100.0,"warmth":100.0,"wood":2,"hay":2,
 var world
 var life
 var career
+var fitted_model := -1
+var fittings := {}
+var firm := false
 var race_end := 0.0
 var inside := false
 
@@ -21,6 +26,7 @@ func _init(scene) -> void:
     life = world.life
     career = world.career
     s.merge(SAT_DEFAULTS)
+    s.merge(ESTATE)
     for key in COST: s[key] = false
 
 func day() -> int:
@@ -29,17 +35,54 @@ func day() -> int:
 func event() -> String:
     return EVENTS[day() % 12]
 
+func temperature(date:int) -> int:
+    return [ -22,-4,12,26,32,29,15,4,-8,-40,-34,-17 ][posmod(date,12)]
+
+func can_ignite() -> bool:
+    if s.auto_power<5:
+        world.tell("Аккумулятор • Машин → Тоноглол → Цэнэглэх")
+        return false
+    return true
+
 func fuel_price() -> int:
     return 400 + (day() * 73) % 230
 
 func sheep_price() -> int:
     return 3600 + (day() * 431) % 2000
 
+func remember_fittings() -> void:
+    if fitted_model >= 0:
+        fittings[fitted_model] = {"plate":s.plate,"paint":s.paint,"firm":firm,"trailer":s.trailer,"covered":s.covered}
+
+func fit_suspension() -> void:
+    var v = world.vehicle
+    for wheel in [v.front_left,v.front_right,v.rear_left,v.rear_right]:
+        wheel.suspension_stiffness = 38 if firm else 28
+
+func sync_fittings() -> void:
+    if fitted_model == career.data.model: return
+    remember_fittings()
+    fitted_model = career.data.model
+    var spec = fittings.get(fitted_model,{})
+    if not spec is Dictionary: spec = {}
+    var number = spec.get("plate",2026)
+    var color = spec.get("paint",0)
+    s.plate = clampi(number,0,9999) if number is int else 2026
+    s.paint = clampi(color,0,4) if color is int else 0
+    s.trailer = fitted_model != 5 and spec.get("trailer") is bool and spec.trailer
+    s.covered = spec.get("covered") is bool and spec.covered
+    firm = spec.get("firm") is bool and spec.firm
+    fit_suspension()
+
 func save(config: ConfigFile) -> void:
+    sync_fittings()
+    remember_fittings()
+    config.set_value("household","fittings",fittings.duplicate(true))
     config.set_value("household","v1",s.duplicate())
 
 func restore(config: ConfigFile) -> void:
     s.merge(SAT_DEFAULTS,true)
+    s.merge(ESTATE,true)
     var incoming = config.get_value("household","v1",{})
     if not incoming is Dictionary: return
     for key in s:
@@ -52,9 +95,22 @@ func restore(config: ConfigFile) -> void:
     if s.mount not in [0,1,2] or (s.mount==1 and (s.sat_model not in [0,1,2,3,4,6] or not (career.data.fleet & (1<<s.sat_model)))):
         s.mount=0
     s.until=clampi(s.until,0,ceili(life.clock)+7200)
+    s.dog_name = clampi(s.dog_name,0,DOG_NAMES.size()-1)
     s.paint = clampi(s.paint,0,4)
     s.plate = clampi(s.plate,0,9999)
     s.trailer = s.trailer and career.data.model != 5
+    fitted_model = -1
+    fittings = {}
+    var saved = config.get_value("household","fittings",{})
+    if saved is Dictionary:
+        for index in career.FLEET.size():
+            if saved.has(index): fittings[index] = saved[index]
+    if fittings.is_empty():
+        fitted_model = career.data.model
+        firm = false
+        fit_suspension()
+    else:
+        sync_fittings()
     race_end = 0.0
     inside = false
 
@@ -62,6 +118,11 @@ func tick(dt: float) -> void:
     var rider = world.rider
     var v = world.vehicle
     var cold := event() in ["Dzud","Blizzard"]
+    if v.motor.running:
+        s.covered=false
+        if s.mount!=1: s.auto_power=minf(100,s.auto_power+dt*0.65)
+    elif cold and not s.covered:
+        s.auto_power=maxf(0,s.auto_power-dt*0.12)
     s.hunger = maxf(0,s.hunger - dt * (0.11 if rider.sprint else 0.06))
     s.water = maxf(0,s.water - dt * (0.2 if event() == "Drought" else 0.08))
     s.heat = maxf(0,s.heat-dt)
@@ -71,6 +132,9 @@ func tick(dt: float) -> void:
     rider.stamina = 0.55 if minf(s.water,minf(s.hunger,s.warmth)) < 15 else 1.0
     if s.Solar and fmod(life.clock / 240 + 0.35,1.0) > 0.25 and fmod(life.clock / 240 + 0.35,1.0) < 0.75:
         s.power = minf(100,s.power+dt)
+    if s.lamp:
+        s.power = maxf(0,s.power-dt*0.15)
+        if s.power<=0: s.lamp=false
     if cold and s.fed != day() and not s.Barn:
         life.energy = maxf(0,life.energy-dt*0.1)
     var speed: float = v.linear_velocity.length()
@@ -107,19 +171,63 @@ func act(key: String) -> String:
     var v = world.vehicle
     if key in ["Door","Hood","Boot","Paint","Plate","Trailer","Parts","Suspension"]:
         if rider.walking or world.actor_speed() > 0.5 or career.data.model == 5: return "Stop in car"
+        sync_fittings()
         match key:
             "Paint": s.paint = (s.paint+1)%5
             "Plate": s.plate = (s.plate+1)%10000
             "Trailer": s.trailer = not s.trailer
             "Suspension":
-                for wheel in [v.front_left,v.front_right,v.rear_left,v.rear_right]:
-                    wheel.suspension_stiffness = 38 if wheel.suspension_stiffness < 35 else 28
+                firm = not firm
+                fit_suspension()
             "Parts":
                 if not at("Garage") or not career.pay(700): return "Garage • ₮700"
                 s.wear = 0.0
                 v.condition.repair()
             _: world.garage.toggle(key)
         return key
+    if key in ["Fuel station","Logistics"]:
+        var station := key=="Fuel station"
+        var site := "Fuel" if station else "Town"
+        if not at(site) or world.actor_speed()>0.5: return site+" • GPS"
+        var marker := "station_day" if station else "freight_day"
+        var cost := 35000 if station else 25000
+        if s[marker]<0:
+            if not station and not (career.data.fleet & (1<<6)): return "Porter хэрэгтэй"
+            if not career.pay(cost): return "₮%d хэрэгтэй"%cost
+            s[marker]=day()
+            return "Бизнес нээгдлээ"
+        var days:int = day()-s[marker]
+        if days<=0: return "Маргааш орлого орно"
+        var payroll := 800*days
+        var net := days*(3600 if station else 3000)-payroll
+        life.cash+=net
+        s[marker]=day()
+        return "+₮%d • Цалин ₮%d"%[net,payroll]
+    if key in ["Cover","Jump start"]:
+        if rider.walking or world.actor_speed()>0.5 or v.motor.running: return "Зогсоод хөдөлгүүрээ унтраана уу"
+        if key=="Cover":
+            s.covered=not s.covered
+            return "Хучлаа" if s.covered else "Хучлага авлаа"
+        if s.auto_power>=20: return "Цэнэг хангалттай"
+        if not career.pay(300): return "₮300 хэрэгтэй"
+        s.auto_power=35.0
+        return "ACC 35%"
+    if key=="Lamp":
+        if not inside and not at("Plot"): return "Гэр • GPS"
+        if not s.lamp and s.power<=0: return "Аккумулятор цэнэггүй"
+        s.lamp = not s.lamp
+        return "Гэрэл аслаа" if s.lamp else "Гэрэл унтарлаа"
+    if key in ["Name dog","Feed dog"]:
+        if not s.Bankhar: return "Банхар хэрэгтэй"
+        if not at("Plot"): return "Гэр • GPS"
+        if key=="Name dog":
+            s.dog_name = (s.dog_name+1)%DOG_NAMES.size()
+            return DOG_NAMES[s.dog_name]
+        if s.dog_meal==day(): return "Өнөөдөр хооллосон"
+        if career.data.food<1: return "Хүнс хэрэгтэй"
+        career.data.food-=1
+        s.dog_meal=day()
+        return DOG_NAMES[s.dog_name]+" • Хооллосон"
     if key in COST:
         if s[key]: return "Owned"
         if key in ["Fence","Barn","House","Garage+","Solar","Chair"]:
@@ -127,6 +235,7 @@ func act(key: String) -> String:
         elif not at("Town"): return "Town • GPS"
         if not career.pay(COST[key]): return "Need ₮%d" % COST[key]
         s[key] = true
+        if key=="Bankhar": world.dog.position=world.sheep[0].position+Vector3.RIGHT*3
         return key
     match key:
         "Character": s.female = not s.female

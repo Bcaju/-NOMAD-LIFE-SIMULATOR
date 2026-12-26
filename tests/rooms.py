@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import os
 from websockets.asyncio.client import connect
@@ -22,6 +23,13 @@ async def join(code="", token=""):
 
 
 async def test():
+    reader, writer = await asyncio.open_connection("127.0.0.1",int(os.getenv("PORT","8765")))
+    writer.write(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+    await writer.drain()
+    assert b"200 OK" in await asyncio.wait_for(reader.readline(),3)
+    writer.close()
+    await writer.wait_closed()
+    print("PASS room server readiness")
     a, first = await join()
     room = first["room"]
     b, second = await join(room)
@@ -29,10 +37,22 @@ async def test():
     extra, refused = await join(room)
     assert "error" in refused
     await extra.close()
+    sample = base64.b64encode(bytes(1280)).decode()
+    await send(a, op="voice", pcm="invalid")
+    await send(a, op="voice", pcm=sample)
+    packet = await receive(b, "speaker")
+    assert packet["speaker"]==first["me"] and packet["pcm"]==sample
+    print("PASS room voice relay")
     await send(a, op="chat", text="Сайн уу")
     assert "Сайн уу" in (await receive(b, "chat"))["chat"]
+    await send(b, op="role", role="Admin")
+    assert (await receive(b,"error"))["error"]=="Unknown role"
+    await send(b, op="role", role="Mechanic")
+    assert (await receive(b,"role"))["role"]=="Mechanic"
     await send(b, op="pose", p=[24, 20, 14905, 0])
-    assert (await receive(a,"p"))["p"][2] == 14905
+    pose = await receive(a,"p")
+    assert pose["p"][2] == 14905 and pose["job"]=="Mechanic"
+    print("PASS role selection and pose labels")
     assert (await receive(b, "p"))["player"] == second["me"]
     await send(a, op="pose", p=[10, 20, 30, 0])
     assert (await receive(b, "p"))["p"][0] == 10
@@ -68,6 +88,10 @@ async def test():
     assert (await receive(b, "coins"))["coins"] == 55
     await send(b, op="rank")
     assert (await receive(b, "rank"))["rank"][0] == first["me"] + " 175"
+    await send(a, op="gift", to=second["me"])
+    assert (await receive(a, "coins"))["coins"] == 165
+    assert (await receive(b, "coins"))["coins"] == 65
+    print("PASS room gift conserves coins")
     print("PASS truck title sale, co-op and ranking")
     await send(a, op="feed")
     assert (await receive(b,"ranch"))["ranch"]["feed"] == 1
@@ -82,6 +106,24 @@ async def test():
     a, saved = await join(room,first["token"])
     assert saved["ranch"] == dict(herd=3,feed=0,revenue=15)
     await a.close()
+    public, profile = await join("MONGOLIA")
+    await send(public,op="transfer")
+    ticket = (await receive(public,"transfer"))["transfer"]
+    await public.close()
+    await asyncio.sleep(0.1)
+    for valid in [True,False]:
+        async with connect("ws://127.0.0.1:"+os.getenv("PORT","8765")) as peer:
+            await send(peer,room="MONGOLIA",transfer=ticket)
+            answer=json.loads(await peer.recv())
+            if valid:
+                assert answer["me"]==profile["me"] and answer["token"]!=profile["token"]
+            else:
+                assert "error" in answer
+        await asyncio.sleep(0.1)
+    old, refused = await join("MONGOLIA",profile["token"])
+    assert "error" in refused
+    await old.close()
+    print("PASS public lobby, single-use device transfer and token rotation")
     print("PASS team ranch persistence and movement rejection")
     print("PASS 32 clients, capacity, chat, poses, friends, trade, cloud conflict and reconnect")
 

@@ -74,6 +74,17 @@ func _ready() -> void:
     w.life.clock = 0
     p.tick(100)
     check(p.d.snow==0,"snow melts")
+    w.rider.set_walking(true)
+    w.rider.velocity=Vector3.ZERO
+    w.rider.position=w.villagers[0].position
+    var before_delivery:int=w.life.cash
+    w.drive_hud.perform("Parcel")
+    check(p.d.parcel and w.career.target=="Market","collect NPC parcel")
+    w.rider.position=w.ground(w.career.SITES.Market)
+    w.drive_hud.perform("Parcel")
+    w.drive_hud.perform("Parcel")
+    check(not p.d.parcel and w.life.cash==before_delivery+1800,"daily parcel paid once")
+    w.rider.set_walking(false)
     w.use("Map")
     check(w.menu.visible and not w.screen.visible,"phone routes")
     for i in range(8): await get_tree().process_frame

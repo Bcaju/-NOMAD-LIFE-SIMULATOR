@@ -27,6 +27,7 @@ func _ready() -> void:
     for i in 10: await get_tree().physics_frame
     check(is_equal_approx(sites.Plot.distance_to(sites.Town),15000.0),"new valley is 15 km from town")
     check(w.terrain.chunks.has(w.terrain.get_chunk_position(w.rider.position)) and w.rider.position.y> -60,"valley ground streams")
+    check(w.wolf.position.distance_to(w.sheep[0].position)<100,"wolf den near remote herd")
     check(w.drive_hud.handset.net.cell(sites.Plot)==0,"remote valley is offline")
     check(w.pasture.grazing.size()>=17 and w.pasture.joints[0].size()==4,"animated flock and mount")
     ui.perform("Pack")

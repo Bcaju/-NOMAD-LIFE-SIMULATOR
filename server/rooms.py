@@ -1,5 +1,6 @@
 """Private room service. Bind locally behind a TLS reverse proxy."""
 import asyncio
+import base64
 import hashlib
 import json
 import math
@@ -23,6 +24,35 @@ rooms = {}
 coops = {}
 vehicle_offers = {}
 active = {}
+transfers = {}
+PUBLIC_ROOM = "MONGOLIA"
+with db:
+    db.execute("INSERT OR IGNORE INTO ranch(code) VALUES(?)", (PUBLIC_ROOM,))
+
+
+def issue_transfer(uid):
+    now = time.monotonic()
+    for key, (owner, expires) in list(transfers.items()):
+        if expires <= now or owner == uid:
+            del transfers[key]
+    code = secrets.token_hex(10)
+    transfers[digest(code)] = (uid, now + 120)
+    return code
+
+
+def claim_transfer(code):
+    if not isinstance(code, str) or len(code) != 20:
+        return None, None
+    key = digest(code)
+    owner, expires = transfers.get(key, (None, 0))
+    if not owner or expires <= time.monotonic() or owner in active:
+        return None, None
+    token = secrets.token_urlsafe(32)
+    with db:
+        db.execute("UPDATE players SET secret=? WHERE id=?", (digest(token), owner))
+    del transfers[key]
+    return owner, token
+
 
 
 def digest(token):
@@ -71,6 +101,7 @@ async def broadcast(room, **message):
 async def session(ws):
     uid = None
     code = None
+    role = "Driver"
     offers = set()
     try:
         raw = await asyncio.wait_for(ws.recv(), 10)
@@ -88,7 +119,8 @@ async def session(ws):
                 "SELECT 1 FROM ranch WHERE code=?", (code,)).fetchone():
             await send(ws, error="Room missing or full")
             return
-        uid, token = account(token)
+        transfer = hello.get("transfer")
+        uid, token = claim_transfer(transfer) if transfer else account(token)
         if not uid or uid in active:
             await send(ws, error="Invalid or active account")
             return
@@ -108,6 +140,7 @@ async def session(ws):
         start = time.monotonic()
         count = 0
         previous = None
+        voice_at = 0.0
         async for raw in ws:
             if time.monotonic() - start >= 1:
                 start, count = time.monotonic(), 0
@@ -119,7 +152,29 @@ async def session(ws):
                 return
             op = msg.get("op")
             other = msg.get("to")
-            if op == "pose":
+            if op == "transfer":
+                await send(ws, transfer=issue_transfer(uid))
+            elif op == "voice":
+                packet = msg.get("pcm")
+                now = time.monotonic()
+                if now < voice_at or not isinstance(packet, str) or len(packet) != 1708:
+                    continue
+                try:
+                    raw_audio = base64.b64decode(packet, validate=True)
+                except ValueError:
+                    continue
+                if len(raw_audio) != 1280:
+                    continue
+                voice_at = now + 0.055
+                listeners = {k: v for k, v in room.items() if k != uid}
+                await broadcast(listeners, speaker=uid, pcm=packet)
+            elif op == "role":
+                if msg.get("role") in ("Driver", "Herder", "Mechanic", "Medic", "Police"):
+                    role = msg["role"]
+                    await send(ws, role=role)
+                else:
+                    await send(ws, error="Unknown role")
+            elif op == "pose":
                 p = msg.get("p")
                 if isinstance(p, list) and len(p) == 4 and all(
                     type(x) in (float, int) and -10100 <= x <= (16100 if i == 2 else 10100) and math.isfinite(x) for i, x in enumerate(p)):
@@ -128,7 +183,7 @@ async def session(ws):
                         await send(ws, error="Movement rejected")
                         continue
                     previous = (p[:3], now)
-                    await broadcast(room, player=uid, p=p)
+                    await broadcast(room, player=uid, p=p, job=role)
             elif op in ("feed", "expand", "produce"):
                 cost = {"feed": 5, "expand": 25, "produce": 0}[op]
                 if wallet(uid)["coins"] < cost:
@@ -152,7 +207,7 @@ async def session(ws):
             elif op == "chat":
                 text = msg.get("text")
                 if isinstance(text, str) and 0 < len(text) <= 120 and text.isprintable():
-                    await broadcast(room, chat=uid + " " + text)
+                    await broadcast(room, chat=f"[{role}] {uid} {text}")
             elif op == "save":
                 payload = msg.get("data")
                 if not isinstance(payload, str) or len(payload) > 8000:
@@ -189,6 +244,17 @@ async def session(ws):
                 else:
                     await send(ws, **wallet(uid))
             elif isinstance(other, str) and other != uid and other in room:
+                if op == "gift":
+                    with db:
+                        debit = db.execute("UPDATE players SET coins=coins-10 WHERE id=? AND coins>=10", (uid,))
+                        if debit.rowcount:
+                            db.execute("UPDATE players SET coins=coins+10 WHERE id=?", (other,))
+                    if not debit.rowcount:
+                        await send(ws, error="Need 10 coins")
+                    else:
+                        await send(ws, **wallet(uid))
+                        await send(room[other], **wallet(other))
+                    continue
                 if op == "list_car" and wallet(uid)["trucks"] > 0:
                     vehicle_offers[uid].add(other)
                     await send(room[other], listing=uid)
@@ -244,9 +310,14 @@ async def session(ws):
                 del coops[code]
 
 
+def healthcheck(connection, request):
+    if request.path == "/health":
+        return connection.respond(200, "ready\n")
+
+
 async def main():
-    async with serve(session, "127.0.0.1", int(os.getenv("PORT", "8765")),
-                     max_size=16384, compression=None):
+    async with serve(session, os.getenv("NOMAD_BIND", "127.0.0.1"), int(os.getenv("PORT", "8765")),
+                     max_size=16384, compression=None, process_request=healthcheck):
         print("Ready", flush=True)
         await asyncio.Future()
 

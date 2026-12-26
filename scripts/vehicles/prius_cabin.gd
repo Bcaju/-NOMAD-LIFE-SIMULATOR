@@ -1,6 +1,7 @@
 extends Node3D
 
 # Local origin at the driver's eye. +X is passenger side, -Z is forward.
+const CabinShell=preload("res://scripts/vehicles/cabin_shell.gd")
 const BLACK := Color("#11171f")
 const RUBBER := Color("#222831")
 const GUN := Color("#39434c")
@@ -113,6 +114,7 @@ func shell(parent:Node3D,p:Vector3,size_:Vector3,tint:Color,taper:=0.0) -> void:
     mesh_part(parent,st.commit(),p,tint)
 
 func assemble() -> void:
+    CabinShell.new().build(self,4)
     # Cowl, dash and windshield pillars
     shell(self,Vector3(0.17,-0.45,-1.14),Vector3(2.14,0.49,0.41),GUN)
     shell(self,Vector3(0.14,-0.51,-1.04),Vector3(2.08,0.52,0.33),RUBBER)
@@ -122,13 +124,12 @@ func assemble() -> void:
     for sign_ in [-1,1]:
         var side: float = sign_
         var x := 0.16+side*0.97
-        var pillar := box(self,Vector3(x,0.099,-0.84),Vector3(0.11,1.18,0.15),SILVER,-side*0.34)
+        var pillar := box(self,Vector3(x,0.099,-0.84),Vector3(0.11,1.18,0.15),SILVER,side*0.34)
         pillar.rotation.x = 0.56
         shell(self,Vector3(x,-0.419,-0.55),Vector3(0.23,0.48,1.07),RUBBER)
         box(self,Vector3(x-side*0.1,-0.30,-0.51),Vector3(0.045,0.034,0.6),SILVER)
         shell(self,Vector3(x+side*0.06,-0.11,-0.68),Vector3(0.24,0.15,0.12),BLACK)
         shell(self,Vector3(x+side*0.06,-0.11,-0.61),Vector3(0.21,0.123,0.025),Color("#638190"))
-    box(self,Vector3(0.19,0.52,-0.44),Vector3(2.3,0.08,0.95),GUN)
     # Center stack
     shell(self,Vector3(0.31,-0.43,-0.934),Vector3(0.45,0.46,0.145),SILVER,0.19)
     shell(self,Vector3(0.307,-0.298,-0.85),Vector3(0.25,0.128,0.04),BLACK)
@@ -195,7 +196,7 @@ func assemble() -> void:
 func batch(parent: Node3D) -> void:
     var surfaces := {}
     for child in parent.get_children():
-        if not child is MeshInstance3D: continue
+        if not child is MeshInstance3D or child.name=="CabinShell": continue
         var mat: Material = child.material_override
         if not surfaces.has(mat):
             var builder := SurfaceTool.new()
@@ -246,7 +247,7 @@ func draw_alerts(anchor: Vector2, factor: float) -> void:
     overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
 func draw_panel() -> void:
-    if not active or not car.motor.running or view.is_position_behind(to_global(dash_pos)): return
+    if not active or absf(view.yaw)>1.24 or not car.motor.running or view.is_position_behind(to_global(dash_pos)): return
     var center := project(dash_pos)
     var scale_ := clampf(project(dash_pos+Vector3.RIGHT*0.4).distance_to(center)/160,0.55,1.6)
     draw_alerts(center+Vector2.DOWN*26*scale_, scale_)
@@ -259,6 +260,9 @@ func draw_panel() -> void:
         var lit: bool = i < roundi(car.condition.fuel/77.0*12)
         overlay.draw_rect(Rect2(28+i*8,-6,6,11),CYAN if lit else GUN)
     draw_text(Vector2(136,0),"F",16,14,CYAN)
+    if view.is_position_behind(to_global(screen_pos)):
+        overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+        return
     center = project(screen_pos)
     overlay.draw_set_transform(center,0,Vector2.ONE*scale_)
     draw_text(Vector2(0,-13),["TRIP","GPS","ENERGY","AVG"][page],120,15,Color.WHITE)
@@ -273,7 +277,7 @@ func draw_panel() -> void:
     overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
 func _unhandled_input(event:InputEvent) -> void:
-    if not active or not overlay.is_visible_in_tree() or event.device == -1: return
+    if not active or absf(view.yaw)>1.24 or not overlay.is_visible_in_tree() or event.device == -1: return
     if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):
         if car.mobile_controls.hand_area.has_point(event.position): return
         if not event.pressed: return

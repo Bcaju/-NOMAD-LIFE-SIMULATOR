@@ -514,6 +514,33 @@ func _ready() -> void:
             ui.perform("Start")
             check(v.motor.running,"Prius 30 display powered")
         await capture("09-model"+str(idx))
+        var cabin=ui.prius if idx==4 else ui.fleet
+        var surround=cabin.get_node_or_null("CabinShell")
+        if idx==5:
+            check(surround==null,"bike stays open")
+        else:
+            check(surround!=null and surround.is_visible_in_tree() and surround.mesh.get_surface_count()==1,"one visible cabin shell "+str(idx))
+            if surround:
+                var bounds:AABB=surround.mesh.get_aabb()
+                check(bounds.has_point(Vector3.ZERO) and bounds.end.z>0.5 and bounds.position.y< -0.9,"eye inside complete cabin "+str(idx))
+            for look in [-1.57,1.57,PI]:
+                cam.yaw=look
+                cam.place_camera(0.0,false)
+                check(cam.global_position.distance_to(cabin.global_position)<0.01 and not ui.models.visible,"driver eye fixed "+str(idx))
+                if idx in [1,4,6] and look>0: await capture("look-"+str(idx)+("-rear" if look>3 else "-side"))
+            cam.reset_view()
+            cam.place_camera(0.0,false)
+            Settings.set_value("camera_mode",0)
+            cam.sync_mode()
+            check(ui.models.visible and not v.get_node("Visual").cockpit,"restore exterior immediately "+str(idx))
+            Settings.set_value("camera_mode",1)
+            cam.place_camera(0.0,false)
+        if idx==6:
+            v.linear_velocity=Vector3.ZERO
+            w.rider.set_walking(true)
+            check(ui.models.visible and not v.get_node("Visual").cockpit,"exit from inside restores exterior")
+            w.rider.set_walking(false)
+            check(cam.current and not ui.models.visible and v.get_node("Visual").cockpit,"return to cockpit without stale body")
         if idx==4:
             v.motor.stop_engine()
             for frame in 3: await get_tree().process_frame

@@ -4,6 +4,7 @@ var body_color := Color("#596344")
 var glass_color := Color("#263c48")
 var metal_color := Color("#282828")
 
+signal cabin_changed(enabled:bool)
 var cockpit := false
 var interior_camera: Camera3D
 
@@ -112,7 +113,9 @@ func round_light(pos: Vector3) -> void:
     add_child(instance)
 
 func set_cockpit(enabled: bool) -> void:
+    if cockpit==enabled: return
     cockpit = enabled
     for child in get_children():
         if child is MeshInstance3D:
             child.visible = not cockpit
+    cabin_changed.emit(enabled)

@@ -12,6 +12,7 @@ func setup(scene) -> void:
     world = scene
     car = scene.vehicle
     car.add_child(self)
+    car.get_node("Visual").cabin_changed.connect(sync_exterior)
     build_rims()
     update()
 
@@ -74,6 +75,10 @@ func truck(b: Node3D) -> void:
         part(b,Vector3(side*0.79,0.75,2.39),Vector3(0.32,0.22,0.06),Color.LIGHT_YELLOW)
         part(b,Vector3(side*0.7,0.39,-2.5),Vector3(0.41,0.18,0.06),Color.CRIMSON)
 
+func sync_exterior(in_cabin:bool) -> void:
+    visible=not in_cabin
+    for rim in steel_rims: rim.visible=visible and active in [0,2,6]
+
 func update() -> void:
     var model: int = world.career.data.model
     if active!=model:
@@ -81,8 +86,7 @@ func update() -> void:
         for key in models: models[key].visible = key==model
         active = model
         configure_trim(model)
-    visible = not car.get_node("Visual").cockpit
-    for rim in steel_rims: rim.visible=visible and model in [0,2,6]
+    sync_exterior(car.get_node("Camera").current and car.get_node("Visual").cockpit)
     for lamp in running_lights: lamp.visible=car.headlights
     update_trim(model)
     car.get_node("Visual").visible = not models.has(model) and model!=5

@@ -1,4 +1,5 @@
 extends VBoxContainer
+const DEFAULT_SERVER := "wss://nomad-life-server.onrender.com"
 
 var world
 var voice = preload("res://scripts/frontier/voice.gd").new()
@@ -28,7 +29,7 @@ var syncing := false
 func setup(parent) -> void:
     world = parent
     identity.load("user://online.cfg")
-    endpoint.text = identity.get_value("connection","last","")
+    endpoint.text = identity.get_value("connection","last",DEFAULT_SERVER)
     add_child(voice)
     transfer.placeholder_text = "Шилжүүлэх код • 120 сек"
     transfer.max_length = 20

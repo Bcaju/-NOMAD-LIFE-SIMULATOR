@@ -69,6 +69,7 @@ func _ready() -> void:
     w.life.clock = 2580
     w.climate()
     check(w.storm and v.weather_grip < 0.58, "winter storm")
+    check(w.online.endpoint.text == "wss://nomad-life-server.onrender.com" and not w.online.connected, "Render preset stays offline until requested")
     if OS.get_environment("PORT") == "18765":
         var net = w.online
         net.endpoint.text = "ws://127.0.0.1:18765"

@@ -421,6 +421,11 @@ func hatch() -> void:
     box(Vector3(0,0.639,-2.273),Vector3(1.377,0.109,0.042),RUBBER)
     box(Vector3(0,0.697,-2.29),Vector3(1.351,0.01,0.025),SILVER,CHROME)
     box(Vector3(0,0.45,-2.269),Vector3(0.532,0.163,0.037),INK)
+    for side in [-1,1]:
+        var x:float=side*0.57
+        soft(Vector3(x,1.359,-2.173),Vector3(0.133,0.052,0.075),0.014,RUBBER)
+        tube(Vector3(x-0.055,1.347,-2.217),Vector3(x+0.055,1.347,-2.217),0.013,EDGE,CHROME,8)
+        box(Vector3(side*0.164,0.532,-2.306),Vector3(0.084,0.022,0.044),SILVER,CHROME)
     box(Vector3(0,1.327,-2.2),Vector3(0.449,0.049,0.061),Color.MAROON,BRAKE)
 
 func tire() -> void:

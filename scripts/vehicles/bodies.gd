@@ -66,7 +66,14 @@ func truck(b: Node3D) -> void:
         part(b,Vector3(side*1.13,1.43,1.966),Vector3(0.16,0.27,0.015),CHROME)
         part(b,Vector3(side*0.96,0.12,1.05),Vector3(0.21,0.07,0.61),DARK)
         part(b,Vector3(side*0.82,0.13,-1.98),Vector3(0.32,0.53,0.05),DARK)
-    part(b,Vector3(0,1.96,1.48),Vector3(1.95,0.14,1.63),Color.WHITE)
+    body_panel(b,preload("res://assets/cabin/canopy.obj"),Vector3(0,1.96,1.48),Color.WHITE)
+    b.get_child(-1).scale=Vector3(1.015,0.82,0.393)
+    for side in [-1,1]:
+        part(b,Vector3(side*0.971,0.654,0.897),Vector3(0.024,0.816,0.016),DARK)
+        part(b,Vector3(side*0.949,1.098,1.54),Vector3(0.048,0.032,1.38),DARK)
+        part(b,Vector3(side*0.89,1.38,1.957),Vector3(0.061,0.723,0.031),DARK)
+        part(b,Vector3(side*0.76,0.94,-2.585),Vector3(0.21,0.106,0.042),DARK)
+        part(b,Vector3(side*0.64,0.69,-2.595),Vector3(0.25,0.058,0.043),CHROME)
     part(b,Vector3(0,0.62,-0.94),Vector3(1.98,0.14,3.25),CHROME)
     part(b,Vector3(0,0.92,-2.51),Vector3(2,0.55,0.11),Color.WHITE)
     part(b,Vector3(0,0.58,2.39),Vector3(1.24,0.34,0.08),DARK)
@@ -118,7 +125,16 @@ func cruiser(b:Node3D,luxury:bool) -> void:
     part(b,Vector3(0,0.785,1.55),Vector3(1.94,0.15,1.4),tint,4)
     part(b,Vector3(0,1.09,-0.61),Vector3(1.87,0.79,3.19),GLASS)
     part(b,Vector3(0,1.14,0.995),Vector3(1.86,0.81,0.16),GLASS,30 if luxury else 21)
-    part(b,Vector3(0,roof,-0.715),Vector3(1.94,0.135,3.15),tint)
+    body_panel(b,preload("res://assets/cabin/canopy.obj"),Vector3(0,roof,-0.715),tint)
+    b.get_child(-1).scale=Vector3(1.01,0.75,0.76)
+    for side in [-1,1]:
+        for seam in [-1.135,-0.22,0.873]:
+            part(b,Vector3(side*1.012,0.489,seam),Vector3(0.01,0.556,0.011),DARK)
+        for handle in [-0.96,-0.072]:
+            part(b,Vector3(side*1.02,0.648,handle),Vector3(0.03,0.065,0.207),DARK)
+            part(b,Vector3(side*1.036,0.66,handle),Vector3(0.024,0.028,0.182),CHROME)
+        part(b,Vector3(side*0.90,0.541,z+0.09),Vector3(0.091,0.176,0.025),Color.ORANGE)
+        part(b,Vector3(side*0.696,0.098,z+0.114),Vector3(0.239,0.083,0.012),Color.ALICE_BLUE)
     for s in [-1,1]:
         for pillar in [-2.15,-1.13,-0.22,0.89]:
             part(b,Vector3(s*0.943,1.124,pillar),Vector3(0.068,0.77,0.115),tint if pillar< -2 or pillar>0 else DARK)

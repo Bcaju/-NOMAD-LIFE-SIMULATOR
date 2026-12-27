@@ -8,6 +8,7 @@ var district:=OptionButton.new()
 var info:=Label.new()
 var host
 var chart:=Control.new()
+var relief:ImageTexture
 var markers:={}
 var lines:={}
 var selected:Array
@@ -65,11 +66,24 @@ func setup(map) -> void:
     column.add_child(info)
     info.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
     info.add_theme_font_size_override("font_size",21)
-    var source:=Label.new()
-    source.text="Тоглоомын хураангуй зураг   •   NSO Mongolia / OCHA, CC BY-IGO 3.0   •   Wikidata via mongolmaps"
-    source.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-    source.modulate=Color("#a7bacd")
-    column.add_child(source)
+    var source:="Зам • Гол нуур • Copernicus DEM • Natural Earth   •   NSO Mongolia / OCHA, CC BY-IGO 3.0   •   Wikidata via mongolmaps"
+    var credits:=Button.new()
+    credits.flat=true
+    credits.text="ⓘ  "+source
+    credits.add_theme_font_size_override("font_size",14)
+    column.add_child(credits)
+    var notice:=AcceptDialog.new()
+    notice.title="Газрын зураг • Эх сурвалж"
+    notice.dialog_text="""NSO Mongolia / OCHA • CC BY-IGO 3.0
+Wikidata via mongolmaps • Natural Earth
+produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014
+and © Airbus Defence and Space GmbH 2014-2018 provided under
+COPERNICUS by the European Union and ESA; all rights reserved
+
+The licensor and Copernicus providers assume no liability for the DEM.
+Redistribution requires passing on these notices and obligations."""
+    add_child(notice)
+    credits.pressed.connect(func(): notice.popup_centered())
     change_region(0)
 
 func change_region(index:int) -> void:
@@ -117,6 +131,10 @@ func plot() -> void:
     var k:=minf(chart.size.x/15700,chart.size.y/8000)
     var mid:=chart.size*0.5
     markers.clear()
+    if not relief:
+        relief=ImageTexture.create_from_image(preload("res://scripts/world/geography.gd").decode(preload("res://scripts/world/overview.gd").PNG))
+    var span:=Vector2(16384,8192)*k
+    chart.draw_texture_rect(relief,Rect2(mid-span*0.5,span),false)
     for region in lines:
         var points:=PackedVector2Array()
         for p in lines[region]: points.append(mid+p*k)

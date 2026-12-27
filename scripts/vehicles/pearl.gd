@@ -134,6 +134,16 @@ func skin(s:float) -> void:
     for z in [-0.75,0.0]:
         oval(Vector3(s*1.024,belt(z)-0.083,z),Vector3(0.026,0.033,0.104),BLACK)
         oval(Vector3(s*1.044,belt(z)-0.077,z),Vector3(0.025,0.024,0.108),WHITE)
+    # Rolled arch lips and rocker joint follow each wheel opening.
+    for axle in [-1.35,1.35]:
+        for step in 18:
+            var a:=PI*step/18
+            var b:=PI*(step+1)/18
+            var corners:Array[Vector3]=[]
+            for pair in [[a,0.45],[b,0.45],[b,0.475],[a,0.475]]:
+                var z:float=axle+cos(pair[0])*pair[1]
+                corners.append(Vector3(s*(width(z)+0.004),-0.16+sin(pair[0])*pair[1],z))
+            quad(WHITE,corners[0],corners[1],corners[2],corners[3],Vector3.RIGHT*s)
     oval(Vector3(s*1.015,0.489,0.879),Vector3(0.087,0.067,0.065),BLACK)
     oval(Vector3(s*1.121,0.56,0.883),Vector3(0.143,0.079,0.096),WHITE)
     oval(Vector3(s*1.123,0.555,0.826),Vector3(0.115,0.06,0.054),GLASS)
@@ -208,6 +218,10 @@ func build(car:Node3D,older:=false) -> void:
     oval(Vector3(0,0.129,2.308),Vector3(0.077,0.052,0.016),BLACK)
     oval(Vector3(0,0.129,2.321),Vector3(0.014,0.049,0.008),METAL)
     oval(Vector3(0,0.144,2.321),Vector3(0.058,0.009,0.008),METAL)
+    for side in [-1,1]:
+        var count:=3 if second_gen else 5
+        for i in count:
+            oval(Vector3(side*0.723,0.354+i*0.032,-2.309),Vector3(0.068,0.011,0.012),RED)
     oval(Vector3(0,0.579,-2.217),Vector3(0.928,0.032,0.147),WHITE)
     oval(Vector3(0,1.227 if second_gen else 1.151,-0.82),Vector3(0.018,0.127,0.021),BLACK)
     finish(self)

@@ -16,5 +16,24 @@ and a coordinate search for the other 325. It sends the selected place only
 when pressed. No Google tiles or imagery are bundled.
 
 The separate playable projection compresses distances to roughly 1:160 at
-47° N. Local terrain, road alignments, buildings and waypost designs are
+47° N. Local terrain details, legacy roads, buildings and waypost designs are
 fictional. GPS points to the selected location, not a surveyed driving route.
+
+## Relief and transport
+
+Terrain outside the original valley blends the legacy procedural terrain with
+[the 1 km GLO-90 derivative](https://github.com/temuulene/mongolmaps/releases/tag/data-v1)
+reprojected and reduced to 512 × 256 cells, 16 m elevation steps before scaling.
+The source TIFF SHA-256 is 5ffcf0f7b78d6cd167ea88f44baa1cd4befa332c91c505285297db10711f41c3.
+
+produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved
+
+Neither the licensor nor entities running Copernicus or supplying its data are liable
+for the DEM. Redistribution requires passing these notices and obligations onward.
+[WorldDEM-90 terms](https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf)
+
+[Made with Natural Earth](https://www.naturalearthdata.com/). Public domain roads
+(ne_10m_roads), major rivers and lakes (via mongolmaps) clipped to the simplified
+country shape and rasterized to 4096 × 2048. Roads take precedence at crossings.
+Water depth is simulated. The central corridor preserves existing roads and rivers.
+These layers are generalized and unsuitable for real navigation.

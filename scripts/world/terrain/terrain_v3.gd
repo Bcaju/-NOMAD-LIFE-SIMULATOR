@@ -59,6 +59,7 @@ func _ready() -> void:
         "res://assets/textures/terrain/steppe.gdshader"
     )
 
+    material.set_shader_parameter("waterways",ImageTexture.create_from_image(SurfaceProfile.Geo.paths))
     update_chunks(Vector3(
         road_center(-40.0), 0.0, -40.0
     ))
@@ -129,7 +130,7 @@ func terrain_height(x: float, z: float) -> float:
         height=lerpf(grade,height,smoothstep(31,86,valley))
     if z>10000:
         height+=smoothstep(10000,10500,z)*smoothstep(85,350,absf(x))*maxf(0.0,0.52+mountains.get_noise_2d(x,z))*110
-    return height
+    return SurfaceProfile.Geo.height(x,z,height)
 
 func _process(_delta: float) -> void:
     if not is_instance_valid(vehicle):
@@ -433,27 +434,41 @@ func add_wayposts(body:StaticBody3D,key:Vector2i) -> void:
         signboard.outline_size=10
         signboard.visibility_range_end=160
         body.add_child(signboard)
-        for i in 4:
-            var q:=p+Vector2(13 if i%2 else -13,18 if i>=2 else -18)
+        var seed_value:int=absi(str(site[0],site[1]).hash())
+        var town:bool=site[0]=="Улаанбаатар"
+        var count:=4 if Settings.values.performance_mode else (8 if town else 4+seed_value%3)
+        for i in count:
+            var q:=p+Vector2(17 if i%2 else -17,13*(floori(i/2.0)-1)+seed_value%5)
             if SurfaceProfile.road_distance(q.x,q.y)<12 or SurfaceProfile.paved(q.x,q.y): continue
             var floor_y:=terrain_height(q.x,q.y)
             if SurfaceProfile.water_depth(Vector3(q.x,floor_y,q.y))>0: continue
             var house:=Vector3(q.x,floor_y,q.y)-body.position
             var base:=BoxMesh.new()
-            base.size=Vector3(7,5,6)
-            add_landmark(body,base,house+Vector3.UP*0.6,Color("#d1b990"))
+            var levels:=1+((seed_value+i)%4 if town else int(i==0))
+            var extra:=3.0*(levels-1)
+            base.size=Vector3(7,5+extra,6)
+            var palette:=[Color("#d1b990"),Color("#e1dcca"),Color("#b77956"),Color("#96aeb1")]
+            add_landmark(body,base,house+Vector3.UP*(0.6+extra/2),palette[(seed_value+i)%4])
             var solid:=CollisionShape3D.new()
             solid.shape=BoxShape3D.new()
             solid.shape.size=base.size
-            solid.position=house+Vector3.UP*0.6
+            solid.position=house+Vector3.UP*(0.6+extra/2)
             body.add_child(solid)
             var roof:=PrismMesh.new()
             roof.size=Vector3(7.6,1.95,6.5)
-            add_landmark(body,roof,house+Vector3.UP*4,Color("#804130") if i%2 else Color("#29576a"))
+            add_landmark(body,roof,house+Vector3.UP*(4+extra),Color("#804130") if i%2 else Color("#29576a"))
             var door:=BoxMesh.new()
             door.size=Vector3(1.1,2.5,0.2)
             add_landmark(body,door,house+Vector3(0,1,3),Color("#453428"))
-            for side in [-2,2]:
-                var window:=BoxMesh.new()
-                window.size=Vector3(1.5,1.2,0.14)
-                add_landmark(body,window,house+Vector3(side,1.9,3),Color("#416078"))
+            if i<3:
+                var plaque:=Label3D.new()
+                plaque.text=["СУРГУУЛЬ","ЭМНЭЛЭГ","ДЭЛГҮҮР"][i]
+                plaque.position=house+Vector3(0,2.78,3.12)
+                plaque.pixel_size=0.014
+                plaque.visibility_range_end=85
+                body.add_child(plaque)
+            for level in levels:
+                for side in [-2,2]:
+                    var window:=BoxMesh.new()
+                    window.size=Vector3(1.5,1.2,0.14)
+                    add_landmark(body,window,house+Vector3(side,1.9+level*3,3),Color("#416078"))

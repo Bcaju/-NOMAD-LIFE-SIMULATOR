@@ -405,7 +405,7 @@ func _ready() -> void:
             ui.perform(key)
             w.garage.update(0.5,w.household.s)
         await capture("12-fleet"+str(idx))
-        if gallery and idx in [1,2,3,6]:
+        if gallery and idx in [0,1,2,3,4,6]:
             var lens := Camera3D.new()
             v.add_child(lens)
             lens.position=Vector3(5.5,2.58,7.6)
@@ -503,9 +503,19 @@ func _ready() -> void:
     for i in atlas.province.item_count:
         atlas.change_region(i)
         total+=atlas.district.item_count
+    var geo=preload("res://scripts/world/geography.gd")
+    check(geo.layer(-5594,-694)==127 and w.terrain.surface_at(-5594,-694)==0,"western highway raster and physics agree")
+    check(geo.layer(-5446,-694)==255 and v.SurfaceProfile.water_depth(Vector3(-5446,0,-694))>0,"river ford physics")
+    check(geo.height(12,-95,10)==10 and geo.height(-5594,-694,0)!=0,"DEM outside protected yard")
     var indexed:=0
     for group in w.terrain.sites_by_chunk.values(): indexed+=group.size()
     check(indexed==339,"stream all atlas points")
+    var demo=StaticBody3D.new()
+    var demo_key=w.terrain.sites_by_chunk.keys()[0]
+    demo.position=Vector3(demo_key.x*100-10000,0,demo_key.y*100-10000)
+    w.terrain.add_wayposts(demo,demo_key)
+    check(demo.get_child_count()>5 and demo.get_child(0) is Label3D,"settlement construction")
+    demo.free()
     v.road_ice=1.0
     check(v.ice_factor(0)<v.ice_factor(1) and v.ice_factor(0)>0,"ice reduces grip")
     v.road_ice=0.0

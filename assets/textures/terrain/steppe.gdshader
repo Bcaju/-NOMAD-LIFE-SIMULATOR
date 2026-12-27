@@ -3,6 +3,7 @@ render_mode diffuse_lambert;
 
 varying vec3 world_pos;
 uniform float rain = 0.0;
+uniform sampler2D waterways : filter_nearest, repeat_disable;
 uniform float ice = 0.0;
 uniform float snow = 0.0;
 
@@ -82,6 +83,16 @@ void fragment() {
             ALBEDO = vec3(0.93,0.90,0.73);
         if (abs(yard.x+2.0)<0.10 && mod(yard.y,4.0)<2.0) ALBEDO = vec3(0.94,0.64,0.18);
     }
+    vec2 coord=world_pos.xz;
+    vec2 abs_pos=abs(coord);
+    float layer=0.;
+    if(abs_pos.x>=130. && (abs_pos.x>=560. || abs_pos.y>=500.) && abs_pos.x<8192. && abs_pos.y<4096.){
+        layer=texture(waterways,coord/vec2(16384.,8192.)+.5).r;
+    }
+    if(layer>.25 && layer<.75){
+        ALBEDO=vec3(.19,.18,.17)+detail*.035;
+        road=1.;
+    }
     ALBEDO = mix(ALBEDO, vec3(0.85,0.9,0.95),snow*(0.83-road*0.45));
     float wet = rain * (1.0 - snow) * road;
     ALBEDO *= 1.0 - 0.26 * wet;
@@ -90,4 +101,10 @@ void fragment() {
     ALBEDO=mix(ALBEDO,vec3(.31,.44,.55),glaze*.6);
     ROUGHNESS=mix(ROUGHNESS,.11,glaze);
     SPECULAR = max(0.52 * wet,glaze*.88);
+    if(layer>.75){
+        float ripple=sin(coord.x*3.+sin(coord.y*2.+TIME)+TIME*1.8);
+        ALBEDO=mix(vec3(.035,.21,.29)+ripple*.018,vec3(.57,.73,.8),ice);
+        ROUGHNESS=.13;
+        SPECULAR=.83;
+    }
 }

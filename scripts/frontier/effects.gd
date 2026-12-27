@@ -16,19 +16,20 @@ func setup_tracks() -> void:
     var strip := PlaneMesh.new()
     strip.size = Vector2(0.205,1)
     var earth := StandardMaterial3D.new()
-    earth.albedo_color = Color(0.15,0.095,0.06,0.43)
+    earth.vertex_color_use_as_albedo = true
     earth.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     strip.material = earth
     tracks.multimesh = MultiMesh.new()
     tracks.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+    tracks.multimesh.use_colors=true
     tracks.multimesh.mesh = strip
     tracks.multimesh.instance_count = TRACK_COUNT
     tracks.multimesh.visible_instance_count = 0
     tracks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(tracks)
 
-func mark_tyre(index: int, contact: Vector3, normal: Vector3) -> void:
-    if preload("res://scripts/world/surfaces/surface_profile.gd").paved(contact.x,contact.z):
+func mark_tyre(index: int, contact: Vector3, normal: Vector3, snowy:=false, rut:=0.0) -> void:
+    if not snowy and preload("res://scripts/world/surfaces/surface_profile.gd").paved(contact.x,contact.z):
         previous[index] = Vector3.INF
         return
     var start: Vector3 = previous[index]
@@ -41,6 +42,7 @@ func mark_tyre(index: int, contact: Vector3, normal: Vector3) -> void:
     var frame := Basis(right,span.normalized().cross(right),span)
     var center := (start+contact)*0.5 + normal*0.023
     var pool := tracks.multimesh
+    pool.set_instance_color(next_mark,Color(0.37,0.52,0.66,0.59) if snowy else Color(0.15,0.095,0.06,0.43+0.44*rut))
     pool.set_instance_transform(next_mark, Transform3D(frame,center))
     next_mark = (next_mark+1) % TRACK_COUNT
     if pool.visible_instance_count < TRACK_COUNT:
@@ -128,7 +130,7 @@ func update(world, detailed: bool) -> void:
     for i in 2:
         var hub: VehicleWheel3D = car.rear_left if i==0 else car.rear_right
         if detailed and not motorcycle and not wet and hub.is_in_contact() and car.surface_name in ["MUD","DIRT","SAND","GRASS"]:
-            mark_tyre(i,hub.get_contact_point(),hub.get_contact_normal())
+            mark_tyre(i,hub.get_contact_point(),hub.get_contact_normal(),snow,car.sinkage)
         else:
             previous[i] = Vector3.INF
     bike.visible = motorcycle

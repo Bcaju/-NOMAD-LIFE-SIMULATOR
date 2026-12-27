@@ -4,6 +4,7 @@ render_mode diffuse_lambert;
 varying vec3 world_pos;
 uniform float rain = 0.0;
 uniform sampler2D waterways : filter_nearest, repeat_disable;
+uniform vec2 ice_hole = vec2(30000.0);
 uniform float ice = 0.0;
 uniform float snow = 0.0;
 
@@ -103,7 +104,14 @@ void fragment() {
     SPECULAR = max(0.52 * wet,glaze*.88);
     if(layer>.75){
         float ripple=sin(coord.x*3.+sin(coord.y*2.+TIME)+TIME*1.8);
-        ALBEDO=mix(vec3(.035,.21,.29)+ripple*.018,vec3(.57,.73,.8),ice);
+        vec2 offset=coord-ice_hole;
+        float radius=length(offset);
+        float coverage=smoothstep(3.8,4.2,radius)*smoothstep(.25,.55,ice);
+        ALBEDO=mix(vec3(.035,.21,.29)+ripple*.018,vec3(.57,.73,.8),coverage);
+        if(radius<6. && radius>3.8){
+            float cracks=abs(sin(atan(offset.y,offset.x)*7.+.3*sin(radius*6.)));
+            ALBEDO+=vec3(.32)*(1.-smoothstep(.01,.12,cracks))*(1.-smoothstep(4.,6.,radius));
+        }
         ROUGHNESS=.13;
         SPECULAR=.83;
     }

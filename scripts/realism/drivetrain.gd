@@ -68,10 +68,18 @@ func select_gear(speed: float, current: int) -> int:
     if current > 1 and speed < [0,0,14,25,42][current]: return current-1
     return current
 
+func rack_response() -> float:
+    return 1.0-0.45*smoothstep(25,100,damage)
+
+func impact(speed_loss:float) -> void:
+    if speed_loss<=6: return
+    damage=minf(100,damage+speed_loss*1.5)
+    wear=minf(100,wear+maxf(0,speed_loss-10)*0.8)
+
 func tick(car, dt: float, gas: float) -> void:
     var speed: float = car.linear_velocity.length()
     if last_speed-speed > 6 and car.get_contact_count() > 0:
-        damage = minf(100,damage+(last_speed-speed)*1.5)
+        impact(last_speed-speed)
     last_speed = speed
     wear = minf(100,wear+speed*dt*0.0007*(1+absf(pressure-2.2)))
     if not automatic: return
@@ -103,6 +111,7 @@ func service() -> void:
     pressure = 2.2
     wear = 0
     damage = 0
+    last_speed = 0
 
 func save(config: ConfigFile) -> void:
     for key in ["automatic","locked","pressure","wear","damage"]:

@@ -473,7 +473,10 @@ func refresh() -> void:
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
     if not walking and w.notice_time<=0:
         var ford:String=car.condition.ford_status(car.water_depth)
-        if ford!="":
+        if car.ice_support:
+            route.text="Мөс · Ачаалал %d%%"%roundi(car.ice_stress*100)
+            route.show()
+        elif ford!="":
             route.text=ford
             route.show()
         if recovery_line.remaining>0:

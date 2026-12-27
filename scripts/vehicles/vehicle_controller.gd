@@ -12,6 +12,33 @@ var condition = preload("res://scripts/vehicles/vehicle_condition.gd").new()
 signal saving(config: ConfigFile)
 signal loaded(config: ConfigFile)
 var road_ice:=0.0
+var sinkage:=0.0
+var ice_stress:=0.0
+var ice_hole:=Vector2.INF
+var ice_timer:=0.0
+var ice_support:=false
+
+# Atlas waterways share a shallow collision bed. A fracture stays at the
+# contact site when the driver leaves. One active hole per local world.
+func ice_step(dt:float,point:Vector2,on_water:bool,speed:float) -> void:
+    ice_timer=maxf(0,ice_timer-dt)
+    if road_ice<0.45: ice_timer=0
+    if ice_timer==0: ice_hole=Vector2.INF
+    ice_support=on_water and road_ice>=0.45 and point.distance_squared_to(ice_hole)>16
+    if not ice_support:
+        ice_stress=0
+        return
+    var weights:=[1.0,1.32,1.37,0.68,0.71,0.22,1.12]
+    var idx:int=condition.trip_model
+    var load_factor:float=weights[idx] if idx>=0 and idx<weights.size() else 1.0
+    var stress:=load_factor*(1.0+0.55*smoothstep(4,14,speed))-road_ice*1.75
+    ice_stress=clampf(ice_stress+dt*stress,0,1)
+    if ice_stress>=1:
+        ice_hole=point
+        ice_timer=45
+        ice_support=false
+        ice_stress=0
+
 var road_snow := 0.0
 var road_wet := 0.0
 var water_depth := 0.0
@@ -268,7 +295,7 @@ func _physics_process(delta: float) -> void:
         delta, wheel_rpm * range_ratio
     )
 
-    update_surface_physics()
+    update_surface_physics(delta)
     condition.tick_ford(delta,water_depth,linear_velocity.length(),motor.running)
     condition.tick(delta, motor.running, gas, motor.rpm, linear_velocity.length() * 3.6)
     if not condition.can_run():
@@ -371,10 +398,10 @@ func _physics_process(delta: float) -> void:
         max_steering
     )
 
-    var steering_rate := 1.0
+    var steering_rate:float=transmission.rack_response()
 
     if absf(steer_input) < 0.05:
-        steering_rate = 1.6
+        steering_rate *= 1.6
 
     steering = move_toward(
         steering,
@@ -514,7 +541,7 @@ func apply_anti_roll() -> void:
 func ice_factor(kind:int) -> float:
     return 1.0-road_ice*(0.84 if kind==0 else 0.44)
 
-func update_surface_physics() -> void:
+func update_surface_physics(dt:=0.0) -> void:
     water_depth = 0.0
     var terrain := get_parent().get_node_or_null("World/Terrain")
     if not terrain and get_tree().current_scene:
@@ -525,6 +552,7 @@ func update_surface_physics() -> void:
     var resistance := 0.0
     var grounded := 0
     var counts := [0, 0, 0, 0, 0]
+    var atlas_contact:=Vector2.INF
     for wheel in wheels:
         if not wheel.is_in_contact():
             continue
@@ -532,15 +560,25 @@ func update_surface_physics() -> void:
         var kind: int = terrain.surface_at(point.x, point.z)
         var depth := SurfaceProfile.water_depth(point)
         water_depth = maxf(water_depth,depth)
-        var submerged := clampf(depth,0,1)
+        var atlas_water:=depth>0 and SurfaceProfile.Geo.playable(point.x,point.z)==255
+        if atlas_water:
+            var wheel_xz:=Vector2(point.x,point.z)
+            if not atlas_contact.is_finite() or wheel_xz.distance_squared_to(ice_hole)<atlas_contact.distance_squared_to(ice_hole):
+                atlas_contact=wheel_xz
+        var frozen:=atlas_water and road_ice>=0.45 and Vector2(point.x,point.z).distance_squared_to(ice_hole)>16
+        var submerged := 0.0 if frozen else clampf(depth,0,1)
         var soft := road_wet if kind in [1,4] else 0.0
         resistance += 0.04*road_snow + 0.035*soft + submerged*0.12
         wheel.wheel_friction_slip = 10.5 * ice_factor(kind) * (1.0-0.28*road_snow-0.15*soft-0.32*submerged) * SurfaceProfile.GRIP[kind] * weather_grip * tyre_grip * transmission.grip(kind)
-        resistance += SurfaceProfile.RESISTANCE[kind]
+        if frozen:
+            wheel.wheel_friction_slip=minf(wheel.wheel_friction_slip,1.55)
+        resistance += 0.012 if frozen else SurfaceProfile.RESISTANCE[kind]
         counts[kind] += 1
         grounded += 1
     if grounded==4 and water_depth<=0.001 and global_basis.y.y>0.85:
         dry_bank=global_position
+    ice_step(dt,atlas_contact,atlas_contact.is_finite(),linear_velocity.length())
+    if ice_support: water_depth=0
     surface_name = "AIR"
     if grounded == 0:
         return
@@ -548,7 +586,9 @@ func update_surface_physics() -> void:
     for i in range(1, counts.size()):
         if counts[i] > counts[dominant]:
             dominant = i
-    surface_name = SurfaceProfile.NAMES[dominant]
+    surface_name = "ICE" if ice_support else SurfaceProfile.NAMES[dominant]
+    if surface_name=="MUD" or road_snow>0.65 and dominant in [1,2,3]:
+        resistance+=grounded*0.18*sinkage*sinkage
     var velocity := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
     if velocity.length() > 0.1:
         apply_central_force(-velocity.normalized() * mass * 9.81 * resistance / 4.0 * minf(velocity.length(), 1.0))

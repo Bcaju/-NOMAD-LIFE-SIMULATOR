@@ -78,18 +78,55 @@ func _ready() -> void:
             await get_tree().process_frame
             if net.account != "": break
         check(net.account != "", "Godot room connection")
+        check(net.pay_ticket.length()==32 and net.coins>=0,"room payment capability")
+        var peer:=WebSocketPeer.new()
+        peer.connect_to_url(net.endpoint.text)
+        var joined:=false
+        var credited:=false
+        var sent:=false
+        var balance:int=net.coins
+        var deadline:=Time.get_ticks_msec()+8000
+        while Time.get_ticks_msec()<deadline:
+            await get_tree().process_frame
+            peer.poll()
+            if not joined and peer.get_ready_state()==WebSocketPeer.STATE_OPEN:
+                peer.send_text(JSON.stringify({"room":net.room.text,"token":""}))
+                joined=true
+            while peer.get_available_packet_count()>0:
+                var reply=JSON.parse_string(peer.get_packet().get_string_from_utf8())
+                if reply.has("received"):
+                    credited=reply.received==7 and reply.coins==107 and reply.sender==net.account
+            if not sent and net.players.item_count>0:
+                net.players.select(0)
+                net.action("₵ Илгээх")
+                check(net.pay_dialog.visible,"payment confirmation opens")
+                net.amount.value=7
+                net.pay_dialog.get_ok_button().pressed.emit()
+                net.confirm_payment()
+                sent=true
+            if credited and net.coins==balance-7: break
+        check(credited and net.coins==balance-7,"Godot wallet sends seven coins once")
+        # Pump the second socket until the close handshake is complete.
+        peer.close()
+        deadline=Time.get_ticks_msec()+5000
+        while peer.get_ready_state()!=WebSocketPeer.STATE_CLOSED and Time.get_ticks_msec()<deadline:
+            peer.poll()
+            await get_tree().process_frame
+        check(peer.get_ready_state()==WebSocketPeer.STATE_CLOSED,"payment recipient disconnects cleanly")
         var samples := PackedVector2Array()
         for i in 3840: samples.append(Vector2(0.5,0.5))
         var decoded:PackedVector2Array = net.voice.decode(net.voice.encode(samples))
         check(decoded.size()==640 and absf(decoded[0].x-0.5)<0.001 and net.voice.decode("bad").is_empty(),"voice resample and reject invalid frames")
         net.action("Cloud save")
-        for i in range(90):
+        deadline=Time.get_ticks_msec()+5000
+        while Time.get_ticks_msec()<deadline:
             await get_tree().process_frame
             if net.revision > 0: break
         w.life.cash = 1
         c.data.model = 0
         net.action("Cloud load")
-        for i in range(90):
+        deadline=Time.get_ticks_msec()+5000
+        while Time.get_ticks_msec()<deadline:
             await get_tree().process_frame
             if not net.syncing: break
         check(w.life.cash == 17000 and c.data.model == 3, "Godot cloud round trip")

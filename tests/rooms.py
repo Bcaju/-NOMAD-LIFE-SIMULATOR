@@ -95,6 +95,21 @@ async def test():
     assert (await receive(a, "coins"))["coins"] == 165
     assert (await receive(b, "coins"))["coins"] == 65
     print("PASS room gift conserves coins")
+    ticket = again["pay_ticket"]
+    for who, amount in [(first["me"], 5), ("absent", 1), (second["me"], True),
+                        (second["me"], 0), (second["me"], -2), (second["me"], 2.5),
+                        (second["me"], 1001), (second["me"], 166)]:
+        await send(a, op="pay", to=who, amount=amount, ticket=ticket)
+        rejected = await receive(a, "error")
+        ticket = rejected["pay_ticket"]
+    order = dict(op="pay", to=second["me"], amount=17, ticket=ticket)
+    await send(a, **order)
+    await send(a, **order)
+    paid = await receive(a, "paid")
+    got = await receive(b, "received")
+    assert paid["coins"] == 148 and got["coins"] == 82 and got["sender"] == first["me"]
+    assert (await receive(a, "error"))["coins"] == 148
+    print("PASS room payment validation, receipts and duplicate prevention")
     print("PASS truck title sale, co-op and ranking")
     await send(a, op="feed")
     assert (await receive(b,"ranch"))["ranch"]["feed"] == 1
@@ -107,6 +122,8 @@ async def test():
     await asyncio.gather(*(w.close() for w in [a, b] + [x[0] for x in others]))
     await asyncio.sleep(0.2)
     a, saved = await join(room,first["token"])
+    await send(a, **order)
+    assert (await receive(a, "error"))["coins"] == saved["coins"] == 143
     assert saved["ranch"] == dict(herd=3,feed=0,revenue=15)
     await a.close()
     public, profile = await join("MONGOLIA")

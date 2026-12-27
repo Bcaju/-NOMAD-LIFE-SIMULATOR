@@ -19,6 +19,23 @@ var players := OptionButton.new()
 var remote := {}
 var account := ""
 var revision := 0
+var pay_ticket:=""
+var pay_to:=""
+var coins:=0
+var pay_dialog:=ConfirmationDialog.new()
+var amount:=SpinBox.new()
+
+func confirm_payment() -> void:
+    amount.apply()
+    if pay_ticket.is_empty() or pay_to not in members or pay_to==account or coins<amount.value:
+        log_line.text="Хүлээн авагч, үлдэгдлээ шалгана уу"
+        return
+    if socket.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
+    var order:={"op":"pay","ticket":pay_ticket,"to":pay_to,"amount":int(amount.value)}
+    if socket.send_text(JSON.stringify(order))==OK:
+        pay_ticket=""
+        log_line.text="Шилжүүлж байна…"
+
 var connected := false
 var authenticating := false
 var timer := 0.0
@@ -94,6 +111,16 @@ func setup(parent) -> void:
     identity.load("user://online.cfg")
     endpoint.text = identity.get_value("connection","last",DEFAULT_SERVER)
     add_child(voice)
+    add_child(pay_dialog)
+    pay_dialog.title="Зоос шилжүүлэх"
+    pay_dialog.ok_button_text="Шилжүүлэх"
+    pay_dialog.cancel_button_text="Буцах"
+    pay_dialog.confirmed.connect(confirm_payment)
+    amount.min_value=1
+    amount.max_value=1000
+    amount.prefix="₵"
+    amount.custom_minimum_size=Vector2(205,46)
+    pay_dialog.add_child(amount)
     transfer.placeholder_text = "Шилжүүлэх код • 120 сек"
     transfer.max_length = 20
     transfer.secret = true
@@ -124,7 +151,7 @@ func setup(parent) -> void:
         button.text = title
         tools.add_child(button)
         button.pressed.connect(action.bind(title))
-    for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"],["List car","Buy ₵50","Co-op wool","Rank"],["Feed ₵5","Sheep ₵25","Produce","Copy code","Gift ₵10"]]:
+    for titles in [["Connect","Leave","Send","Add friend"],["Offer wool","Buy ₵10","Cloud save","Cloud load"],["List car","Buy ₵50","Co-op wool","Rank"],["Feed ₵5","Sheep ₵25","Produce","Copy code","₵ Илгээх"]]:
         var row := HBoxContainer.new()
         add_child(row)
         for title in titles:
@@ -232,6 +259,15 @@ func action(title: String) -> void:
         return
     if account.is_empty(): return
     match title:
+        "₵ Илгээх":
+            if pay_ticket.is_empty() or players.selected<0 or coins<1:
+                log_line.text="Тоглогч, сервер болон үлдэгдлээ шалгана уу"
+                return
+            pay_to=players.get_item_text(players.selected)
+            pay_dialog.title="%s  •  Үлдэгдэл ₵%d"%[pay_to,coins]
+            amount.max_value=mini(1000,coins)
+            amount.value=mini(10,coins)
+            pay_dialog.popup_centered(Vector2i(370,155))
         "Feed ₵5": send({"op":"feed"})
         "Sheep ₵25": send({"op":"expand"})
         "Produce": send({"op":"produce"})
@@ -255,10 +291,14 @@ func action(title: String) -> void:
             send({"op":"load"})
         _:
             if players.selected < 0: return
-            var op = {"Gift ₵10":"gift","List car":"list_car","Buy ₵50":"buy_car","Add friend":"friend","Offer wool":"offer","Buy ₵10":"buy"}[title]
+            var op = {"List car":"list_car","Buy ₵50":"buy_car","Add friend":"friend","Offer wool":"offer","Buy ₵10":"buy"}[title]
             send({"op":op,"to":players.get_item_text(players.selected)})
 
 func disconnect_room() -> void:
+    pay_ticket=""
+    pay_to=""
+    coins=0
+    pay_dialog.hide()
     login_grant = ""
     connected = false
     syncing = false
@@ -321,6 +361,10 @@ func receive(msg: Dictionary) -> void:
         identity.set_value(server.sha256_text(), "google_token" if google_mode else "token", msg.token)
         if identity.save("user://online.cfg") != OK: log_line.text = "Account storage failed"
     if msg.has("revision"): revision = int(msg.revision)
+    if msg.has("pay_ticket"): pay_ticket=msg.pay_ticket
+    if msg.has("paid"): log_line.text="%s рүү ₵%d шилжүүллээ"%[msg.to,msg.paid]
+    if msg.has("received"): log_line.text="%s-ээс ₵%d ирлээ"%[msg.sender,msg.received]
+    if msg.has("coins"): coins=int(msg.coins)
     if msg.has("coins"): status.text = "%s • ₵%d • Wool %d • Trucks %d • Friends %s" % [account,msg.coins,msg.wool,msg.get("trucks",0),str(friends)]
     if msg.has("ranch"):
         log_line.text = "Team • Sheep %d • Feed %d • Sales ₵%d" % [msg.ranch.herd,msg.ranch.feed,msg.ranch.revenue]

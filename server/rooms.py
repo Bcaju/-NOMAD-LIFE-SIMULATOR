@@ -84,6 +84,19 @@ def wallet(uid):
     return dict(coins=coins, wool=wool, trucks=trucks)
 
 
+def pay_coins(sender, recipient, amount):
+    """Commit both wallet changes together, including legacy fixed gifts."""
+    with db:
+        debit = db.execute("UPDATE players SET coins=coins-? WHERE id=? AND coins>=?",
+                           (amount, sender, amount))
+        if not debit.rowcount:
+            return False
+        credit = db.execute("UPDATE players SET coins=coins+? WHERE id=?", (amount, recipient))
+        if credit.rowcount != 1:
+            raise RuntimeError("Missing recipient")
+    return True
+
+
 def trade(buyer, seller):
     with db:
         if buyer == seller or wallet(buyer)["coins"] < 10 or wallet(seller)["wool"] < 1:
@@ -167,7 +180,9 @@ async def session(ws):
         active[uid] = offers
         friends = [r[0] for r in db.execute("SELECT friend FROM friends WHERE owner=?", (uid,))]
         rev = db.execute("SELECT revision FROM players WHERE id=?", (uid,)).fetchone()[0]
-        await send(ws, me=uid, token=token, room=code, friends=friends, revision=rev, ranch=ranch(code), **wallet(uid))
+        # Bound to this authenticated socket. Reconnecting invalidates all prior tickets.
+        pay_ticket = secrets.token_hex(16)
+        await send(ws, me=uid, token=token, pay_ticket=pay_ticket, room=code, friends=friends, revision=rev, ranch=ranch(code), **wallet(uid))
         await broadcast(room, members=list(room))
         start = time.monotonic()
         count = 0
@@ -184,6 +199,26 @@ async def session(ws):
                 return
             op = msg.get("op")
             other = msg.get("to")
+            if op == "pay":
+                if msg.get("ticket") != pay_ticket:
+                    await send(ws, error="Expired payment", pay_ticket=pay_ticket, **wallet(uid))
+                    continue
+                # Consume before any await, even on rejection, so a declined
+                # payment cannot be replayed after a later balance increase.
+                pay_ticket = secrets.token_hex(16)
+                amount = msg.get("amount")
+                peer = room.get(other) if isinstance(other, str) else None
+                if peer is None or other == uid:
+                    await send(ws, error="Select another player in this room", pay_ticket=pay_ticket)
+                elif type(amount) not in (int, float) or not 1 <= amount <= 1000 or int(amount) != amount:
+                    await send(ws, error="Use 1–1000 whole coins", pay_ticket=pay_ticket)
+                elif not pay_coins(uid, other, int(amount)):
+                    await send(ws, error="Not enough coins", pay_ticket=pay_ticket)
+                else:
+                    await send(ws, paid=int(amount), to=other, pay_ticket=pay_ticket, **wallet(uid))
+                    if room.get(other) is peer:
+                        await send(peer, received=int(amount), sender=uid, **wallet(other))
+                continue
             if op == "transfer":
                 await send(ws, transfer=issue_transfer(uid))
             elif op == "voice":
@@ -280,11 +315,7 @@ async def session(ws):
                     await send(ws, **wallet(uid))
             elif isinstance(other, str) and other != uid and other in room:
                 if op == "gift":
-                    with db:
-                        debit = db.execute("UPDATE players SET coins=coins-10 WHERE id=? AND coins>=10", (uid,))
-                        if debit.rowcount:
-                            db.execute("UPDATE players SET coins=coins+10 WHERE id=?", (other,))
-                    if not debit.rowcount:
+                    if not pay_coins(uid, other, 10):
                         await send(ws, error="Need 10 coins")
                     else:
                         await send(ws, **wallet(uid))

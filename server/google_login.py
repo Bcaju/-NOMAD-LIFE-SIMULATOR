@@ -6,9 +6,6 @@ import os
 import secrets
 from urllib.parse import urlencode, urlsplit, parse_qs
 
-import requests
-from google.auth.transport.requests import Request
-from google.oauth2.id_token import verify_oauth2_token
 
 CLIENT = os.getenv("GOOGLE_CLIENT_ID")
 SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
@@ -16,6 +13,10 @@ CALLBACK = os.getenv("GOOGLE_REDIRECT_URI", "")
 
 
 def exchange(code, nonce):
+    import requests
+    from google.auth.transport.requests import Request
+    from google.oauth2.id_token import verify_oauth2_token
+
     response = requests.post("https://oauth2.googleapis.com/token", timeout=8, data={
         "client_id": CLIENT, "client_secret": SECRET, "code": code,
         "redirect_uri": CALLBACK, "grant_type": "authorization_code"})

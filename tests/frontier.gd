@@ -70,6 +70,27 @@ func _ready() -> void:
     w.climate()
     check(w.storm and v.weather_grip < 0.58, "winter storm")
     check(w.online.endpoint.text == "wss://nomad-life-server.onrender.com" and not w.online.connected, "Render preset stays offline until requested")
+    var link=w.online
+    link.account="guest"
+    link.receive({"player":"host","p":[1.0,2.0,3.0,0.0],"foot":true})
+    check(link.remote.host.get_node("Walker").visible and not link.remote.host.get_node("Vehicle").visible,"remote pedestrian")
+    link.receive({"player":"host","p":[1.0,2.0,3.0,0.0]})
+    w.rider.set_walking(true)
+    link.team_event({"kind":"ride","leader":"host","partner":"guest"})
+    link._physics_process(0.02)
+    check(w.rider.seated and w.rider.position.distance_to(Vector3(1,2,3))<0.01,"passenger follows host")
+    link.team_event({"kind":"","leader":"host","partner":"guest"})
+    check(not w.rider.seated and w.rider.walking,"passenger exits on foot")
+    w.rider.set_walking(false)
+    link.remote.host.position=v.position+Vector3.RIGHT*7
+    link.team_event({"kind":"tow","leader":"host","partner":"guest"})
+    link._physics_process(0.02)
+    check(link.props.get_child_count()==1 and link.props.get_child(0).visible,"tow line")
+    link.end_team()
+    link.team_event({"kind":"herd","leader":"host","partner":"guest","flock":[1,3],"goal":[1,33]})
+    check(link.props.get_child_count()==4,"shared flock and pasture")
+    link.disconnect_room()
+    check(link.props.get_child_count()==0 and link.team.is_empty(),"team disconnect cleanup")
     if OS.get_environment("PORT") == "18765":
         var net = w.online
         net.endpoint.text = "ws://127.0.0.1:18765"

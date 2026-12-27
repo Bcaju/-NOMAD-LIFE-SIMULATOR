@@ -3,6 +3,7 @@ extends CharacterBody3D
 var car
 var camera := Camera3D.new()
 var walking := false
+var seated:=false
 var first_person := false
 var mounted := false
 var horse := Node3D.new()
@@ -70,6 +71,7 @@ func setup(world, layer: CanvasLayer) -> void:
     set_walking(false)
 
 func set_view(first:bool) -> void:
+    if seated: return
     first_person=first
     body.visible=not first
     camera.position=Vector3(0,1.61+(0.68 if mounted else 0.0),-0.18) if first else Vector3(0,4 if mounted else 3,5)
@@ -108,6 +110,7 @@ func set_walking(value: bool) -> void:
         car.get_node("Camera").resume_driving()
 
 func toggle() -> String:
+    if seated: return "Хамтралыг цуцална уу"
     if walking:
         if global_position.distance_to(car.global_position) > 4 or mounted:
             return "Dismount and stand beside vehicle"
@@ -149,7 +152,7 @@ func travel_speed(running: bool) -> float:
     return 7.5 if running else 4.5
 
 func _physics_process(delta: float) -> void:
-    if not walking or locked or get_viewport().gui_get_focus_owner() is LineEdit:
+    if seated or not walking or locked or get_viewport().gui_get_focus_owner() is LineEdit:
         return
     heading += (held(0, KEY_A) - held(3, KEY_D)) * delta * 2.3
     rotation.y = heading
@@ -181,7 +184,7 @@ func _physics_process(delta: float) -> void:
         velocity = Vector3.ZERO
 
 func _unhandled_input(event: InputEvent) -> void:
-    if not walking or locked: return
+    if seated or not walking or locked: return
     if event is InputEventScreenTouch:
         if event.pressed and event.position.x>get_viewport().get_visible_rect().size.x*0.34 and look_id==-1:
             look_id = event.index

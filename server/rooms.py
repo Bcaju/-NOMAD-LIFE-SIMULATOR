@@ -8,6 +8,7 @@ import os
 import secrets
 import google_login
 import pairing
+import teams
 from storage import SCHEMA, open_store
 import time
 from websockets.asyncio.server import serve
@@ -184,9 +185,12 @@ async def session(ws):
         pay_ticket = secrets.token_hex(16)
         await send(ws, me=uid, token=token, pay_ticket=pay_ticket, room=code, friends=friends, revision=rev, ranch=ranch(code), **wallet(uid))
         await broadcast(room, members=list(room))
+        for member in list(room):
+            pair = teams.pairs.get(member)
+            if pair and pair["leader"] == member:
+                await send(ws, team=pair)
         start = time.monotonic()
         count = 0
-        previous = None
         voice_at = 0.0
         async for raw in ws:
             if time.monotonic() - start >= 1:
@@ -199,6 +203,26 @@ async def session(ws):
                 return
             op = msg.get("op")
             other = msg.get("to")
+            if op == "invite":
+                error = teams.request(uid, room, msg)
+                if error:
+                    await send(ws, error=error)
+                else:
+                    await send(room[other], invite=uid, kind=msg["kind"])
+                continue
+            if op == "accept":
+                pair = teams.accept(uid, room, msg)
+                if pair:
+                    await broadcast(room, team=pair)
+                else:
+                    await send(ws, error="Invitation expired or players moved")
+                continue
+            if op == "unpair":
+                teams.invites.pop(uid, None)
+                event = teams.leave(uid, "Team ended")
+                if event:
+                    await broadcast(room, team=event)
+                continue
             if op == "pay":
                 if msg.get("ticket") != pay_ticket:
                     await send(ws, error="Expired payment", pay_ticket=pay_ticket, **wallet(uid))
@@ -246,11 +270,19 @@ async def session(ws):
                 if isinstance(p, list) and len(p) == 4 and all(
                     type(x) in (float, int) and -10100 <= x <= (16100 if i == 2 else 10100) and math.isfinite(x) for i, x in enumerate(p)):
                     now = time.monotonic()
-                    if previous and math.dist(previous[0], p[:3]) > 25 + 90*(now-previous[1]):
+                    previous = teams.poses.get(uid)
+                    pair = teams.pairs.get(uid)
+                    if pair and pair["kind"] == "ride" and uid == pair["partner"]:
+                        continue
+                    if previous and math.dist(previous[0][:3], p[:3]) > 25 + 90*(now-previous[1]):
                         await send(ws, error="Movement rejected")
                         continue
-                    previous = (p[:3], now)
-                    await broadcast(room, player=uid, p=p, job=role)
+                    speed = math.dist(previous[0][:3], p[:3])/max(0.05, now-previous[1]) if previous else 0
+                    mode = "foot" if msg.get("foot") is True else "car"
+                    event = teams.move(uid, p, mode, speed, now)
+                    if event:
+                        await broadcast(room, team=event)
+                    await broadcast(room, player=uid, p=p, job=role, foot=mode=="foot")
             elif op in ("feed", "expand", "produce"):
                 cost = {"feed": 5, "expand": 25, "produce": 0}[op]
                 if wallet(uid)["coins"] < cost:
@@ -366,7 +398,14 @@ async def session(ws):
                 coops[code].remove(uid)
                 with db:
                     db.execute("UPDATE players SET wool=wool+1 WHERE id=?", (uid,))
+            event = teams.leave(uid, "Partner disconnected")
+            teams.poses.pop(uid, None)
+            for name, pending in list(teams.invites.items()):
+                if uid in (name, pending[0]):
+                    teams.invites.pop(name)
             del rooms[code][uid]
+            if event:
+                await broadcast(room, team=event)
             for pending in active.values():
                 pending.discard(uid)
             if rooms[code]:

@@ -146,6 +146,41 @@ async def test():
     print("PASS public lobby, single-use device transfer and token rotation")
     print("PASS team ranch persistence and movement rejection")
     print("PASS 32 clients, capacity, chat, poses, friends, trade, cloud conflict and reconnect")
+    driver, left = await join()
+    guest, right = await join(left["room"])
+    a_id, b_id = left["me"], right["me"]
+    await send(driver, op="pose", p=[0,0,0,0])
+    await receive(guest, "p")
+    await send(guest, op="pose", p=[2,0,0,0], foot=True)
+    await receive(driver, "p")
+    await send(guest, op="accept", **{"from":a_id, "kind":"ride"})
+    assert "expired" in (await receive(guest,"error"))["error"]
+    await send(driver, op="invite", to=b_id, kind="ride")
+    assert (await receive(guest,"invite"))["invite"] == a_id
+    await send(guest, op="accept", **{"from":a_id, "kind":"ride"})
+    assert (await receive(driver,"team"))["team"]["partner"] == b_id
+    assert (await receive(guest,"team"))["team"]["kind"] == "ride"
+    await send(driver, op="unpair")
+    for peer in (guest, driver):
+        assert (await receive(peer,"team"))["team"]["kind"] == ""
+    await send(guest, op="pose", p=[2,0,0,0])
+    await receive(driver, "p")
+    for kind in ("tow","herd"):
+        await send(driver, op="invite", to=b_id, kind=kind)
+        assert (await receive(guest,"invite"))["kind"] == kind
+        await send(guest, op="accept", **{"from":a_id, "kind":kind})
+        for peer in (guest,driver):
+            assert (await receive(peer,"team"))["team"]["kind"] == kind
+        if kind=="tow":
+            await send(guest, op="unpair")
+            for peer in (guest,driver): await receive(peer,"team")
+    await asyncio.sleep(.1)
+    await send(driver, op="pose", p=[0,0,0,0])
+    assert (await receive(guest,"team"))["team"]["flock"][1]>4
+    await driver.close()
+    assert (await receive(guest,"team"))["team"]["reason"] == "Partner disconnected"
+    await guest.close()
+    print("PASS paired ride consent, tow release, joint herding and disconnect")
 
 
 asyncio.run(test())

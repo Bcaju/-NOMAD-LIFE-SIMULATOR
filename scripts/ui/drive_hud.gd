@@ -384,7 +384,9 @@ func perform(action:String) -> void:
             w.tell(action+" • "+title("Trial"))
     else:
         match action:
-            "Exit": w.choose("Exit / Enter")
+            "Exit":
+                if w.rider.seated: w.online.team_action(3)
+                else: w.choose("Exit / Enter")
             "Camera":
                 if w.rider.walking: w.rider.set_view(not w.rider.first_person)
                 else: car.get_node("Camera").next_mode()
@@ -444,17 +446,17 @@ func refresh() -> void:
     w.map.visible = w.map.expanded or not last_open and not w.household.inside
     mobile.blocked = last_open or walking
     if mobile.blocked: mobile.clear_controls()
-    w.rider.locked = last_open or w.household.inside
+    w.rider.locked = last_open or w.household.inside or w.rider.seated
     w.rider.joystick.visible = walking and not w.rider.locked
     car.get_node("HUD").hide()
     car.actions.hide()
     car.get_node("Camera").camera_button.hide()
     w.layer.get_node("WalkActions").hide()
-    camera.visible = not w.household.inside
+    camera.visible = not w.household.inside and not w.rider.seated
     camera.text = ("3P" if w.rider.first_person else "1P") if walking else ""
-    enter.text = title("Enter" if walking else "Exit")
+    enter.text = title("Enter" if walking and not w.rider.seated else "Exit")
     var context:String=w.journey.context()
-    nearby.visible=context!="" and w.actor_speed()<0.55 and (walking or context=="Supplies") and not w.household.inside
+    nearby.visible=not w.rider.seated and context!="" and w.actor_speed()<0.55 and (walking or context=="Supplies") and not w.household.inside
     nearby.text=title(context)
     if context=="Ride": nearby.text="Сум руу • 2 цаг" if w.household.near("Plot",32) else "Гэр рүү • 2 цаг"
     if context=="Key": nearby.text="Түгжээ тайлах" if w.journey.locked() else "Машин түгжих"

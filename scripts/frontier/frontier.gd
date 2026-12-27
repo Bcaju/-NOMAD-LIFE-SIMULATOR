@@ -184,6 +184,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
                 if not rider.walking: super(event)
 
 func choose(action: String) -> void:
+    if rider.seated and action in ["Exit / Enter","Horse"]:
+        online.team_action(3)
+        return
     if action == "GPS":
         menu.get_child(0).get_child(1).current_tab = 0
         menu.hide()

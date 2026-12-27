@@ -131,6 +131,7 @@ func translate_menu() -> void:
             option("Даалгавар" if mn else "Missions",navigate.bind("jobs"))
             option("Монгол   /   English",switch_language)
         "mode":
+            option("Ихтамир • LC80 туршилт" if mn else "Ikhtamir • LC80 demo",play.bind("ikhtamir","Town"))
             var saved := FileAccess.file_exists(SLOTS.career)
             option(("Малчин" if mn else "Career")+("   •   ₮10,000" if not saved else "   •   ↻"),select_slot.bind("career"),true)
             option("Чөлөөт аялал" if mn else "Free ride",navigate.bind("spawn"))

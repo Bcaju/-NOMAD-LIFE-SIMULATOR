@@ -1,5 +1,6 @@
 extends "res://scripts/steppe/v6.gd"
 
+var ikhtamir
 var journey
 var pasture=preload("res://scripts/steppe/pasture.gd").new()
 var progress
@@ -210,6 +211,7 @@ func use(key: String) -> void:
 
 func _process(delta: float) -> void:
     super(delta)
+    if ikhtamir: ikhtamir.tick()
     journey.update()
     progress.tick(delta)
     if progress.d.mode==1 and progress.d.quest<60 and not find_sheep and progress.challenge=="" and notice_time<=0:
@@ -240,9 +242,12 @@ func launch_from_menu(request:Dictionary) -> void:
     journey.can_save = false
     life.unlimited = true
     career.data.fleet = (1<<career.FLEET.size())-1
-    career.data.model = request.model
+    career.data.model = 1 if request.kind=="ikhtamir" else request.model
     career.apply_car()
     household.s.female = get_tree().get_meta("avatar_female",false)
+    if request.kind=="ikhtamir":
+        ikhtamir=preload("res://scripts/steppe/ikhtamir.gd").new(self)
+        return
     if request.kind=="online":
         choose("Menu")
         online.get_parent().current_tab = online.get_index()

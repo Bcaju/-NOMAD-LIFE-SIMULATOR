@@ -307,6 +307,7 @@ func ride_route() -> String:
     return "Сумын төв • 2 цаг" if to_town else "Гэр • 2 цаг"
 
 func context() -> String:
+    if w.ikhtamir and w.ikhtamir.at_pump(): return "DemoFuel"
     if w.household.inside: return "Horse"
     if w.rider.mounted and (w.household.near("Plot",32) or w.household.near("Town",55)): return "Ride"
     if w.household.near("Fuel",10) or near_barn(): return "Supplies"

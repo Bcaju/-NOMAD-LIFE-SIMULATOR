@@ -1,0 +1,91 @@
+extends RefCounted
+
+# A short, replayable route on the existing valley terrain, not surveyed coordinates.
+const CAMP:=Vector2(-457,110)
+const FORD:=Vector2(-348.3,90)
+enum Stage { PUMP, EAST, WATER, WEST, HOME, DONE }
+var stage:=Stage.PUMP
+var previous:Vector2
+var w
+
+func _init(world) -> void:
+    w=world
+    w.life.unlimited=false
+    w.life.cash=10000
+    w.career.data.camp=true
+    w.career.data.land=true
+    w.career.data.fleet=2
+    w.household.s.Barn=true
+    var car=w.vehicle
+    car.position=w.ground(w.career.SITES.Town)+Vector3.UP*0.75
+    car.rotation.y=car.position.direction_to(w.ground(w.career.SITES.Fuel)).signed_angle_to(Vector3.BACK,Vector3.DOWN)
+    car.condition.fuel=12.0
+    previous=position()
+    guide()
+
+func position() -> Vector2:
+    var p:Vector3=w.vehicle.position
+    return Vector2(p.x,p.z)
+
+func at_pump() -> bool:
+    return stage==Stage.PUMP and not w.rider.walking and w.career.data.model==1 and position().distance_to(w.career.SITES.Fuel)<10
+
+func buy() -> void:
+    if not at_pump(): return
+    var car=w.vehicle
+    if car.motor.running or w.actor_speed()>=0.5:
+        w.tell("Зогсоод хөдөлгүүрээ унтраана уу" if w.language=="mn" else "Stop and turn off the engine")
+        return
+    var before:float=car.condition.fuel
+    w.career.pump_price=w.household.fuel_price()
+    var result:String=w.career.perform("Fuel",position(),w.actor_speed(),false)
+    if car.condition.fuel<=before:
+        w.tell(result)
+        return
+    stage=Stage.EAST
+    guide()
+    w.tell("+%.1f L  •  −₮%d"%[car.condition.fuel-before,w.career.pump_price])
+
+func guide() -> void:
+    if stage==Stage.DONE:
+        w.gps=false
+        w.tell("Малчин айлд хүрлээ" if w.language=="mn" else "Herders' camp reached")
+        return
+    var key:String=["Fuel","Ford","Ford","Ford","Plot"][stage]
+    if key=="Ford":
+        w.career.SITES.Ford=FORD+Vector2([0,12,0,-12][stage],0)
+    w.career.target=key
+    w.gps=true
+    w.map.title=key
+    w.map.destination=w.career.SITES[key]
+    w.map.queue_redraw()
+
+func hint() -> String:
+    if w.career.data.model!=1: return "LC 80"
+    if w.language=="mn":
+        return ["ШТС • 20 л авах","Гарам • Зүүн эрэг","Гол гатлах","Баруун эрэг","Айлд очиж зогсох","Аялал дууслаа"][stage]
+    return ["Fuel • Buy 20 L","Ford • East bank","Cross the river","West bank","Park at camp","Trip complete"][stage]
+
+func tick() -> void:
+    if stage==Stage.DONE: return
+    var p:=position()
+    var old:=stage
+    var driving:bool=not w.rider.walking and w.career.data.model==1
+    if stage in [Stage.WATER,Stage.WEST] and (not driving or p.distance_to(previous)>10 or absf(p.y-FORD.y)>10):
+        stage=Stage.EAST
+    previous=p
+    if not driving:
+        if stage!=old: guide()
+        return
+    match stage:
+        Stage.EAST:
+            if p.distance_to(FORD+Vector2(12,0))<7: stage=Stage.WATER
+        Stage.WATER:
+            if p.distance_to(FORD)<5 and w.vehicle.water_depth>0.05: stage=Stage.WEST
+            elif p.x<FORD.x-5: stage=Stage.EAST
+        Stage.WEST:
+            if p.x>FORD.x+5: stage=Stage.EAST
+            elif p.x<FORD.x-6 and w.vehicle.water_depth<0.05: stage=Stage.HOME
+        Stage.HOME:
+            if p.distance_to(CAMP)<16 and w.actor_speed()<0.5: stage=Stage.DONE
+    if stage!=old: guide()

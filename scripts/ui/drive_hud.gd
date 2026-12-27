@@ -308,6 +308,9 @@ func perform(action:String) -> void:
     if action=="Context":
         action=w.journey.context()
         if action=="": return
+    if action=="DemoFuel" and w.ikhtamir:
+        w.ikhtamir.buy()
+        return
     if action in ["20 L","40 L"]:
         can_index=int(action=="40 L")
         show_page("Supplies")
@@ -457,8 +460,9 @@ func refresh() -> void:
     camera.text = ("3P" if w.rider.first_person else "1P") if walking else ""
     enter.text = title("Enter" if walking and not w.rider.seated else "Exit")
     var context:String=w.journey.context()
-    nearby.visible=not w.rider.seated and context!="" and w.actor_speed()<0.55 and (walking or context=="Supplies") and not w.household.inside
+    nearby.visible=not w.rider.seated and context!="" and w.actor_speed()<0.55 and (walking or context in ["Supplies","DemoFuel"]) and not w.household.inside
     nearby.text=title(context)
+    if context=="DemoFuel": nearby.text="20 L • ₮%d"%w.household.fuel_price()
     if context=="Ride": nearby.text="Сум руу • 2 цаг" if w.household.near("Plot",32) else "Гэр рүү • 2 цаг"
     if context=="Key": nearby.text="Түгжээ тайлах" if w.journey.locked() else "Машин түгжих"
     if context=="Milk run": nearby.text="Сүү хүргэх" if w.journey.delivery else "Сүү авах  •  ₮2500"
@@ -488,6 +492,9 @@ func refresh() -> void:
     if w.journey.relief!="" and w.notice_time<=0: route.text="80 кг  •  Цэс → Ажил → Ачаа хүргэх"
     if w.journey.mode=="free" and w.notice_time<=0: route.text="Free Mode   •   ∞"
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
+    if w.ikhtamir and w.notice_time<=0:
+        route.show()
+        route.text=w.ikhtamir.hint()
     if not walking and w.notice_time<=0:
         if car.transmission.flat>=0 and w.career.data.model!=5:
             var corner:String=["FL","FR","RL","RR"][car.transmission.flat]

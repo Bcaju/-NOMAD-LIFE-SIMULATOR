@@ -684,6 +684,15 @@ func _ready() -> void:
     v.motor.stop_engine()
     line._physics_process(0.02)
     check(not line.cable.visible and line.remaining==0,"winch stops with engine")
+    v.linear_velocity=Vector3.ZERO
+    v.dry_bank=v.global_position+Vector3.RIGHT*8
+    v.water_depth=1.0
+    v.condition.tick_ford(2,1,0,true)
+    check(v.condition.water_stall,"deep water blocks restart")
+    w.get_node("VehicleRecovery").recover_vehicle()
+    check(is_equal_approx(v.global_position.x,v.dry_bank.x),"recover flooded car on last dry bank")
+    v.condition.tick_ford(4,0,0,false)
+    check(not v.condition.water_stall,"engine dries on bank")
     w.queue_free()
     for frame in 5: await get_tree().process_frame
     if gallery:

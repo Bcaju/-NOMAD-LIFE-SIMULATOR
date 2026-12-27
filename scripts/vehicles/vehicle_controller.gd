@@ -15,6 +15,7 @@ var road_ice:=0.0
 var road_snow := 0.0
 var road_wet := 0.0
 var water_depth := 0.0
+var dry_bank := Vector3.INF
 var weather_grip := 1.0
 var actions: CanvasLayer
 var transmission = preload("res://scripts/realism/drivetrain.gd").new()
@@ -267,6 +268,8 @@ func _physics_process(delta: float) -> void:
         delta, wheel_rpm * range_ratio
     )
 
+    update_surface_physics()
+    condition.tick_ford(delta,water_depth,linear_velocity.length(),motor.running)
     condition.tick(delta, motor.running, gas, motor.rpm, linear_velocity.length() * 3.6)
     if not condition.can_run():
         motor.stop_engine()
@@ -381,7 +384,6 @@ func _physics_process(delta: float) -> void:
 
     for i in range(signal_lamps.size()):
         signal_lamps[i].visible = (indicator == 3 or indicator == i % 2 + 1) and Time.get_ticks_msec() % 1000 < 500
-    update_surface_physics()
     if aids.anti_roll: apply_anti_roll()
     hud_timer -= delta
     if hud_timer <= 0.0:
@@ -537,6 +539,8 @@ func update_surface_physics() -> void:
         resistance += SurfaceProfile.RESISTANCE[kind]
         counts[kind] += 1
         grounded += 1
+    if grounded==4 and water_depth<=0.001 and global_basis.y.y>0.85:
+        dry_bank=global_position
     surface_name = "AIR"
     if grounded == 0:
         return

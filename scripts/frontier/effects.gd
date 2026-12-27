@@ -110,7 +110,12 @@ func update(world, detailed: bool) -> void:
     var wet:bool = car.water_depth>0.025
     var snow:bool = car.road_snow>0.6 and not wet
     dust.albedo_color=Color(0.88,0.94,1.0,0.62) if snow else Color(0.65,0.51,0.33,0.38)
-    spray.position = p - car.basis.z * 1.5
+    var speed:float=car.linear_velocity.length()
+    var wake:float=smoothstep(0.0,0.45,car.water_depth)*smoothstep(0.0,12.0,speed)
+    var travel:float=signf(car.linear_velocity.dot(car.basis.z))
+    spray.position = p - car.basis.z * (1.5*travel if wet else 1.5)
+    spray.initial_velocity_max=4.0+3.0*wake
+    spray.direction=(Vector3.UP-car.basis.z*travel*wake).normalized()
     var loose:bool=snow or not wet and car.surface_name in ["DIRT","SAND"] and not preload("res://scripts/world/surfaces/surface_profile.gd").paved(p.x,p.z) and world.life.weather()==0
     spray.mesh.material=water if wet else (dust if loose else mud)
     spray.scale_amount_min=1.6 if loose else 0.5
@@ -127,6 +132,6 @@ func update(world, detailed: bool) -> void:
         else:
             previous[i] = Vector3.INF
     bike.visible = motorcycle
-    car.get_node("Visual").visible = not motorcycle and world.career.data.model not in ([1,2,3,4,6] if "drive_hud" in world else [3,4,6])
+    car.get_node("Visual").visible = not motorcycle and world.career.data.model not in ([0,1,2,3,4,6] if "drive_hud" in world else [3,4,6])
     for wheel in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
         car.get_node(wheel + "/Mesh").visible = not motorcycle and not (world.career.data.model in [1,3,4] and "drive_hud" in world)

@@ -469,10 +469,13 @@ func refresh() -> void:
     if w.journey.mode=="career" and not w.journey.owns_car() and w.notice_time<=0: route.text="₮%d   •   Цэс → Гарааш"%w.life.cash
     if w.journey.delivery and w.notice_time<=0: route.text="Сум → Цэс → Ажил → Сүү хүргэх"
     if w.journey.relief!="" and w.notice_time<=0: route.text="80 кг  •  Цэс → Ажил → Ачаа хүргэх"
-    if not walking and w.vehicle.water_depth>0.05 and w.notice_time<=0: route.text="Усны гүн  %.2f м"%w.vehicle.water_depth
     if w.journey.mode=="free" and w.notice_time<=0: route.text="Free Mode   •   ∞"
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
     if not walking and w.notice_time<=0:
+        var ford:String=car.condition.ford_status(car.water_depth)
+        if ford!="":
+            route.text=ford
+            route.show()
         if recovery_line.remaining>0:
             route.text="%s   •   %.1f s"%[title("Winch"),recovery_line.remaining]
             route.show()

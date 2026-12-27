@@ -8,6 +8,47 @@ const METAL := Color("#aeb6bf")
 const LENS := Color("#cedfeb")
 const RED := Color("#bc2332")
 var surfaces := {}
+var door_faces:={"Door":{},"Passenger":{}}
+var hood_faces:={}
+var panels:Dictionary={}
+var hinges:Dictionary={}
+var original_hood:ArrayMesh
+var film:=ShaderMaterial.new()
+
+func sync_panels(garage:Dictionary) -> void:
+    sync_hatch(garage.Boot.rotation.x)
+    for key in panels:
+        var part:MeshInstance3D=panels[key]
+        var rot:Basis=garage[key].basis
+        if part.basis.is_equal_approx(rot): continue
+        var hinge:Vector3=hinges[key]
+        part.transform=Transform3D(rot,hinge-rot*hinge)
+
+# Keep every panel vertex in chassis coordinates for damage and road deposits.
+func block(center:Vector3,size:Vector3,col:Color) -> void:
+    for axis in [Vector3.RIGHT,Vector3.UP,Vector3.BACK]:
+        var u:=Vector3(axis.z,axis.x,axis.y)*size*0.5
+        var v:=Vector3(axis.y,axis.z,axis.x)*size*0.5
+        for sign_ in [-1,1]:
+            var n:Vector3=axis*sign_
+            var c:=center+n*size*0.5
+            quad(col,c-u-v,c+u-v,c+u+v,c-u+v,n)
+
+func cabin_and_motor() -> void:
+    block(Vector3(0,-0.31,0.36),Vector3(1.94,0.095,1.27),BLACK)
+    block(Vector3(0,0.245,0.99),Vector3(1.82,0.25,0.32),BLACK)
+    for side in [-1,1]:
+        var x:float=side*0.48
+        block(Vector3(x,-0.12,0.21),Vector3(0.59,0.16,0.55),GLASS)
+        block(Vector3(x,0.19,-0.054),Vector3(0.56,0.63,0.126),BLACK)
+        block(Vector3(x,0.61,-0.054),Vector3(0.31,0.18,0.13),BLACK)
+    block(Vector3(0,0.008,1.75),Vector3(1.51,0.09,0.94),BLACK)
+    block(Vector3(0.24,0.15,1.74),Vector3(0.63,0.19,0.59),BLACK)
+    block(Vector3(-0.36,0.14,1.78),Vector3(0.4,0.18,0.45),METAL)
+    for i in (4 if second_gen else 6):
+        block(Vector3(0.24,0.252,1.54+i*(0.11 if second_gen else 0.07)),Vector3(0.47,0.014,0.022),METAL)
+    block(Vector3(-0.11,0.218,1.81),Vector3(0.19,0.03,0.039),Color("#ee731b"))
+
 var hatch_surfaces := {}
 var hatch:MeshInstance3D
 var pivot:Vector3
@@ -109,12 +150,16 @@ func roof_row(i:int,s:float) -> Array:
         point(z,s*w*0.92,h+0.031),point(z,s*w*0.62,h+0.048),point(z,0,h+0.058)]
 
 func skin(s:float) -> void:
+    var shell:=surfaces
+    var door:Dictionary=door_faces["Door" if s>0 else "Passenger"]
     var prev := side_row(-2.27,s)
     for i in range(1,229):
         var z := lerpf(-2.27,2.28,i/228.0)
         var row := side_row(z,s)
+        if z> -0.15 and z<=0.92: surfaces=door
         for j in 4:
             quad(WHITE,prev[j],prev[j+1],row[j+1],row[j],Vector3(s,0.15,0))
+        surfaces=shell
         if absf(absf(z)-1.35)<0.47:
             var low_a := Vector3(s*0.69,-0.36,prev[0].z)
             var low_b := Vector3(s*0.69,-0.36,row[0].z)
@@ -131,6 +176,8 @@ func skin(s:float) -> void:
             if j==0 and i in range(3,12): color=BLACK
             var fixed:=surfaces
             if i<=4 and j>=4: surfaces=hatch_surfaces
+            elif i>=12 and j>=4: surfaces=hood_faces
+            elif i>=7 and i<=10 and j<=2: surfaces=door
             quad(color,a[j],a[j+1],b[j+1],b[j],Vector3(s,0.22,0) if j<3 else Vector3.UP)
             surfaces=fixed
     for i in [3,6,10]:
@@ -138,15 +185,17 @@ func skin(s:float) -> void:
         var offset := Vector3(s*0.009,0,0)
         var t := Vector3(0,0,0.042 if i==6 else 0.019)
         quad(BLACK,a[1]+offset-t,a[2]+offset-t,a[2]+offset+t,a[1]+offset+t,Vector3.RIGHT*s)
-    for z in [-0.91,0.11,1.02]:
+    for z in [-0.91,-0.15,0.92]:
         for j in 3:
             var a := side_row(z,s)
             var d := Vector3(s*0.004,0,0)
             var t := Vector3.BACK*0.007
             quad(BLACK,a[j+1]+d,a[j+2]+d,a[j+2]+d+t,a[j+1]+d+t,Vector3.RIGHT*s)
     for z in [-0.75,0.0]:
+        if z==0.0: surfaces=door
         oval(Vector3(s*1.024,belt(z)-0.083,z),Vector3(0.026,0.033,0.104),BLACK)
         oval(Vector3(s*1.044,belt(z)-0.077,z),Vector3(0.025,0.024,0.108),WHITE)
+    surfaces=shell
     # Rolled arch lips and rocker joint follow each wheel opening.
     for axle in [-1.35,1.35]:
         for step in 18:
@@ -157,6 +206,9 @@ func skin(s:float) -> void:
                 var z:float=axle+cos(pair[0])*pair[1]
                 corners.append(Vector3(s*(width(z)+0.004),-0.16+sin(pair[0])*pair[1],z))
             quad(WHITE,corners[0],corners[1],corners[2],corners[3],Vector3.RIGHT*s)
+    surfaces=door
+    block(Vector3(s*0.977,0.019,0.36),Vector3(0.061,0.58,0.961),BLACK)
+    block(Vector3(s*0.922,0.144,0.36),Vector3(0.066,0.047,0.42),METAL)
     oval(Vector3(s*1.015,0.489,0.879),Vector3(0.087,0.067,0.065),BLACK)
     var cap=preload("res://scripts/vehicles/mirror_cap.gd")
     var mount:=Vector3(s*1.121,0.56,0.883)
@@ -167,6 +219,7 @@ func skin(s:float) -> void:
         var c:Vector3=mount+cap.POINTS[cap.INDEX[i+2]]*dims
         face(WHITE,a,b,c,(a+b+c)/3-mount)
     oval(Vector3(s*1.123,0.555,0.826),Vector3(0.115,0.06,0.054),GLASS)
+    surfaces=shell
 
 func oval(p:Vector3,r:Vector3,col:Color) -> void:
     for i in 8:
@@ -266,6 +319,7 @@ func end_panel(front:bool,s:float) -> void:
 
 func build(car:Node3D,older:=false) -> void:
     second_gen=older
+    film.shader=preload("res://scripts/vehicles/road_film.gdshader")
     for s in [-1,1]:
         skin(s)
         end_panel(true,s)
@@ -279,7 +333,15 @@ func build(car:Node3D,older:=false) -> void:
         for i in count:
             oval(Vector3(side*0.723,0.354+i*0.032,-2.309),Vector3(0.068,0.011,0.012),RED)
     oval(Vector3(0,1.227 if second_gen else 1.151,-0.68),Vector3(0.018,0.127,0.021),BLACK)
+    cabin_and_motor()
     finish(self)
+    hinges={"Door":Vector3(1.01,0.4,0.92),"Passenger":Vector3(-1.01,0.4,0.92),"Hood":roof_row(11,1)[6]}
+    for key in hinges:
+        surfaces=hood_faces if key=="Hood" else door_faces[key]
+        finish(self,true)
+        panels[key]=get_child(-1)
+        panels[key].name=key
+    original_hood=panels.Hood.mesh
     surfaces=hatch_surfaces
     pivot=roof_row(4,1)[6]
     oval(Vector3(0,0.579,-2.217),Vector3(0.928,0.032,0.147),WHITE)
@@ -332,12 +394,16 @@ func set_crush(damage:float) -> void:
     last_crush=amount
     var shell:=get_child(0) as MeshInstance3D
     if original_shell==null: original_shell=shell.mesh
+    deform(shell,original_shell,amount)
+    deform(panels.Hood,original_hood,amount)
+
+func deform(shell:MeshInstance3D,source:ArrayMesh,amount:int) -> void:
     if amount==0:
-        shell.mesh=original_shell
+        shell.mesh=source
         return
     var bent:=ArrayMesh.new()
-    for slot in original_shell.get_surface_count():
-        var arrays:=original_shell.surface_get_arrays(slot)
+    for slot in source.get_surface_count():
+        var arrays:=source.surface_get_arrays(slot)
         var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
         for i in points.size():
             var v:=points[i]
@@ -348,5 +414,5 @@ func set_crush(damage:float) -> void:
             points[i]=v
         arrays[Mesh.ARRAY_VERTEX]=points
         bent.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-        bent.surface_set_material(slot,original_shell.surface_get_material(slot))
+        bent.surface_set_material(slot,source.surface_get_material(slot))
     shell.mesh=bent

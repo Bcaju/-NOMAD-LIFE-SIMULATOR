@@ -244,7 +244,7 @@ func show_page(page:String) -> void:
     if page=="Panels":
         w.household.sync_fittings()
         keys=["Door","Hood","Boot","Paint","Plate","Trailer","Suspension","Repair","Cover","Jump start","Back"]
-        if w.career.data.model==1: keys.insert(1,"Passenger")
+        if w.career.data.model in [1,3,4]: keys.insert(1,"Passenger")
         if w.household.in_workshop(): keys[keys.find("Repair")]="Workshop"
         var mn:bool = w.language=="mn"
         var ride := ("Хатуу" if mn else "Firm") if w.household.firm else ("Зөөлөн" if mn else "Soft")

@@ -417,6 +417,31 @@ func _ready() -> void:
         v.brake=0
         ui.models.update()
         check(not ui.models.mud_marks[0].visible,"clean finish "+str(idx))
+        if idx in [3,4]:
+            var body=ui.models.models[idx]
+            var snow_before:float=v.road_snow
+            v.road_snow=0.7
+            w.career.data.dirt=40
+            ui.models.update()
+            var paint=body.panels.Hood.get_surface_override_material(0)
+            check(paint.next_pass==body.film and is_equal_approx(body.film.get_shader_parameter("dirt"),0.4) and is_equal_approx(body.film.get_shader_parameter("snow"),0.7),"Prius road deposits "+str(idx))
+            v.road_snow=0
+            w.career.data.dirt=0
+            ui.models.update()
+            check(paint.next_pass==null,"clean Prius skips overlay "+str(idx))
+            v.road_snow=snow_before
+            for panel_name in ["Door","Passenger","Hood"]:
+                ui.perform(panel_name)
+                w.garage.update(0.5,w.household.s)
+                ui.models.update()
+                var moving=body.panels[panel_name]
+                var hinge=body.hinges[panel_name]
+                check(moving.rotation.length()>1 and (moving.transform*hinge).distance_to(hinge)<0.001,"Prius pivot "+panel_name+str(idx))
+                check(not moving.mesh.get_aabb().size.is_zero_approx() and moving.mesh.get_surface_count()>0,"Prius geometry "+panel_name+str(idx))
+                ui.perform(panel_name)
+                w.garage.update(0.5,w.household.s)
+                ui.models.update()
+                check(moving.transform.is_equal_approx(Transform3D.IDENTITY),"Prius closed "+panel_name+str(idx))
         for key in ["Door","Hood","Boot"]:
             ui.perform(key)
             w.garage.update(0.5,w.household.s)
@@ -484,9 +509,12 @@ func _ready() -> void:
     check(ui.prius.drive_readout()=="BRAKE","Prius braking display")
     v.linear_velocity=saved_motion
     v.brake=saved_brake
+    var hood_mesh=pearl.panels.Hood.mesh
     pearl.set_crush(70)
+    check(pearl.panels.Hood.mesh.get_aabb().end.z<hood_mesh.get_aabb().end.z,"hood follows impact")
     check(pearl.get_child(0).mesh.get_aabb().end.z<mesh.get_aabb().end.z,"hybrid nose compresses after impact")
     pearl.set_crush(0)
+    check(pearl.panels.Hood.mesh==hood_mesh,"hood restored after repair")
     check(pearl.get_child(0).mesh==mesh,"service restores original shell")
     if gallery:
         for frame in 30: await get_tree().physics_frame

@@ -135,7 +135,7 @@ const COLOR_BLUE := Color("#ededec")
 func update_trim(idx:int) -> void:
     if idx in [3,4]:
         models[idx].set_crush(car.transmission.damage)
-        models[idx].sync_hatch(world.garage.panels.Boot.rotation.x)
+        models[idx].sync_panels(world.garage.panels)
     for light in stop_lights: light.visible=car.brake>0.5
     var snow:=roundi(car.road_snow*50)
     if snow==last_snow and last_paint==world.household.s.paint and last_dirt==int(world.career.data.dirt): return
@@ -152,6 +152,9 @@ func update_trim(idx:int) -> void:
         models[idx].shader.set_shader_parameter("dirt",world.career.data.dirt*0.01)
         return
     if models.has(idx):
+        var film:ShaderMaterial=models[idx].film
+        film.set_shader_parameter("snow",car.road_snow)
+        film.set_shader_parameter("dirt",world.career.data.dirt*0.01)
         for mesh in models[idx].get_children():
             if not mesh is MeshInstance3D: continue
             for slot in mesh.mesh.get_surface_count():
@@ -160,13 +163,7 @@ func update_trim(idx:int) -> void:
                     if not mesh.get_surface_override_material(slot): mesh.set_surface_override_material(slot,mat.duplicate())
                     var finish=mesh.get_surface_override_material(slot)
                     finish.albedo_color=shade.lerp(Color.SADDLE_BROWN,world.career.data.dirt*0.006)
-                    if not finish.next_pass:
-                        var film:=ShaderMaterial.new()
-                        film.shader=preload("res://scripts/vehicles/road_film.gdshader")
-                        finish.next_pass=film
-                    finish.next_pass.set_shader_parameter("snow",car.road_snow)
-                    finish.next_pass.set_shader_parameter("dirt",world.career.data.dirt*0.01)
-                    finish.next_pass.set_shader_parameter("panel",Transform3D.IDENTITY if mesh==models[idx].hatch else mesh.transform)
+                    finish.next_pass=film if snow>0 or last_dirt>0 else null
 
 # Shared steel rims ride the existing physics hubs, including independent suspension.
 var steel_rims:Array[MeshInstance3D]=[]

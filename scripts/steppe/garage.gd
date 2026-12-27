@@ -149,7 +149,7 @@ func update(delta: float, state: Dictionary) -> void:
         var target := Vector3(0,-angle,0) if key == "Door" else Vector3(angle if key=="Boot" else -angle,0,0)
         if key=="Passenger": target=Vector3(0,angle,0)
         hinge.visible=(idx==0 and not "drive_hud" in world) or angle>0 or hinge.rotation.length()>0.01
-        var integrated:bool=idx==1 or (idx in [0,2] and key=="Hood") or (idx==6 and key=="Boot")
+        var integrated:bool=idx==1 or (idx in [0,2] and key=="Hood") or (idx in [3,4,6] and key=="Boot")
         for panel in hinge.get_children(): panel.visible=not integrated or not "drive_hud" in world
         var shutting := angle==0 and not hinge.rotation.is_zero_approx()
         hinge.rotation = hinge.rotation.move_toward(target,delta*3)

@@ -241,7 +241,7 @@ func draw_panel() -> void:
                 draw_text(c+Vector2.DOWN*12,"%d°"%roundi(rad_to_deg(angle)),48,11,light)
         2: draw_route(light)
         3:
-            draw_text(Vector2(0,-20),"THROTTLE",120,12,CHROME)
+            draw_text(Vector2(0,-20),car.condition.economy_display(),120,12,CHROME)
             for j in 12:
                 overlay.draw_rect(Rect2(-57+j*10,-5,7,11),light if j<roundi(absf(car.motor.throttle)*12) else GUN)
             draw_text(Vector2(0,22),"%d rpm"%car.motor.rpm,120,13,light)

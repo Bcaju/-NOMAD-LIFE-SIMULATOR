@@ -8,6 +8,15 @@ const METAL := Color("#aeb6bf")
 const LENS := Color("#cedfeb")
 const RED := Color("#bc2332")
 var surfaces := {}
+var hatch_surfaces := {}
+var hatch:MeshInstance3D
+var pivot:Vector3
+
+func sync_hatch(angle:float) -> void:
+    if is_equal_approx(hatch.rotation.x,angle): return
+    var rot:=Basis(Vector3.RIGHT,angle)
+    hatch.transform=Transform3D(rot,pivot-rot*pivot)
+
 var rims := []
 var second_gen := false
 const RUBBER := Color("#242427")
@@ -30,11 +39,12 @@ func quad(col:Color,a:Vector3,b:Vector3,c:Vector3,d:Vector3,out:Vector3) -> void
     face(col,a,b,c,out)
     face(col,a,c,d,out)
 
-func finish(parent:Node3D) -> void:
+func finish(parent:Node3D,two_sided:=false) -> void:
     var mesh := ArrayMesh.new()
     for col in surfaces:
         var st:SurfaceTool=surfaces[col]
         var mat := StandardMaterial3D.new()
+        if two_sided: mat.cull_mode=BaseMaterial3D.CULL_DISABLED
         mat.albedo_color=Color("#ededec") if second_gen and col==WHITE else col
         mat.roughness=0.18 if col in [GLASS,LENS,METAL] else 0.39
         mat.metallic=0.53 if col==METAL else 0.12
@@ -119,7 +129,10 @@ func skin(s:float) -> void:
             if j==1 and i>=3 and i<=11: color=GLASS
             if j>=4 and (i in [2,3,4,9,10,11]): color=GLASS
             if j==0 and i in range(3,12): color=BLACK
+            var fixed:=surfaces
+            if i<=4 and j>=4: surfaces=hatch_surfaces
             quad(color,a[j],a[j+1],b[j+1],b[j],Vector3(s,0.22,0) if j<3 else Vector3.UP)
+            surfaces=fixed
     for i in [3,6,10]:
         var a := roof_row(i,s)
         var offset := Vector3(s*0.009,0,0)
@@ -173,7 +186,24 @@ func end_panel(front:bool,s:float) -> void:
     var roof := roof_row(14 if front else 0,s)
     var chain := row.slice(0,4)+roof
     var center := point(z,0,-0.02)
-    for j in chain.size()-1: face(WHITE,center,chain[j],chain[j+1],out)
+    if front:
+        for j in chain.size()-1: face(WHITE,center,chain[j],chain[j+1],out)
+    else:
+        var sill:=point(z,s*0.626,0.07)
+        var mid:=point(z,0,0.07)
+        for j in 8: face(WHITE,sill,chain[j],chain[j+1],out)
+        quad(WHITE,center,chain[0],sill,mid,out)
+        # Recessed load floor, rear seat and inner wheel housings.
+        var inner:=point(-0.83,s*0.626,0.07)
+        quad(BLACK,mid,sill,inner,point(-0.83,0,0.07),Vector3.UP)
+        quad(BLACK,sill,inner,inner+Vector3.UP*0.5,chain[8],Vector3.LEFT*s)
+        quad(BLACK,inner,point(-0.83,0,0.07),point(-0.83,0,0.77),inner+Vector3.UP*0.7,out)
+        var fixed:=surfaces
+        surfaces=hatch_surfaces
+        quad(WHITE,mid,sill,chain[8],point(z,0,chain[8].y),out)
+        quad(WHITE,point(z,0,chain[8].y),chain[8],chain[9],chain[10],out)
+        quad(GLASS,point(-2.28,0,0.34),point(-2.28,s*0.61,0.34),point(-2.28,s*0.61,0.544),point(-2.28,0,0.544),out)
+        surfaces=fixed
     face(WHITE,center,chain[0],point(z,0,-0.38),out)
     if front:
         var x := s*0.667
@@ -230,7 +260,6 @@ func end_panel(front:bool,s:float) -> void:
             oval(point(2.307,s*x,0.184),Vector3(0.051,0.048,0.017),METAL)
             oval(point(2.322,s*x,0.187),Vector3(0.03,0.031,0.009),Color.WHITE)
     else:
-        quad(GLASS,point(-2.28,0,0.34),point(-2.28,s*0.642,0.34),point(-2.28,s*0.695,0.544),point(-2.28,0,0.544),out)
         quad(RED,point(-2.29,s*0.63,0.05),point(-2.29,s*0.817,0.09),point(-2.29,s*0.788,0.532),point(-2.29,s*0.704,0.51),out)
         quad(LENS,point(-2.3,s*0.668,0.17),point(-2.3,s*0.802,0.19),point(-2.3,s*0.795,0.35),point(-2.3,s*0.695,0.36),out)
         quad(WHITE,point(-2.29,0,-0.08),point(-2.29,s*0.256,-0.08),point(-2.29,s*0.256,0.057),point(-2.29,0,0.057),out)
@@ -249,9 +278,17 @@ func build(car:Node3D,older:=false) -> void:
         var count:=3 if second_gen else 5
         for i in count:
             oval(Vector3(side*0.723,0.354+i*0.032,-2.309),Vector3(0.068,0.011,0.012),RED)
-    oval(Vector3(0,0.579,-2.217),Vector3(0.928,0.032,0.147),WHITE)
-    oval(Vector3(0,1.227 if second_gen else 1.151,-0.82),Vector3(0.018,0.127,0.021),BLACK)
+    oval(Vector3(0,1.227 if second_gen else 1.151,-0.68),Vector3(0.018,0.127,0.021),BLACK)
     finish(self)
+    surfaces=hatch_surfaces
+    pivot=roof_row(4,1)[6]
+    oval(Vector3(0,0.579,-2.217),Vector3(0.928,0.032,0.147),WHITE)
+    oval(Vector3(0,0.581,-2.365),Vector3(0.248 if second_gen else 0.34,0.014,0.011),RED)
+    oval(Vector3(0,0.24,-2.29),Vector3(0.126,0.021,0.025),METAL)
+    finish(self,true)
+    # Liftgate glass and trim are visible from below when raised.
+    hatch=get_child(-1)
+    hatch.name="Liftgate"
     for key in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
         var axle := car.get_node(key)
         var rim := Node3D.new()

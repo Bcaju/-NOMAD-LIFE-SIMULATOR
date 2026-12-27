@@ -133,7 +133,9 @@ func configure_trim(idx:int) -> void:
 const COLOR_BLUE := Color("#ededec")
 
 func update_trim(idx:int) -> void:
-    if idx in [3,4]: models[idx].set_crush(car.transmission.damage)
+    if idx in [3,4]:
+        models[idx].set_crush(car.transmission.damage)
+        models[idx].sync_hatch(world.garage.panels.Boot.rotation.x)
     for light in stop_lights: light.visible=car.brake>0.5
     var snow:=roundi(car.road_snow*50)
     if snow==last_snow and last_paint==world.household.s.paint and last_dirt==int(world.career.data.dirt): return
@@ -164,7 +166,7 @@ func update_trim(idx:int) -> void:
                         finish.next_pass=film
                     finish.next_pass.set_shader_parameter("snow",car.road_snow)
                     finish.next_pass.set_shader_parameter("dirt",world.career.data.dirt*0.01)
-                    finish.next_pass.set_shader_parameter("panel",mesh.transform)
+                    finish.next_pass.set_shader_parameter("panel",Transform3D.IDENTITY if mesh==models[idx].hatch else mesh.transform)
 
 # Shared steel rims ride the existing physics hubs, including independent suspension.
 var steel_rims:Array[MeshInstance3D]=[]

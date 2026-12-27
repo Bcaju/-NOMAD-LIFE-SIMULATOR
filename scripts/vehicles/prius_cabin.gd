@@ -261,6 +261,13 @@ func draw_alerts(anchor: Vector2, factor: float) -> void:
         draw_text(Vector2(21+i*42-width/2,0), lamps[i], 42, 11, ink)
     overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
+func drive_readout() -> String:
+    if car.linear_velocity.length()<0.3: return "STOP"
+    if car.brake>0.5: return "BRAKE"
+    if car.transmission.automatic and car.transmission.selector=="B": return "ENGINE BRAKE"
+    if absf(car.motor.throttle)<0.03: return "COAST"
+    return "POWER %d%%"%roundi(absf(car.motor.throttle)*100)
+
 func draw_panel() -> void:
     if active and absf(view.yaw)<0.6: draw_fracture()
     if not active or absf(view.yaw)>1.24 or not car.motor.running or view.is_position_behind(to_global(dash_pos)): return
@@ -281,10 +288,10 @@ func draw_panel() -> void:
         return
     center = project(screen_pos)
     overlay.draw_set_transform(center,0,Vector2.ONE*scale_)
-    draw_text(Vector2(0,-13),["TRIP","GPS","ENERGY","AVG"][page],120,15,Color.WHITE)
+    draw_text(Vector2(0,-13),["TRIP","GPS","DRIVE","AVG"][page],120,15,Color.WHITE)
     var readout: String = [car.condition.trip_display(),
         "%s  %dm" % [world.map.place_label(world.map.title),Vector2(car.position.x,car.position.z).distance_to(world.map.destination)],
-        "%d RPM" % car.motor.rpm,
+        drive_readout(),
         car.condition.economy_display()][page]
     draw_text(Vector2(0,11),readout,134,14,CYAN)
     var strip := project(Vector3(0.304,-0.39,-0.84))

@@ -423,6 +423,11 @@ func _ready() -> void:
             if idx==1:
                 ui.models.models[1]._process(0.01)
                 check(ui.models.models[1].panels[key].rotation.length()>1,"LC80 animated "+key)
+            if idx in [3,4] and key=="Boot":
+                ui.models.update()
+                var hybrid=ui.models.models[idx]
+                check(hybrid.hatch.rotation.x>1 and (hybrid.hatch.transform*hybrid.pivot).distance_to(hybrid.pivot)<0.001,"Prius liftgate pivot "+str(idx))
+                check(not w.garage.panels.Boot.get_child(0).visible,"no second Prius hatch "+str(idx))
             if (idx in [0,2] and key=="Hood") or (idx==6 and key=="Boot"):
                 var coach=ui.models.models[idx]
                 coach._process(0.01)
@@ -470,6 +475,15 @@ func _ready() -> void:
     var mesh: ArrayMesh = pearl.get_child(0).mesh
     check(mesh.get_surface_count()>=6 and mesh.get_aabb().size.z>4.5,"Prius pearl body and glazing")
     check(pearl.rims.size()==4 and pearl.rims.all(func(r):return r.visible),"four mounted Prius alloys")
+    var saved_motion:Vector3=v.linear_velocity
+    var saved_brake:float=v.brake
+    v.linear_velocity=Vector3.ZERO
+    check(ui.prius.drive_readout()=="STOP","Prius stopped display")
+    v.linear_velocity=Vector3.FORWARD*4
+    v.brake=2
+    check(ui.prius.drive_readout()=="BRAKE","Prius braking display")
+    v.linear_velocity=saved_motion
+    v.brake=saved_brake
     pearl.set_crush(70)
     check(pearl.get_child(0).mesh.get_aabb().end.z<mesh.get_aabb().end.z,"hybrid nose compresses after impact")
     pearl.set_crush(0)

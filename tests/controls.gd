@@ -423,6 +423,12 @@ func _ready() -> void:
             if idx==1:
                 ui.models.models[1]._process(0.01)
                 check(ui.models.models[1].panels[key].rotation.length()>1,"LC80 animated "+key)
+            if (idx in [0,2] and key=="Hood") or (idx==6 and key=="Boot"):
+                var coach=ui.models.models[idx]
+                coach._process(0.01)
+                var pivot=coach.panels[key]
+                check(pivot.rotation.x < -1 and pivot.get_node("Panel").mesh.get_aabb().size.x>1.4,"integrated hinge "+str(idx))
+                check(not w.garage.panels[key].get_child(0).visible,"no duplicate panel "+str(idx))
             check(w.garage.panels[key].visible and w.garage.panels[key].rotation.length()>1,"panel "+key+" "+str(idx))
             ui.perform(key)
             w.garage.update(0.5,w.household.s)

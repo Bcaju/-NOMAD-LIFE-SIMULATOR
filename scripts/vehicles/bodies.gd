@@ -35,7 +35,7 @@ func build_model(model:int) -> void:
         models[model] = body
         body.hide()
         add_child(body)
-        if model in [0,2,6]: body.assemble(car,model)
+        if model in [0,2,6]: body.assemble(car,model,world)
         elif model in [3,4]: body.build(car,model==3)
         elif model==1: body.build(car,world)
 

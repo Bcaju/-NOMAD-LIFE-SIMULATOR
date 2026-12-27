@@ -7,7 +7,10 @@ var lip := 0.0
 const CLOTH := Color("#393c42")
 const AMBER := Color("#ff871c")
 
-func assemble(vehicle,idx:int) -> void:
+var bonnet_faces: Array = []
+
+func assemble(vehicle,idx:int,scene) -> void:
+    home=scene
     car=vehicle
     van=idx==6
     canvas=idx==0
@@ -18,11 +21,30 @@ func assemble(vehicle,idx:int) -> void:
     if van: flatbed()
     elif canvas: field()
     else: wagon()
+    if not van: engine_bay()
     finish(self,"Coachwork")
+    var key:="Boot" if van else "Hood"
+    var hinge:=Node3D.new()
+    hinge.name=key
+    hinge.position=Vector3(0,0.35,-2.54) if van else Vector3(0,0.81,1.105 if canvas else 1.32)
+    panels[key]=hinge
+    add_child(hinge)
+    begin()
+    if van: tailgate()
+    else:
+        for row in bonnet_faces:
+            face(row[0],row[1],row[2],row[3],Y,Color.WHITE,BODY)
+            face(row[0],row[1],row[2],row[3],-Y,INK)
+        bonnet_faces.clear()
+        if canvas:
+            for i in 5: tube(Vector3((i-2)*0.228,0.818,1.164),Vector3((i-2)*0.228,0.741,1.962),0.012,Color.WHITE,BODY)
+    finish(hinge,"Panel",hinge.position)
     contact.free()
 
 func _process(_delta:float) -> void:
     if not is_visible_in_tree(): return
+    if van: panels.Boot.rotation.x=-home.garage.panels.Boot.rotation.x*1.25
+    else: panels.Hood.rotation.x=home.garage.panels.Hood.rotation.x
     shader.set_shader_parameter("impact",car.transmission.damage*0.01)
     shader.set_shader_parameter("lamps",float(car.headlights)+0.5*float(car.high_beam))
     shader.set_shader_parameter("braking",float(car.brake>0.5))
@@ -51,6 +73,9 @@ func lower() -> void:
             row.append(Vector3(0,top+0.032-0.085*smoothstep(lip-0.85,lip,z),z))
             if i>0:
                 for j in 7:
+                    if not van and j==6 and prev[j].z>=(1.105 if canvas else 1.32):
+                        bonnet_faces.append([prev[j],prev[j+1],row[j+1],row[j]])
+                        continue
                     face(prev[j],prev[j+1],row[j+1],row[j],side+Y*(2 if j>=5 else 0),Color.WHITE,BODY)
                 face(prev[0],row[0],row[0]-side*0.32,prev[0]-side*0.32,-Y,INK)
                 if d<0.56:
@@ -118,8 +143,6 @@ func emblem(p:Vector3) -> void:
 
 func field() -> void:
     soft(Vector3(0,1.177,-1.79),Vector3(1.964,0.948,0.739),0.14,CLOTH)
-    soft(Vector3(0,0.743,1.565),Vector3(1.67,0.175,1.145),0.102,Color.WHITE,BODY)
-    for i in 5: tube(Vector3((i-2)*0.228,0.831,1.164),Vector3((i-2)*0.228,0.831,1.962),0.011,Color.WHITE,BODY)
     for y in [0.345,0.57]:
         soft(Vector3(0,y,2.116),Vector3(0.888,0.164,0.045),0.065,INK)
         for i in 33:
@@ -171,4 +194,23 @@ func flatbed() -> void:
             box(Vector3(s*1.055,0.372+0.102*i,-1.107),Vector3(0.023,0.026,2.906),SILVER if i==3 else STEEL,CHROME if i==3 else 0)
         for i in 5: box(Vector3(s*1.074,0.377,-2.404+i*0.64),Vector3(0.032,0.104,0.056),INK)
         soft(Vector3(s*0.826,0.161,-2.58),Vector3(0.273,0.104,0.053),0.019,Color.FIREBRICK,BRAKE)
+
+func tailgate() -> void:
+    for y in [0.4,0.51,0.62]:
+        box(Vector3(0,y,-2.587),Vector3(1.89,0.029,0.023),Color.WHITE,BODY)
+    for side in [-1,1]:
+        tube(Vector3(side*0.55,0.35,-2.581),Vector3(side*0.79,0.35,-2.581),0.031,STEEL)
+        box(Vector3(side*0.94,0.59,-2.61),Vector3(0.055,0.14,0.043),SILVER,CHROME)
     box(Vector3(0,0.514,-2.54),Vector3(2.041,0.394,0.079),Color.WHITE,BODY)
+
+func engine_bay() -> void:
+    var z:=1.61 if canvas else 1.83
+    box(Vector3(0,0.37,z),Vector3(1.77,0.07,1.1),INK)
+    box(Vector3(0,0.51,z),Vector3(0.68,0.28,0.68),STEEL)
+    box(Vector3(0,0.66,z),Vector3(0.57,0.064,0.61),INK)
+    for i in (4 if canvas else 8):
+        box(Vector3(0,0.699,z-0.24+i*(0.15 if canvas else 0.067)),Vector3(0.49,0.016,0.023),STEEL)
+    box(Vector3(-0.57,0.53,z-0.1),Vector3(0.32,0.24,0.35),INK)
+    box(Vector3(-0.67,0.665,z),Vector3(0.065,0.034,0.065),Color.FIREBRICK)
+    tube(Vector3(0.57,0.44,z),Vector3(0.57,0.65,z),0.154,RUBBER)
+    pipe([Vector3(0.57,0.6,z),Vector3(0.41,0.61,z+0.14),Vector3(0.28,0.61,z+0.14)],0.056,RUBBER)

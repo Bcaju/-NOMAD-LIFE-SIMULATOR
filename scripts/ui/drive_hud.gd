@@ -12,6 +12,7 @@ var car
 var mobile
 var handset=preload("res://scripts/ui/steppe_phone.gd").new()
 var compact := Control.new()
+var shortcuts=preload("res://scripts/ui/drive_icons.gd").new()
 var sheet := PanelContainer.new()
 var sheet_title := Label.new()
 var grid := GridContainer.new()
@@ -132,6 +133,8 @@ func setup(world) -> void:
     compact.add_child(preload("res://scripts/ui/rear_view.gd").new(w,route))
     prius.setup(w,compact)
     fleet.setup(w,compact)
+    compact.add_child(shortcuts)
+    shortcuts.setup(self)
     var right := HBoxContainer.new()
     compact.add_child(right)
     anchor(right,Control.PRESET_TOP_RIGHT,-330,18,310,52)
@@ -422,6 +425,8 @@ func refresh() -> void:
     var walking: bool = w.rider.walking
     last_open = sheet.visible or handset.visible or w.menu.visible or w.screen.visible or w.map.expanded
     compact.visible = not last_open
+    shortcuts.visible=not walking and not w.household.inside
+    if shortcuts.visible: shortcuts.sync()
     w.map.visible = w.map.expanded or not last_open and not w.household.inside
     mobile.blocked = last_open or walking
     if mobile.blocked: mobile.clear_controls()

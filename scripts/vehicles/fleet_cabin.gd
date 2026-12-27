@@ -99,7 +99,7 @@ func vents(center:Vector3,width:float,vertical:=false) -> void:
 
 func knob(p:Vector3,r:float) -> void:
     oval(self,p,Vector3(r*2,r*2,r),BLACK)
-    ring(self,p+Vector3.BACK*0.008,r,0.002,SILVER)
+    mesh_part(self,preload("res://assets/cabin/bezel.obj"),p,SILVER).scale=Vector3.ONE*r
     box(self,p+Vector3(0,r*0.55,r*0.51),Vector3(0.004,r*0.48,0.004),CHROME)
 
 func console(trim:Color) -> void:

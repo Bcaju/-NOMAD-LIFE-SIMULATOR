@@ -81,6 +81,19 @@ func _ready() -> void:
     check(ui.gauge.custom_minimum_size.x==116 and not ui.gauge.text.contains("rpm"),"compact readout")
     Settings.values.small_hud=false
     ui.refresh()
+    var icons=ui.shortcuts
+    check(icons.buttons.size()==28 and icons.is_visible_in_tree(),"driving shortcut bank")
+    for k in ["Left","Right","Hazard"]:
+        icons.buttons[k].pressed.emit()
+        check(v.indicator==icons.FLASH[k],"direct signal "+k)
+        icons.buttons[k].pressed.emit()
+    check(v.indicator==0,"cancel indicator")
+    var clean:=true
+    for key in icons.buttons:
+        var rect:Rect2=icons.buttons[key].get_global_rect()
+        for area in [pad.wheel_area,pad.gas_area,pad.clutch_area,pad.brake_area,pad.gear_area,pad.hand_area]:
+            if rect.intersects(area): clean=false
+    check(clean,"shortcuts clear pedals, gearbox and wheel")
     await capture("01-manual")
     ui.perform("Menu")
     await get_tree().create_timer(0.2).timeout

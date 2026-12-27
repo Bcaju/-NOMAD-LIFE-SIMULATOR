@@ -9,6 +9,7 @@ var display := Label.new()
 var tabs := TabContainer.new()
 var meter := ProgressBar.new()
 var drive_hud = preload("res://scripts/ui/drive_hud.gd").new()
+var taking_photo:=false
 var ui_time := 0.0
 const PAGES := {
     "31":["Automatic","Lock","Pressure +","Pressure -","Tyres","Station","Hotel","Cafe"],
@@ -190,9 +191,17 @@ func use(key: String) -> void:
         "Health": result = "HP %d • %s" % [progress.d.health,"!" if progress.d.sick else "✓"]
         "Camera":
             if screen.visible: toggle()
-            if DisplayServer.get_name()=="headless": return
+            if DisplayServer.get_name()=="headless" or taking_photo: return
+            taking_photo=true
+            var hidden: Array[CanvasLayer]=[]
+            for hud in [drive_hud,layer,vehicle.mobile_controls]:
+                if hud.visible:
+                    hidden.append(hud)
+                    hud.hide()
             await RenderingServer.frame_post_draw
-            var file := "user://nomad-%d.png" % int(Time.get_unix_time_from_system())
+            for hud in hidden: hud.show()
+            taking_photo=false
+            var file := "user://nomad-%d.png" % int(Time.get_unix_time_from_system()*1000)
             tell(file if get_viewport().get_texture().get_image().save_png(file)==OK else "PNG error")
             return
         _: result = progress.act(key)

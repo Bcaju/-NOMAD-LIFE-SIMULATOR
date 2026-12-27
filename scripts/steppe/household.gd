@@ -141,7 +141,6 @@ func tick(dt: float) -> void:
     var speed: float = v.linear_velocity.length()
     if not rider.walking:
         s.wear = minf(100,s.wear + speed*dt*(0.003 if s.trailer else 0.001))
-        if event() == "Blizzard" and v.surface_name == "MUD" and speed > 3: s.stuck = true
         if speed > 13.89 and s.fine != day() and near("Town",55):
             s.fine = day()
             life.cash = maxi(0,life.cash-500)

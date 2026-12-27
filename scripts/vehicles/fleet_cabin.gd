@@ -224,6 +224,10 @@ func draw_panel() -> void:
     var k := at.distance_to(project(screen_pos+Vector3.RIGHT*0.1))/53
     draw_alerts(at + Vector2.DOWN * k * (24 if model==5 else (33 if model==6 else 54)), k)
     overlay.draw_set_transform(at,0,Vector2.ONE*k)
+    if world.gps and model!=5:
+        draw_route(light)
+        overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+        return
     match model:
         1:
             for side in [-1,1]:
@@ -234,15 +238,7 @@ func draw_panel() -> void:
                 overlay.draw_line(c-line,c+line,light,2,true)
                 draw_text(c+Vector2.UP*12,"ROLL" if side<0 else "PITCH",48,9,CHROME)
                 draw_text(c+Vector2.DOWN*12,"%d°"%roundi(rad_to_deg(angle)),48,11,light)
-        2:
-            var delta_pos:Vector2 = world.map.destination-Vector2(car.position.x,car.position.z)
-            var front:Vector3 = car.global_basis.z
-            var angle := Vector2(front.x,front.z).angle_to(delta_pos)
-            var dir := Vector2.UP.rotated(angle)
-            overlay.draw_circle(Vector2(-38,0),25,GUN)
-            overlay.draw_colored_polygon([Vector2(-38,0)+dir*21,Vector2(-38,0)-dir*13+dir.orthogonal()*11,Vector2(-38,0)-dir*13-dir.orthogonal()*11],CYAN)
-            draw_text(Vector2(26,-10),world.map.title,83,13,CHROME)
-            draw_text(Vector2(26,10),"%d m"%delta_pos.length(),83,14,light)
+        2: draw_route(light)
         3:
             draw_text(Vector2(0,-20),"THROTTLE",120,12,CHROME)
             for j in 12:
@@ -267,7 +263,7 @@ func _process(delta:float) -> void:
         assemble()
     car.get_node("Cockpit").hide()
     wheel.rotation.z = lerpf(wheel.rotation.z,car.steering*(0.35 if model==5 else 5.22),1-exp(-delta*13))
-    update_hands()
+    update_hands(delta)
     var gear:int=car.motor.gear
     var gate:=Vector2.ZERO
     if car.transmission.automatic:
@@ -277,3 +273,13 @@ func _process(delta:float) -> void:
     lever.rotation.z=lerpf(lever.rotation.z,gate.x,1-exp(-delta*12))
     lever.rotation.x=lerpf(lever.rotation.x,gate.y,1-exp(-delta*12))
     overlay.queue_redraw()
+
+func draw_route(light:Color) -> void:
+    var delta_pos:Vector2 = world.map.destination-Vector2(car.position.x,car.position.z)
+    var front:Vector3 = car.global_basis.z
+    var angle := Vector2(front.x,front.z).angle_to(delta_pos)
+    var dir := Vector2.UP.rotated(angle)
+    overlay.draw_circle(Vector2(-38,0),25,GUN)
+    overlay.draw_colored_polygon([Vector2(-38,0)+dir*21,Vector2(-38,0)-dir*13+dir.orthogonal()*11,Vector2(-38,0)-dir*13-dir.orthogonal()*11],CYAN)
+    draw_text(Vector2(26,-10),world.map.place_label(world.map.title),83,13,CHROME)
+    draw_text(Vector2(26,10),"%d m"%delta_pos.length(),83,14,light)

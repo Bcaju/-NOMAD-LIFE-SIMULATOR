@@ -107,14 +107,17 @@ func update(world, detailed: bool) -> void:
     var p: Vector3 = car.position
     stars.visible = detailed and (world.sun_time < 0.21 or world.sun_time > 0.79)
     stars.position = world.actor().position
-    var wet := Vector2(p.x,p.z).distance_to(Vector2(-120,220)) < 23 or (absf(p.x + 360 - 12 * sin(p.z * 0.015)) < 4 and absf(p.z) < 400 and absf(p.z) > 4)
+    var wet:bool = car.water_depth>0.025
+    var snow:bool = car.road_snow>0.6 and not wet
+    dust.albedo_color=Color(0.88,0.94,1.0,0.62) if snow else Color(0.65,0.51,0.33,0.38)
     spray.position = p - car.basis.z * 1.5
-    var loose:bool=not wet and car.surface_name in ["DIRT","SAND"] and not preload("res://scripts/world/surfaces/surface_profile.gd").paved(p.x,p.z) and world.life.weather()==0
+    var loose:bool=snow or not wet and car.surface_name in ["DIRT","SAND"] and not preload("res://scripts/world/surfaces/surface_profile.gd").paved(p.x,p.z) and world.life.weather()==0
     spray.mesh.material=water if wet else (dust if loose else mud)
     spray.scale_amount_min=1.6 if loose else 0.5
     spray.scale_amount_max=3.2 if loose else 1.2
     spray.gravity=Vector3(0.52,0.15,0.08) if loose else Vector3.DOWN*9.8
-    spray.emitting=detailed and (wet or loose or car.surface_name=="MUD") and car.linear_velocity.length()>(5 if loose else 2) and (car.rear_left.is_in_contact() or car.rear_right.is_in_contact())
+    var spin:float=car.ground_slip(car.linear_velocity.length()).y
+    spray.emitting=detailed and (wet or loose or car.surface_name=="MUD") and maxf(car.linear_velocity.length(),spin)>(5 if loose else 2) and (car.rear_left.is_in_contact() or car.rear_right.is_in_contact())
     var motorcycle: bool = world.career.data.model == 5
     tracks.visible = detailed
     for i in 2:

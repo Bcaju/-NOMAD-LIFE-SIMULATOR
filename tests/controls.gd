@@ -86,6 +86,19 @@ func _ready() -> void:
     await get_tree().create_timer(0.2).timeout
     await capture("00-menu")
     ui.perform("Drive")
+    ui.perform("Trail")
+    check(ui.grid.get_child_count()==11 and ui.sheet_title.text.contains("bar"),"trail panel")
+    var line=ui.recovery_line
+    line.update_bog(4,true,true,true)
+    check(line.bog>0 and line.bog<0.5,"low gear limits bogging")
+    line.update_bog(4,true,true,false)
+    check(line.bog==1,"prolonged spin digs into soft ground")
+    line.update_bog(4,false,false,false)
+    check(line.bog==0,"firm ground resets bogging")
+    var prev_lock:bool=tx.locked
+    ui.perform("Lock")
+    check(tx.locked!=prev_lock,"trail diff lock")
+    ui.perform("Lock")
     ui.perform("Panels")
     check(ui.grid.get_child_count()==11 and ui.sheet_title.text.contains("УБА"),"equipment menu and plate")
     await capture("equipment-59")
@@ -207,6 +220,20 @@ func _ready() -> void:
     mirror._process(0.2)
     check(mirror.visible and mirror.feed!=null and mirror.flip_h,"live cabin mirror")
     check(not mirror.get_global_rect().intersects(ui.route.get_global_rect()),"rear feed clears route")
+    var eye=v.get_node("Camera")
+    eye.yaw=1.1
+    mirror._process(0.2)
+    check(mirror.visible and v.to_local(mirror.lens.global_position).x< -1,"live side feed")
+    eye.yaw=0
+    mirror._process(0.2)
+    ui.perform("Windows")
+    ui.perform("Dome light")
+    ui._process(1)
+    check(ui.dome.visible and ui.panes.visible and ui.panes.position.y<1,"lower cabin windows and light")
+    ui.perform("Windows")
+    ui.perform("Dome light")
+    ui._process(1)
+    check(ui.panes.position.y>1.4 and not ui.dome.visible,"raise cabin windows")
     check(ui.prius.gloves.visible,"gloves on Prius wheel")
     Settings.values.performance_mode=true
     mirror._process(0.2)
@@ -575,6 +602,31 @@ func _ready() -> void:
         while v.road_audio.ignition.playing and Time.get_ticks_msec()<timeout:
             await get_tree().process_frame
         check(not v.road_audio.ignition.playing,"shutdown sample completes")
+    v.global_transform=Transform3D(Basis.IDENTITY,Vector3(12,garage_height+0.75,-95))
+    v.angular_velocity=Vector3.ZERO
+    v.linear_velocity=Vector3.ZERO
+    v.freeze=false
+    v.parked=false
+    v.parking_brake=false
+    v.motor.stop_engine()
+    v.condition.fuel=30
+    v.condition.health=100
+    v.motor.start_engine()
+    tx.automatic=false
+    v.brake=0
+    w.career.data.model=0
+    w.rider.walking=false
+    w.household.s.stuck=true
+    line.toggle()
+    line._physics_process(0.02)
+    check(line.cable.visible and line.remaining>0,"ground anchor deploys")
+    for frame in 120:
+        await get_tree().physics_frame
+        if not w.household.s.stuck: break
+    check(not w.household.s.stuck,"winch releases after forward movement")
+    v.motor.stop_engine()
+    line._physics_process(0.02)
+    check(not line.cable.visible and line.remaining==0,"winch stops with engine")
     w.queue_free()
     for frame in 5: await get_tree().process_frame
     if gallery:

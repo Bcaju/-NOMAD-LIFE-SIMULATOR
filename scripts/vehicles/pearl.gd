@@ -35,7 +35,7 @@ func finish(parent:Node3D) -> void:
     for col in surfaces:
         var st:SurfaceTool=surfaces[col]
         var mat := StandardMaterial3D.new()
-        mat.albedo_color=Color("#5997b4") if second_gen and col==WHITE else col
+        mat.albedo_color=Color("#ededec") if second_gen and col==WHITE else col
         mat.roughness=0.18 if col in [GLASS,LENS,METAL] else 0.39
         mat.metallic=0.53 if col==METAL else 0.12
         if col==WHITE:
@@ -168,6 +168,18 @@ func end_panel(front:bool,s:float) -> void:
     var center := point(z,0,-0.02)
     for j in chain.size()-1: face(WHITE,center,chain[j],chain[j+1],out)
     face(WHITE,center,chain[0],point(z,0,-0.38),out)
+    if front:
+        var x := s*0.667
+        var y := 0.161 if second_gen else 0.182
+        oval(point(2.335,x,y),Vector3(0.066,0.065,0.013),BLACK)
+        oval(point(2.347,x,y),Vector3(0.053,0.052,0.011),METAL)
+        oval(point(2.357,x,y),Vector3(0.035,0.035,0.008),GLASS)
+        oval(point(2.365,x-0.011,y+0.014),Vector3(0.016,0.016,0.004),Color.WHITE)
+        if s>0:
+            oval(point(2.314,0,0.142),Vector3(0.093,0.065,0.024),METAL)
+            oval(point(2.332,0,0.142),Vector3(0.08,0.053,0.013),GLASS)
+            oval(point(2.346,0,0.142),Vector3(0.022,0.048,0.006),METAL)
+            oval(point(2.346,0,0.161),Vector3(0.067,0.016,0.005),METAL)
     if front and second_gen:
         quad(BLACK,point(2.291,0,-0.26),point(2.291,s*0.543,-0.26),point(2.291,s*0.598,-0.102),point(2.291,0,-0.102),out)
         quad(GLASS,point(2.293,0,0.073),point(2.293,s*0.405,0.115),point(2.293,s*0.464,0.181),point(2.293,0,0.159),out)
@@ -196,6 +208,7 @@ func end_panel(front:bool,s:float) -> void:
         var push := Vector3.BACK*0.004
         quad(LENS,a+push,b+push,c+push,d+push,out)
         quad(GLASS,b-margin,c+margin,point(1.77,s*1.021,0.37),point(2.065,s*0.984,0.175),Vector3.RIGHT*s)
+        quad(LENS,b+push,c+push,point(1.785,s*1.03,0.367),point(2.065,s*0.992,0.181),Vector3.RIGHT*s)
         quad(GLASS,point(2.3,0,0.27),point(2.3,s*0.59,0.248),point(2.3,s*0.59,0.257),point(2.3,0,0.278),out)
         quad(METAL,point(2.296,0,-0.334),point(2.296,s*0.69,-0.334),point(2.296,s*0.69,-0.319),point(2.296,0,-0.319),out)
         quad(LENS,b,c,point(1.81,s*1.028,0.35),point(2.065,s*0.993,0.197),Vector3.RIGHT*s)

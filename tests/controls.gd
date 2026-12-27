@@ -131,7 +131,7 @@ func _ready() -> void:
     await capture("19-starlink")
     ui.handset.close()
     check(not pad.blocked and ui.compact.visible,"phone restores driving controls")
-    check(ui.models.models.is_empty(),"defer unselected bodies")
+    check(ui.models.models.keys()==[0],"defer unselected bodies")
     for title in ["Сургууль","Эмнэлэг","Банк"]:
         var site=w.get_node("District/"+title)
         check(site.get_child_count()==3 and site.get_child(0) is CollisionShape3D and site.get_child(1).mesh.get_surface_count()==1,"batched building "+title)
@@ -377,10 +377,13 @@ func _ready() -> void:
     var nav = w.map
     for idx in [0,1,2,3,4,6]:
         ui.perform(w.career.FLEET[idx])
+        if idx in [0,2,6]:
+            var shell=ui.models.models[idx].get_node("Coachwork").mesh
+            check(shell.get_surface_count()==1 and shell.get_aabb().size.z>4.3,"batched coachwork "+str(idx))
         if idx==1:
             var lc=ui.models.models[1]
             check(lc.wheels.size()==4 and lc.wheels.all(func(wheel):return wheel.visible and wheel.mesh==lc.wheels[0].mesh),"LC80 linked axle meshes")
-            check(lc.get_node("Shell").mesh.get_aabb().size.y>2.1 and lc.get_node("Shell").mesh.get_surface_count()==1,"LC80 batched body and rack")
+            check(lc.get_node("Shell").mesh.get_aabb().size.y>1.5 and lc.get_node("Shell").mesh.get_aabb().end.y<1.6 and lc.get_node("Shell").mesh.get_surface_count()==1,"LC80 batched body and factory roof")
             check(lc.panels.size()==3,"LC80 three panel pivots")
             ui.perform("Light")
             lc._process(0.01)

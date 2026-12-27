@@ -117,8 +117,8 @@ func emblem(p:Vector3) -> void:
 
 func field() -> void:
     soft(Vector3(0,1.177,-1.79),Vector3(1.964,0.948,0.739),0.14,CLOTH)
-    soft(Vector3(0,0.743,1.565),Vector3(1.67,0.21,1.169),0.102,Color.WHITE,BODY)
-    for i in 5: tube(Vector3((i-2)*0.228,0.85,1.164),Vector3((i-2)*0.228,0.85,1.962),0.011,Color.WHITE,BODY)
+    soft(Vector3(0,0.743,1.565),Vector3(1.67,0.175,1.145),0.102,Color.WHITE,BODY)
+    for i in 5: tube(Vector3((i-2)*0.228,0.831,1.164),Vector3((i-2)*0.228,0.831,1.962),0.011,Color.WHITE,BODY)
     for y in [0.345,0.57]:
         soft(Vector3(0,y,2.116),Vector3(0.888,0.164,0.045),0.065,INK)
         for i in 33:

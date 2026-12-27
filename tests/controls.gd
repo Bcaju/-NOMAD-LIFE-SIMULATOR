@@ -58,6 +58,8 @@ func _ready() -> void:
         await get_tree().process_frame
         check(home.showroom.vehicle.is_visible_in_tree() and home.model==model,"display vehicle "+str(model))
     home.free()
+    # Range taps below assume the exterior camera, even after a previous test saved cockpit mode.
+    Settings.values.camera_mode=0
     w = preload("res://scenes/world/open_world_v7.tscn").instantiate()
     add_child(w)
     if gallery:

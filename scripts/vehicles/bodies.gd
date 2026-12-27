@@ -4,6 +4,7 @@ var models := {}
 var car
 var world
 var active := -1
+var contact: MeshInstance3D
 const GLASS := Color("#173346")
 const DARK := Color("#26343d")
 const CHROME := Color("#a4b6c0")
@@ -13,6 +14,14 @@ func setup(scene) -> void:
     car = scene.vehicle
     car.add_child(self)
     car.get_node("Visual").cabin_changed.connect(sync_exterior)
+    contact=MeshInstance3D.new()
+    var ground:=PlaneMesh.new()
+    ground.size=Vector2(3.1,6.0)
+    contact.mesh=ground
+    contact.material_override=ShaderMaterial.new()
+    contact.material_override.shader=preload("res://scripts/vehicles/lc80_shadow.gdshader")
+    contact.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(contact)
     build_rims()
     update()
 
@@ -54,6 +63,17 @@ func update() -> void:
         active = model
         configure_trim(model)
     sync_exterior(car.get_node("Camera").current and car.get_node("Visual").cockpit)
+    contact.visible=false
+    if model not in [1,5]:
+        var height:=0.0
+        var grounded:=0
+        for wheel in [car.front_left,car.front_right,car.rear_left,car.rear_right]:
+            if wheel.is_in_contact():
+                height+=to_local(wheel.get_contact_point()).y
+                grounded+=1
+        if grounded==4:
+            contact.position.y=height*0.25+0.024
+            contact.visible=true
     for lamp in running_lights: lamp.visible=car.headlights
     update_trim(model)
     car.get_node("Visual").visible = not models.has(model) and model!=5

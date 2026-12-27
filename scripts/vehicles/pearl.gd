@@ -175,11 +175,18 @@ func end_panel(front:bool,s:float) -> void:
         oval(point(2.347,x,y),Vector3(0.053,0.052,0.011),METAL)
         oval(point(2.357,x,y),Vector3(0.035,0.035,0.008),GLASS)
         oval(point(2.365,x-0.011,y+0.014),Vector3(0.016,0.016,0.004),Color.WHITE)
-        if s>0:
-            oval(point(2.314,0,0.142),Vector3(0.093,0.065,0.024),METAL)
-            oval(point(2.332,0,0.142),Vector3(0.08,0.053,0.013),GLASS)
-            oval(point(2.346,0,0.142),Vector3(0.022,0.048,0.006),METAL)
-            oval(point(2.346,0,0.161),Vector3(0.067,0.016,0.005),METAL)
+        # Continuous dark lens surround from bumper to the outer hood shoulder.
+        var heel:=point(2.33,s*0.423,0.081)
+        var lower:=point(2.326,s*0.819,0.086)
+        var wing:=point(1.79 if second_gen else 1.69,s*1.035,0.38)
+        var upper:=point(2.331,s*0.604,0.276)
+        var edge:=point(2.319,s*0.829,0.286)
+        quad(GLASS,heel,lower,edge,upper,out)
+        quad(GLASS,lower,point(2.065,s*1.021,0.175),wing,edge,Vector3.RIGHT*s)
+        quad(METAL,heel.lerp(upper,0.15)+out*0.007,lower.lerp(edge,0.15)+out*0.007,edge.lerp(lower,0.22)+out*0.007,upper.lerp(heel,0.14)+out*0.007,out)
+        var offset:=Vector3.RIGHT*s*0.009
+        quad(LENS,lower.lerp(edge,0.28)+offset,point(2.055,s*1.034,0.211),wing.lerp(edge,0.18)+offset,edge.lerp(lower,0.16)+offset,Vector3.RIGHT*s)
+        oval(point(2.345,s*0.767,0.186),Vector3(0.037,0.055,0.012),LENS)
     if front and second_gen:
         quad(BLACK,point(2.291,0,-0.26),point(2.291,s*0.543,-0.26),point(2.291,s*0.598,-0.102),point(2.291,0,-0.102),out)
         quad(GLASS,point(2.293,0,0.073),point(2.293,s*0.405,0.115),point(2.293,s*0.464,0.181),point(2.293,0,0.159),out)

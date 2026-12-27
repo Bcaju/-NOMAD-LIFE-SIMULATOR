@@ -128,8 +128,8 @@ func update(delta: float, state: Dictionary) -> void:
             item.rotation=Vector3.ZERO
             item.set_meta("open",false)
         entry_time=0
-        panels.Door.position=Vector3(1.01,0.86,1.62)
-        panels.Hood.position=Vector3(0,0.85,1.51)
+        panels.Door.position=Vector3(1.01,0.86,1.04 if idx==0 and "drive_hud" in world else 1.62)
+        panels.Hood.position=Vector3(0,0.85,1.16 if idx==0 and "drive_hud" in world else 1.51)
         panels.Boot.position=Vector3(0,1.62,-2.17)
         if idx in [3,4,6]:
             panels.Door.position=Vector3(1.01,0.49 if idx!=6 else 0.98,1.02 if idx!=6 else 2.18)
@@ -147,14 +147,14 @@ func update(delta: float, state: Dictionary) -> void:
         if moving: hinge.set_meta("open",false)
         var angle := 1.25 if hinge.get_meta("open",false) else 0.0
         var target := Vector3(0,-angle,0) if key == "Door" else Vector3(angle if key=="Boot" else -angle,0,0)
-        hinge.visible=idx==0 or angle>0 or hinge.rotation.length()>0.01
+        hinge.visible=(idx==0 and not "drive_hud" in world) or angle>0 or hinge.rotation.length()>0.01
         for panel in hinge.get_children(): panel.visible=idx!=1 or not "drive_hud" in world
         var shutting := angle==0 and not hinge.rotation.is_zero_approx()
         hinge.rotation = hinge.rotation.move_toward(target,delta*3)
         if shutting and hinge.rotation.is_zero_approx(): car.road_audio.closed()
     visible = idx!=5 and not car.get_node("Visual").cockpit
     for child in get_children():
-        if child is MeshInstance3D: child.visible=idx==0
+        if child is MeshInstance3D: child.visible=idx==0 and not "drive_hud" in world
     plate.position=Vector3(0.0,[0.25,0.44,0.44,0.0,0.0,0.2,0.35][idx],-[2.31,2.31,2.4,2.326,2.326,1.2,2.54][idx])
     plate.text = "%04d УБА" % state.plate
     paint.albedo_color = car.get_node("Visual/LowerBody").material_override.albedo_color

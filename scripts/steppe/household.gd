@@ -205,7 +205,8 @@ func act(key: String) -> String:
         career.data.flat=false
         career.apply_car()
         return "Засвар дууслаа"
-    if key in ["Door","Hood","Boot","Paint","Plate","Trailer","Parts","Suspension"]:
+    if key=="Passenger" and career.data.model!=1: return ""
+    if key in ["Door","Passenger","Hood","Boot","Paint","Plate","Trailer","Parts","Suspension"]:
         if rider.walking or world.actor_speed() > 0.5 or career.data.model == 5: return "Stop in car"
         sync_fittings()
         match key:

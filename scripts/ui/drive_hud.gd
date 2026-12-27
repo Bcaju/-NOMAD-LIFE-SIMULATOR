@@ -44,7 +44,7 @@ const TITLES := {
     "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
     "hand":"Гартаа авах","load":"Машинд ачих","store":"Амбаарт тавих","fill":"Дүүргэх","pour":"Машинд юүлэх","buy":"Сав авах",
     "Phone":"Утас",
-    "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Panels":"Тоноглол","Suspension":"Амортизатор","Trailer":"Чиргүүл","Repair":"Засвар","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"Нэмэлт","Settings":"Тохиргоо","Recover":"Босгох",
+    "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Passenger":"Баруун хаалга","Panels":"Тоноглол","Suspension":"Амортизатор","Trailer":"Чиргүүл","Repair":"Засвар","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"Нэмэлт","Settings":"Тохиргоо","Recover":"Босгох",
     "Jobs":"Ажил","Close":"Хаах","Back":"Буцах","Trial":"Турших","Buy":"Худалдан авах",
     "Enter":"Суух","Exit":"Буух","Camera":"Камер","Menu":"Цэс","Run":"Гүйх","Jump":"Үсрэх","Horse":"Морь","Ger":"Гэр",
     "More":"Бусад","Controls":"Удирдлага","Drive mode":"Хөтлөгч","Job":"Ажил","Rest":"Амрах","Buy sheep":"Хонь авах","Herd":"Мал туух","Map":"Газрын зураг",
@@ -244,6 +244,7 @@ func show_page(page:String) -> void:
     if page=="Panels":
         w.household.sync_fittings()
         keys=["Door","Hood","Boot","Paint","Plate","Trailer","Suspension","Repair","Cover","Jump start","Back"]
+        if w.career.data.model==1: keys.insert(1,"Passenger")
         if w.household.in_workshop(): keys[keys.find("Repair")]="Workshop"
         var mn:bool = w.language=="mn"
         var ride := ("Хатуу" if mn else "Firm") if w.household.firm else ("Зөөлөн" if mn else "Soft")
@@ -403,7 +404,7 @@ func perform(action:String) -> void:
                 if not w.rider.walking: w.get_node("VehicleRecovery").recover_vehicle()
             "Parcel": w.use("Parcel")
             "Garage+","Workshop","Cover","Jump start","Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog": w.choose(action)
-            "Door","Hood","Boot","Paint","Plate","Wash","Suspension","Trailer","Repair": w.choose(action)
+            "Door","Passenger","Hood","Boot","Paint","Plate","Wash","Suspension","Trailer","Repair": w.choose(action)
             "World": w.choose("Menu")
             "Map": w.choose("GPS")
             "Buy":

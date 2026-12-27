@@ -123,15 +123,16 @@ func build(vehicle,world) -> void:
     nose()
     rear()
     finish(self,"Shell")
-    for key in ["Door","Boot","Hood"]:
+    for key in ["Door","Passenger","Boot","Hood"]:
         var pivot:=Node3D.new()
         pivot.name=key
-        pivot.position={"Door":Vector3(0.957,0.6,0.956),"Boot":Vector3(0,1.372,-2.115),"Hood":Vector3(0,0.803,1.09)}[key]
+        pivot.position={"Passenger":Vector3(-0.957,0.6,0.956),"Door":Vector3(0.957,0.6,0.956),"Boot":Vector3(0,1.372,-2.115),"Hood":Vector3(0,0.803,1.09)}[key]
         panels[key]=pivot
         add_child(pivot)
         begin()
         match key:
             "Door": door(1)
+            "Passenger": door(-1)
             "Boot": hatch()
             "Hood": bonnet()
         finish(pivot,"Panel",pivot.position)
@@ -223,7 +224,6 @@ func chassis() -> void:
         for z in [-1.112,-0.115]:
             box(Vector3(s*0.906,1.048,z),Vector3(0.064,0.615,0.086),INK,0,Basis(Z,s*0.14))
         box(Vector3(s*0.925,1.053,-1.788),Vector3(0.042,0.526,0.027),RUBBER,0,Basis(Z,s*0.14))
-        if i<0: door(i)
         belt(i,-2.206,-1.117)
         belt(i,-1.105,-0.123)
         belt(i,0.862,2.177)
@@ -296,6 +296,10 @@ func door(s:int) -> void:
     for z in [-0.114,0.857]:
         box(Vector3(s*0.974,0.301,z),Vector3(0.021,0.781,0.009),INK)
     handle(s,0.037)
+    # Inner door card, padded armrest and recessed chrome pull.
+    box(Vector3(s*0.866,0.389,0.37),Vector3(0.043,0.582,0.924),INK)
+    box(Vector3(s*0.828,0.439,0.36),Vector3(0.087,0.063,0.46),Color("#574b41"))
+    box(Vector3(s*0.836,0.589,0.59),Vector3(0.026,0.033,0.132),SILVER,CHROME)
     face(Vector3(s*0.943,0.748,-0.091),Vector3(s*0.852,1.348,-0.091),Vector3(s*0.851,1.348,0.73),Vector3(s*0.944,0.748,1.139),X*s,INK)
     face(Vector3(s*0.954,0.78,-0.048),Vector3(s*0.868,1.301,-0.048),Vector3(s*0.868,1.301,0.693),Vector3(s*0.954,0.78,1.046),X*s,INK,WINDOW)
     tube(Vector3(s*0.94,0.813,0.876),Vector3(s*1.134,0.894,0.853),0.037,INK)

@@ -66,7 +66,7 @@ func setup(scene) -> void:
     for side in [-1,1]:
         world.block(blanket,Vector3(side*0.97,-0.18,0),Vector3(0.04,0.4,1.07),cloth)
         world.block(blanket,Vector3(side*0.58,0.035,0),Vector3(0.04,0.02,1.07),Color("#e39c47"))
-    for key in ["Door","Hood","Boot"]:
+    for key in ["Door","Passenger","Hood","Boot"]:
         var hinge := Node3D.new()
         add_child(hinge)
         panels[key] = hinge
@@ -147,6 +147,7 @@ func update(delta: float, state: Dictionary) -> void:
         if moving: hinge.set_meta("open",false)
         var angle := 1.25 if hinge.get_meta("open",false) else 0.0
         var target := Vector3(0,-angle,0) if key == "Door" else Vector3(angle if key=="Boot" else -angle,0,0)
+        if key=="Passenger": target=Vector3(0,angle,0)
         hinge.visible=(idx==0 and not "drive_hud" in world) or angle>0 or hinge.rotation.length()>0.01
         for panel in hinge.get_children(): panel.visible=idx!=1 or not "drive_hud" in world
         var shutting := angle==0 and not hinge.rotation.is_zero_approx()

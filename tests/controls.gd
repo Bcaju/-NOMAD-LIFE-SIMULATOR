@@ -393,7 +393,17 @@ func _ready() -> void:
             var lc=ui.models.models[1]
             check(lc.wheels.size()==4 and lc.wheels.all(func(wheel):return wheel.visible and wheel.mesh==lc.wheels[0].mesh),"LC80 linked axle meshes")
             check(lc.get_node("Shell").mesh.get_aabb().size.y>1.5 and lc.get_node("Shell").mesh.get_aabb().end.y<1.6 and lc.get_node("Shell").mesh.get_surface_count()==1,"LC80 batched body and factory roof")
-            check(lc.panels.size()==3,"LC80 three panel pivots")
+            check(lc.panels.size()==4,"LC80 four panel pivots")
+            ui.perform("Passenger")
+            w.garage.update(0.5,w.household.s)
+            lc._process(0.01)
+            check(lc.panels.Passenger.rotation.y>1 and lc.panels.Door.rotation.is_zero_approx(),"independent passenger hinge")
+            var prior_speed:Vector3=v.linear_velocity
+            v.linear_velocity=Vector3.FORWARD
+            w.garage.update(0.5,w.household.s)
+            lc._process(0.01)
+            check(lc.panels.Passenger.rotation.is_zero_approx(),"moving closes passenger door")
+            v.linear_velocity=prior_speed
             ui.perform("Light")
             lc._process(0.01)
             check(lc.shader.get_shader_parameter("lamps")>0.5,"LC80 illuminated lamps")

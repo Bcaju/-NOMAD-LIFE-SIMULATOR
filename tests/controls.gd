@@ -602,6 +602,15 @@ func _ready() -> void:
         while v.road_audio.ignition.playing and Time.get_ticks_msec()<timeout:
             await get_tree().process_frame
         check(not v.road_audio.ignition.playing,"shutdown sample completes")
+    # Use a fresh simulation, not the frozen gallery rig with manually posed wheels.
+    w.queue_free()
+    for frame in 5: await get_tree().process_frame
+    w=preload("res://scenes/world/open_world_v7.tscn").instantiate()
+    add_child(w)
+    v=w.vehicle
+    tx=v.transmission
+    line=w.drive_hud.recovery_line
+    for frame in 10: await get_tree().physics_frame
     v.global_transform=Transform3D(Basis.IDENTITY,Vector3(12,garage_height+0.75,-95))
     v.angular_velocity=Vector3.ZERO
     v.linear_velocity=Vector3.ZERO
@@ -611,6 +620,7 @@ func _ready() -> void:
     v.motor.stop_engine()
     v.condition.fuel=30
     v.condition.health=100
+    v.motor.gear=0
     v.motor.start_engine()
     tx.automatic=false
     v.brake=0
@@ -623,7 +633,7 @@ func _ready() -> void:
     for frame in 120:
         await get_tree().physics_frame
         if not w.household.s.stuck: break
-    check(not w.household.s.stuck,"winch releases after forward movement")
+    check(v.global_transform.is_finite() and v.position.distance_to(line.origin)>1.2 and not w.household.s.stuck,"winch releases after forward movement")
     v.motor.stop_engine()
     line._physics_process(0.02)
     check(not line.cable.visible and line.remaining==0,"winch stops with engine")

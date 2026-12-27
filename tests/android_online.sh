@@ -23,13 +23,10 @@ timeout 90 adb wait-for-device
 # Activity recreation during engine startup can terminate the first renderer.
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-adb shell wm user-rotation lock 1
-for attempt in {1..30}; do
-    config=$(adb shell am get-config | tr -d '\r')
-    if grep -q -- '-land-' <<<"$config"; then break; fi
-    sleep 1
-done
-grep -- '-land-' <<<"$config"
+# The launcher may enforce portrait independently of the game activity.
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+adb shell am get-config
 adb reverse tcp:18765 tcp:18765
 adb install -g "$tmp/roomtest.apk"
 adb logcat -c

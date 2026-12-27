@@ -3,6 +3,10 @@ extends CanvasLayer
 const UI = preload("res://scripts/ui/interface.gd")
 const INK := UI.SURFACE
 const ACCENT := UI.ACCENT
+var recovery_line=preload("res://scripts/vehicles/recovery_line.gd").new()
+var windows_open:=false
+var dome:=OmniLight3D.new()
+var panes:=Node3D.new()
 var w
 var car
 var mobile
@@ -32,6 +36,8 @@ var can_index:=0
 var testing := -1
 var last_open := false
 const TITLES := {
+    "Trail":"Бартаат зам","Winch":"Татлага","Windows":"Цонх","Dome light":"Салоны гэрэл","Lock":"Түгжээ","Pressure +":"Даралт +","Pressure -":"Даралт −","Tow":"Чирэх",
+
     "Cover":"Хучлага","Jump start":"Цэнэглэх","Garage+":"Гарааш","Workshop":"Засах ₮500","Estate":"Эдлэн","Fence":"Хашаа","Solar":"Нарны хавтан","Barn":"Амбаар","Lamp":"Гэрэл","Bankhar":"Банхар","Name dog":"Нэр солих","Feed dog":"Хооллох",
     "Pack":"Үүргэвч","Key":"Түлхүүр","Ride":"Мориор явах","Context":"Үйлдэл",
     "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
@@ -79,6 +85,27 @@ func setup(world) -> void:
     SettingsMenu.car=car
     mobile = car.mobile_controls
     models.setup(w)
+    recovery_line.setup(w)
+    car.add_child(panes)
+    car.add_child(dome)
+    dome.light_color=Color("#ffdfae")
+    dome.omni_range=2.1
+    dome.light_energy=0.65
+    dome.position=Vector3(0,1.65,0.3)
+    dome.hide()
+    var tint:=StandardMaterial3D.new()
+    tint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+    tint.albedo_color=Color(0.42,0.69,0.88,0.15)
+    for side in [-1,1]:
+        var pane:=MeshInstance3D.new()
+        var glass:=BoxMesh.new()
+        glass.size=Vector3(0.006,0.53,1.39)
+        pane.mesh=glass
+        pane.material_override=tint
+        pane.position=Vector3(side*0.976,0.055,0.45)
+        pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        panes.add_child(pane)
+    panes.hide()
     layer = 23
     w.get_node("ContractHUD").hide()
     w.get_node("VehicleRecovery/RecoveryHUD").hide()
@@ -133,6 +160,7 @@ func setup(world) -> void:
     cluster.alignment = BoxContainer.ALIGNMENT_CENTER
     engine = button(cluster,"Start","Start",94)
     cluster.add_child(gauge)
+    gauge.draw.connect(draw_rev_strip)
     gauge.custom_minimum_size = Vector2(184,58)
     gauge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     gauge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -205,7 +233,10 @@ func show_page(page:String) -> void:
         sheet_title.text = "%s   •   ₮%d   •   %d%%   •   %s" % [title("Estate"),w.life.cash,state.power,animal]
         keys=["Fence","Barn","Garage+","Solar","Lamp","Bankhar","Name dog","Feed dog","Pack","Close"]
     if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
-    if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Wash","Back"]
+    if page=="Trail":
+        keys=["Winch","Tow","Drive mode","Lock","Pressure -","Pressure +","Windows","Dome light","Wash","Back","Close"]
+        sheet_title.text="%s   /   %s   •   %.1f bar   •   %s"%[title(page),car.drive_modes[car.drive_mode],car.transmission.pressure,"LOCK" if car.transmission.locked else "OPEN"]
+    if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Trail","Back"]
     if page=="Panels":
         w.household.sync_fittings()
         keys=["Door","Hood","Boot","Paint","Plate","Trailer","Suspension","Repair","Cover","Jump start","Back"]
@@ -276,10 +307,19 @@ func perform(action:String) -> void:
         can_index=int(action=="40 L")
         show_page("Supplies")
         return
-    if action in ["Drive","Garage","Jobs","Panels","Outfit","Supplies","Pack","Estate"]:
+    if action in ["Trail","Drive","Garage","Jobs","Panels","Outfit","Supplies","Pack","Estate"]:
         show_page(action)
         return
     sheet.hide()
+    if action in ["Winch","Windows","Dome light","Tow","Lock","Pressure +","Pressure -"]:
+        match action:
+            "Winch": recovery_line.toggle()
+            "Windows": windows_open=not windows_open
+            "Dome light": dome.visible=not dome.visible
+            "Tow": w.choose(action)
+            _: w.use(action)
+        refresh()
+        return
     if action in ["buy","hand","fill","pour","store","load"]:
         w.tell(w.journey.use(can_index,action))
         refresh()
@@ -369,6 +409,10 @@ func perform(action:String) -> void:
     refresh()
 
 func _process(delta: float) -> void:
+    var cam=car.get_node("Camera")
+    panes.visible=cam.current and cam.mode==1 and w.career.data.model!=5
+    panes.position.x=(0.2 if w.career.data.model==4 else 0.43)-0.18
+    panes.position.y=move_toward(panes.position.y,0.91 if windows_open else 1.46,delta*0.65)
     elapsed -= delta
     if elapsed<=0 or last_open!=(sheet.visible or handset.visible or w.menu.visible or w.screen.visible or w.map.expanded):
         refresh()
@@ -412,6 +456,7 @@ func refresh() -> void:
     var unit:="mph" if Settings.values.mph else "km/h"
     var speed:float=car.linear_velocity.length()*(2.236936 if Settings.values.mph else 3.6)
     gauge.text = "%03d %s   %s\n%d rpm   %.1f L" % [speed,unit,gear,car.motor.rpm,car.condition.fuel]
+    gauge.queue_redraw()
     gauge.custom_minimum_size.x=116 if Settings.values.small_hud else 184
     if Settings.values.small_hud: gauge.text="%d %s  %s"%[speed,unit,gear]
     route.visible=not Settings.values.small_hud or w.notice_time>0 or w.progress.d.mode==1
@@ -422,6 +467,13 @@ func refresh() -> void:
     if not walking and w.vehicle.water_depth>0.05 and w.notice_time<=0: route.text="Усны гүн  %.2f м"%w.vehicle.water_depth
     if w.journey.mode=="free" and w.notice_time<=0: route.text="Free Mode   •   ∞"
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
+    if not walking and w.notice_time<=0:
+        if recovery_line.remaining>0:
+            route.text="%s   •   %.1f s"%[title("Winch"),recovery_line.remaining]
+            route.show()
+        elif w.household.s.stuck or recovery_line.bog>0.1:
+            route.text=title("Trail")+" → "+title("Winch") if w.household.s.stuck else "%s   %d%%"%[car.surface_name,recovery_line.bog*100]
+            route.show()
     if w.career.data.fleet & (1<<w.career.data.model): testing = -1
     car.transmission.set_hybrid(car,w.career.data.model==4)
     models.update()
@@ -469,3 +521,12 @@ func draw_symbol(b:Button,key:String,centered:=false) -> void:
         for i in range(0,path.size(),2):
             points.append(Vector2(b.size.x/2 if centered else 22,b.size.y/2)+Vector2(path[i],path[i+1]))
         b.draw_polyline(points,Color.WHITE if centered else ACCENT,2,true)
+
+
+func draw_rev_strip() -> void:
+    if Settings.values.small_hud: return
+    var pitch:float=(gauge.size.x-24)/18.0
+    var lit:int=roundi(18*car.motor.rpm/car.motor.MAX_RPM)
+    for i in 18:
+        var tint:=Color("#ff785e") if i>=15 else ACCENT
+        gauge.draw_rect(Rect2(12+i*pitch,gauge.size.y-7,pitch-2,3),tint if i<lit else Color("#374655"))

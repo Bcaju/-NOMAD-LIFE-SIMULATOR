@@ -267,7 +267,7 @@ func draw_panel() -> void:
     overlay.draw_set_transform(center,0,Vector2.ONE*scale_)
     draw_text(Vector2(0,-13),["TRIP","GPS","ENERGY","AVG"][page],120,15,Color.WHITE)
     var readout: String = [car.condition.trip_display(),
-        "%s  %dm" % [world.map.title,Vector2(car.position.x,car.position.z).distance_to(world.map.destination)],
+        "%s  %dm" % [world.map.place_label(world.map.title),Vector2(car.position.x,car.position.z).distance_to(world.map.destination)],
         "%d RPM" % car.motor.rpm,
         car.condition.economy_display()][page]
     draw_text(Vector2(0,11),readout,134,14,CYAN)
@@ -299,7 +299,7 @@ func _process(delta:float) -> void:
     if not active: return
     car.get_node("Cockpit").hide()
     wheel.rotation.z = lerpf(wheel.rotation.z,car.steering*5.22,1-exp(-delta*13))
-    update_hands()
+    update_hands(delta)
     var lateral: float = (car.linear_velocity-last_velocity).dot(car.global_basis.x)/maxf(delta,0.001)
     last_velocity = car.linear_velocity
     var dt := minf(delta,0.045)
@@ -311,22 +311,40 @@ func _process(delta:float) -> void:
 
 # Finger pads wrap the rim. Counter-rotate above lock so the wrists regrip.
 var gloves:Node3D
+var shift_hand:Node3D
+var shift_key:=""
+var reach:=0.0
 func fit_hands(radius:float) -> void:
     gloves=Node3D.new()
     wheel.add_child(gloves)
     for side in [-1,1]:
         var palm:=Vector3(side*radius,0,0.021)
-        oval(gloves,palm,Vector3(0.062,0.092,0.056),RUBBER)
-        oval(gloves,palm+Vector3(-side*0.025,0.021,0.014),Vector3(0.028,0.054,0.029),BLACK)
+        var hand:=Node3D.new()
+        gloves.add_child(hand)
+        if side==1: shift_hand=hand
+        oval(hand,palm,Vector3(0.062,0.092,0.056),RUBBER)
+        oval(hand,palm+Vector3(-side*0.025,0.021,0.014),Vector3(0.028,0.054,0.029),BLACK)
         for i in 4:
-            oval(gloves,palm+Vector3(side*0.017,0.031-i*0.019,-0.019),Vector3(0.038,0.018,0.054),BLACK)
-        var cuff:=oval(gloves,palm+Vector3(side*0.014,-0.051,0.03),Vector3(0.064,0.091,0.064),GUN)
+            oval(hand,palm+Vector3(side*0.017,0.031-i*0.019,-0.019),Vector3(0.038,0.018,0.054),BLACK)
+        var cuff:=oval(hand,palm+Vector3(side*0.014,-0.051,0.03),Vector3(0.064,0.091,0.064),GUN)
         cuff.rotation.x=-0.66
-        var sleeve:=oval(gloves,palm+Vector3(side*0.054,-0.134,0.082),Vector3(0.084,0.244,0.09),Color("#293544"))
+        var sleeve:=oval(hand,palm+Vector3(side*0.054,-0.134,0.082),Vector3(0.084,0.244,0.09),Color("#293544"))
         sleeve.rotation=Vector3(-0.51,0,side*0.39)
-    batch(gloves)
+        batch(hand)
+    shift_key=""
+    reach=0
 
-func update_hands() -> void:
+
+func update_hands(dt:float) -> void:
     if not is_instance_valid(gloves): return
     gloves.visible=Settings.values.hands
     gloves.rotation.z=clampf(wheel.rotation.z,-0.78,0.78)-wheel.rotation.z
+
+    var key:=str(car.transmission.selector if car.transmission.automatic else car.motor.gear)
+    if key!=shift_key:
+        reach=0.5 if shift_key!="" else 0.0
+        shift_key=key
+    reach=maxf(0,reach-dt)
+    var target:=lever.to_global(Vector3(0,0.106,0.017))
+    var grip:=Vector3(0.19 if world.career.data.model==4 else (0.177 if world.career.data.model==6 else 0.164),0,0.021)
+    shift_hand.position=(gloves.to_local(target)-grip)*sin(reach*TAU)

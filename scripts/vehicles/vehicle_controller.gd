@@ -310,6 +310,9 @@ func _physics_process(delta: float) -> void:
 
     if brake_release: brake*=0.32
     brake += motor.engine_brake
+    # Stronger overrun in low range, only when the driveline is coupled.
+    if drive_mode==2 and forward_speed*global_basis.z.y<0:
+        brake += motor.engine_brake*(low_range_ratio-1.0)
     if transmission.automatic and transmission.selector=="B" and gas<0.05 and motor.running:
         brake += minf(8.0,linear_velocity.length()*1.5)
 

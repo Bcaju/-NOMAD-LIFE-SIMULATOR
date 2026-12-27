@@ -31,7 +31,9 @@ func _ready() -> void:
     void vertex(){
         VERTEX.x += max(0.0,VERTEX.y)*sin(TIME*2.1+MODEL_MATRIX[3].x)*0.4;
     }
-    void fragment(){ ALBEDO=vec3(0.35,0.43,0.19); }"""
+    void fragment(){
+        ALBEDO=mix(vec3(0.16,0.23,0.09),vec3(0.57,0.60,0.26),1.0-UV.y);
+    }"""
     grass_material.shader = sway
     shared_rock.radial_segments=6
     shared_rock.rings=3
@@ -100,6 +102,11 @@ func terrain_height(x: float, z: float) -> float:
         height = lerpf(bed, height, smoothstep(4.0, 18.0, absf(x - river_x)))
     height = lerpf(-2.49, height, smoothstep(0, 10, bridge))
     height += 135.0 * smoothstep(2650.0, 3600.0, -z) * (1.0 - smoothstep(3700.0, 4750.0, -z))
+    # A winding seasonal wash east of the northern pass, clear of the road.
+    if z < -3150 and z > -3980 and x > 85 and x < 360:
+        var channel:=205.0+sin(z*0.014)*43.0
+        var banks:=1.0-smoothstep(4,32,absf(x-channel))
+        height-=5.8*banks*smoothstep(3150,3250,-z)*(1.0-smoothstep(3880,3980,-z))
     # A level service yard, eased into the hills outside the marked bays.
     var edge := maxf(absf(x-20)-20,maxf(-z-116,z+56))
     if edge < 25:
@@ -313,7 +320,7 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
         if SurfaceProfile.road_distance(wx, wz) < 8.0 or SurfaceProfile.paved(wx,wz):
             continue
         var size := rng.randf_range(0.3, 1.1)
-        transforms.append(Transform3D(Basis.from_scale(Vector3(size, size * 0.6, size)), Vector3(x, terrain_height(wx, wz), z)))
+        transforms.append(Transform3D(Basis(Vector3.UP, fmod(x+z,TAU)).scaled(Vector3(size*1.36, size * (0.42+0.28*absf(sin(z))), size*0.82)), Vector3(x, terrain_height(wx, wz), z)))
     rocks.instance_count = transforms.size()
     for i in range(transforms.size()):
         rocks.set_instance_transform(i, transforms[i])

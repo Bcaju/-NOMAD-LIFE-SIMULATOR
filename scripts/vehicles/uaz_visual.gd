@@ -88,6 +88,8 @@ func part(
     material.metallic=0.38 if color==glass_color else 0.21
 
     instance.mesh = mesh
+    if part_name=="LowerBody": instance.mesh=preload("res://assets/cabin/utility.obj")
+    if part_name=="Roof": instance.mesh=preload("res://assets/cabin/canopy.obj")
     instance.material_override = material
     instance.position = pos
 

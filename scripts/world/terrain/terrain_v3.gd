@@ -25,6 +25,7 @@ var shared_rock := SphereMesh.new()
 var shared_blade := PrismMesh.new()
 
 func _ready() -> void:
+    build_atlas_index()
     var sway := Shader.new()
     sway.code = """shader_type spatial;
     render_mode diffuse_lambert, specular_disabled;
@@ -239,6 +240,7 @@ func create_chunk(key: Vector2i, resolution: int) -> StaticBody3D:
     body.add_child(collision)
 
     add_child(body)
+    add_wayposts(body,key)
     if not Settings.values.performance_mode: decorate_chunk(body, key)
 
     return body
@@ -405,3 +407,53 @@ func add_landmark(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color) -> voi
     visual.position = pos
     visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     parent.add_child(visual)
+
+const Atlas=preload("res://scripts/frontier/atlas.gd")
+var sites_by_chunk:={}
+
+func build_atlas_index() -> void:
+    for region in Atlas.DATA:
+        for place in Atlas.DATA[region][1]:
+            var p:=Atlas.locate(place)
+            var key:=get_chunk_position(Vector3(p.x,0,p.y))
+            if not sites_by_chunk.has(key): sites_by_chunk[key]=[]
+            sites_by_chunk[key].append([region,place[0],p])
+
+func add_wayposts(body:StaticBody3D,key:Vector2i) -> void:
+    if not sites_by_chunk.has(key): return
+    for site in sites_by_chunk[key]:
+        var p:Vector2=site[2]
+        var local:=Vector3(p.x,terrain_height(p.x,p.y),p.y)-body.position
+        var signboard:=Label3D.new()
+        signboard.text=site[0]+"\n"+site[1]
+        signboard.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+        signboard.position=local+Vector3.UP*4
+        signboard.pixel_size=0.023
+        signboard.font_size=32
+        signboard.outline_size=10
+        signboard.visibility_range_end=160
+        body.add_child(signboard)
+        for i in 4:
+            var q:=p+Vector2(13 if i%2 else -13,18 if i>=2 else -18)
+            if SurfaceProfile.road_distance(q.x,q.y)<12 or SurfaceProfile.paved(q.x,q.y): continue
+            var floor_y:=terrain_height(q.x,q.y)
+            if SurfaceProfile.water_depth(Vector3(q.x,floor_y,q.y))>0: continue
+            var house:=Vector3(q.x,floor_y,q.y)-body.position
+            var base:=BoxMesh.new()
+            base.size=Vector3(7,5,6)
+            add_landmark(body,base,house+Vector3.UP*0.6,Color("#d1b990"))
+            var solid:=CollisionShape3D.new()
+            solid.shape=BoxShape3D.new()
+            solid.shape.size=base.size
+            solid.position=house+Vector3.UP*0.6
+            body.add_child(solid)
+            var roof:=PrismMesh.new()
+            roof.size=Vector3(7.6,1.95,6.5)
+            add_landmark(body,roof,house+Vector3.UP*4,Color("#804130") if i%2 else Color("#29576a"))
+            var door:=BoxMesh.new()
+            door.size=Vector3(1.1,2.5,0.2)
+            add_landmark(body,door,house+Vector3(0,1,3),Color("#453428"))
+            for side in [-2,2]:
+                var window:=BoxMesh.new()
+                window.size=Vector3(1.5,1.2,0.14)
+                add_landmark(body,window,house+Vector3(side,1.9,3),Color("#416078"))

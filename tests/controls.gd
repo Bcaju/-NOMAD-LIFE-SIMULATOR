@@ -497,6 +497,25 @@ func _ready() -> void:
     click(Vector2(84,65))
     check(nav.expanded and pad.blocked,"tap mini map")
     await capture("08-navigation")
+    nav.browse.pressed.emit()
+    var atlas=nav.atlas
+    var total:=0
+    for i in atlas.province.item_count:
+        atlas.change_region(i)
+        total+=atlas.district.item_count
+    var indexed:=0
+    for group in w.terrain.sites_by_chunk.values(): indexed+=group.size()
+    check(indexed==339,"stream all atlas points")
+    v.road_ice=1.0
+    check(v.ice_factor(0)<v.ice_factor(1) and v.ice_factor(0)>0,"ice reduces grip")
+    v.road_ice=0.0
+    check(atlas.visible and atlas.province.item_count==22 and total==339,"atlas coverage")
+    atlas.change_region(0)
+    check(atlas.maps_url().begins_with("https://www.google.com/maps/search/?api=1"),"external Maps action")
+    await capture("atlas-mn")
+    atlas.navigate()
+    check(w.gps and nav.destination==atlas.locate(atlas.selected) and not nav.expanded,"atlas GPS")
+    nav.open_map(true)
     if nav.expanded:
         var z:float = nav.zoom
         click(Vector2(nav.size.x-46,107))

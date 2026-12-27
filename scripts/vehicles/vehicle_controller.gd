@@ -11,6 +11,7 @@ var condition = preload("res://scripts/vehicles/vehicle_condition.gd").new()
 
 signal saving(config: ConfigFile)
 signal loaded(config: ConfigFile)
+var road_ice:=0.0
 var road_snow := 0.0
 var road_wet := 0.0
 var water_depth := 0.0
@@ -508,6 +509,9 @@ func apply_anti_roll() -> void:
     apply_torque(forward * torque)
 
 
+func ice_factor(kind:int) -> float:
+    return 1.0-road_ice*(0.84 if kind==0 else 0.44)
+
 func update_surface_physics() -> void:
     water_depth = 0.0
     var terrain := get_parent().get_node_or_null("World/Terrain")
@@ -529,7 +533,7 @@ func update_surface_physics() -> void:
         var submerged := clampf(depth,0,1)
         var soft := road_wet if kind in [1,4] else 0.0
         resistance += 0.04*road_snow + 0.035*soft + submerged*0.12
-        wheel.wheel_friction_slip = 10.5 * (1.0-0.28*road_snow-0.15*soft-0.32*submerged) * SurfaceProfile.GRIP[kind] * weather_grip * tyre_grip * transmission.grip(kind)
+        wheel.wheel_friction_slip = 10.5 * ice_factor(kind) * (1.0-0.28*road_snow-0.15*soft-0.32*submerged) * SurfaceProfile.GRIP[kind] * weather_grip * tyre_grip * transmission.grip(kind)
         resistance += SurfaceProfile.RESISTANCE[kind]
         counts[kind] += 1
         grounded += 1

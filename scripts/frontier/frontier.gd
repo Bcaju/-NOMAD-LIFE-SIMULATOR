@@ -258,14 +258,17 @@ func _process(delta: float) -> void:
     camp.visible = d.camp
     for i in animals.size(): animals[i].visible = d.animals[i] > 0
     if not rider.walking and vehicle.linear_velocity.length() > 2:
-        if $UAZ.surface_name == "MUD": d.dirt = minf(100, d.dirt + 1)
+        if $UAZ.water_depth>0.12: d.dirt=maxf(0,d.dirt-0.4)
+        elif $UAZ.surface_name=="MUD" or ($UAZ.surface_name=="GRASS" and $UAZ.road_wet>0.5):
+            d.dirt=minf(100,d.dirt+clampf(vehicle.linear_velocity.length()*0.12,0.4,2.0))
         if $UAZ.surface_name == "ROCK" and vehicle.linear_velocity.length() > 21: d.flat = true
     career.apply_car()
     var visual := $UAZ/Visual
     var tint: Color = [Color("#596344"),Color.TAN,Color.SILVER,Color.BLUE,Color.WHITE,Color.RED,Color.WHITE][d.model]
     visual.scale = [Vector3.ONE,Vector3(1.03,1,1.04),Vector3(1.04,1.04,1.08),Vector3(0.92,0.75,0.98),Vector3(0.96,0.8,1),Vector3(0.34,0.67,0.59),Vector3.ONE][d.model]
     for part in ["Roof","Cabin","LowerBody"]:
-        visual.get_node(part).material_override.albedo_color = tint.lerp(Color.SADDLE_BROWN, d.dirt * 0.008)
+        var coat:Color=tint.lerp(Color.SADDLE_BROWN,d.dirt*0.008)
+        visual.get_node(part).material_override.albedo_color=coat.lerp(Color.ALICE_BLUE,vehicle.road_snow if part=="Roof" else 0.0)
 
 func climate() -> void:
     super()

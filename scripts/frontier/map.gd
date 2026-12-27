@@ -4,6 +4,8 @@ var world
 var destination := Vector2.ZERO
 var title := "Job"
 var expanded := false
+var atlas:Control
+var browse:Button
 var hud
 var zoom := 1.2
 var focus := Vector2.ZERO
@@ -20,6 +22,9 @@ var circle:=ShaderMaterial.new()
 var badge:=preload("res://scripts/ui/interface.gd").card(INK,Color("#ffffff55"),16)
 
 func place_label(site:String) -> String:
+    if site.contains(" · "):
+        var short_name:=site.get_slice(" · ",1)
+        return short_name if short_name.length()<=9 else short_name.left(8)+"…"
     return MN.get(site,site) if Settings.values.language=="mn" else site
 
 func enable_navigation(owner_hud) -> void:
@@ -36,6 +41,17 @@ func enable_navigation(owner_hud) -> void:
     circle.shader=mask
     material=circle
     hud = owner_hud
+    atlas=preload("res://scripts/frontier/atlas.gd").new()
+    browse=Button.new()
+    browse.text="Монгол улс  ›"
+    browse.position=Vector2(272,12)
+    browse.size=Vector2(168,55)
+    add_child(browse)
+    browse.hide()
+    add_child(atlas)
+    atlas.setup(self)
+    atlas.hide()
+    browse.pressed.connect(atlas.show)
     mouse_filter = MOUSE_FILTER_STOP
     clip_contents = true
     size = Vector2(184,196)
@@ -52,6 +68,9 @@ func layout() -> void:
 
 func open_map(value:bool) -> void:
     expanded = value
+    if not browse: return
+    browse.visible=value
+    atlas.hide()
     material=null if expanded else circle
     dragging = false
     focus = actor_pos()

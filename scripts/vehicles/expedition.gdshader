@@ -3,6 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec3 paint : source_color = vec3(0.82,0.74,0.61);
 uniform float impact = 0.0;
 uniform float compression = 0.0;
+uniform float snow = 0.0;
 uniform float dirt = 0.0;
 uniform float lamps = 0.0;
 uniform float braking = 0.0;
@@ -81,6 +82,11 @@ void fragment(){
         mud+=smoothstep(.92,1.,band)*dirt*max(.0,.75-local.y);
         base=mix(base,vec3(.215,.129,.066),clamp(mud,0.,1.));
         glow*=1.-coverage*.6;
+    }
+    if(id<4 && snow>0.0){
+        float frost=smoothstep(.35,.94,wn.y)*snow*(.8+.2*grain(floor(local.xz*60.)));
+        base=mix(base,vec3(.85,.91,.98),frost);
+        rough=mix(rough,.93,frost);
     }
     ALBEDO=base;
     ROUGHNESS=rough;

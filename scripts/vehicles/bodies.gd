@@ -42,9 +42,20 @@ func part(body: Node3D,p: Vector3,size_: Vector3,tint: Color,angle:=0.0) -> void
         mesh.mesh.material.metallic = 0.45
         mesh.mesh.material.roughness = 0.18
 
+func body_panel(parent:Node3D,source:Mesh,at:Vector3,paint:Color) -> void:
+    var panel:=MeshInstance3D.new()
+    panel.mesh=source.duplicate()
+    var mat:=StandardMaterial3D.new()
+    mat.albedo_color=paint
+    mat.metallic=0.35
+    mat.roughness=0.23
+    panel.mesh.surface_set_material(0,mat)
+    panel.position=at
+    parent.add_child(panel)
+
 func truck(b: Node3D) -> void:
     part(b,Vector3(0,0.16,0),Vector3(1.67,0.36,4.84),DARK)
-    part(b,Vector3(0,0.63,1.55),Vector3(1.96,0.94,1.66),Color.WHITE)
+    body_panel(b,preload("res://assets/cabin/porter.obj"),Vector3(0,0.63,1.55),Color.WHITE)
     part(b,Vector3(0,1.47,1.48),Vector3(1.8,0.91,1.44),GLASS)
     part(b,Vector3(0,1.5,2.225),Vector3(1.77,0.87,0.055),GLASS,-12)
     part(b,Vector3(0,0.22,2.42),Vector3(1.94,0.19,0.16),CHROME)
@@ -93,6 +104,7 @@ func update() -> void:
 
 var last_paint := -1
 var last_dirt := -1
+var last_snow := -1
 var details := Node3D.new()
 var stop_lights: Array[Node3D] = []
 var mud_marks: Array[Node3D] = []
@@ -102,7 +114,7 @@ func cruiser(b:Node3D,luxury:bool) -> void:
     var tint := Color.hex(COLORS[2 if luxury else 1])
     var z := 2.36 if luxury else 2.27
     var roof := 1.54 if luxury else 1.48
-    part(b,Vector3(0,0.32,0),Vector3(2.02,0.91,z*2),tint)
+    body_panel(b,preload("res://assets/cabin/wagon.obj"),Vector3(0,0.32,0),tint)
     part(b,Vector3(0,0.785,1.55),Vector3(1.94,0.15,1.4),tint,4)
     part(b,Vector3(0,1.09,-0.61),Vector3(1.87,0.79,3.19),GLASS)
     part(b,Vector3(0,1.14,0.995),Vector3(1.86,0.81,0.16),GLASS,30 if luxury else 21)
@@ -200,7 +212,9 @@ const COLOR_BLUE := Color("#5997b4")
 
 func update_trim(idx:int) -> void:
     for light in stop_lights: light.visible=car.brake>0.5
-    if last_paint==world.household.s.paint and last_dirt==int(world.career.data.dirt): return
+    var snow:=roundi(car.road_snow*50)
+    if snow==last_snow and last_paint==world.household.s.paint and last_dirt==int(world.career.data.dirt): return
+    last_snow=snow
     last_paint=world.household.s.paint
     last_dirt=int(world.career.data.dirt)
     for i in mud_marks.size(): mud_marks[i].visible=world.career.data.dirt>(i%8)*12
@@ -208,6 +222,7 @@ func update_trim(idx:int) -> void:
     var shade:Color=Color.hex(COLORS[idx])
     if world.household.s.paint: shade=world.household.FINISHES[world.household.s.paint-1]
     if idx==1:
+        models[1].shader.set_shader_parameter("snow",car.road_snow)
         models[1].shader.set_shader_parameter("paint",shade)
         models[1].shader.set_shader_parameter("dirt",world.career.data.dirt*0.01)
         return
@@ -218,7 +233,15 @@ func update_trim(idx:int) -> void:
                 var mat=mesh.mesh.surface_get_material(slot)
                 if mat and mat.albedo_color in [Color.hex(COLORS[idx]),Color.WHITE,COLOR_BLUE]:
                     if not mesh.get_surface_override_material(slot): mesh.set_surface_override_material(slot,mat.duplicate())
-                    mesh.get_surface_override_material(slot).albedo_color=shade.lerp(Color.SADDLE_BROWN,world.career.data.dirt*0.006)
+                    var finish=mesh.get_surface_override_material(slot)
+                    finish.albedo_color=shade.lerp(Color.SADDLE_BROWN,world.career.data.dirt*0.006)
+                    if not finish.next_pass:
+                        var film:=ShaderMaterial.new()
+                        film.shader=preload("res://scripts/vehicles/road_film.gdshader")
+                        finish.next_pass=film
+                    finish.next_pass.set_shader_parameter("snow",car.road_snow)
+                    finish.next_pass.set_shader_parameter("dirt",world.career.data.dirt*0.01)
+                    finish.next_pass.set_shader_parameter("panel",mesh.transform)
 
 # Shared steel rims ride the existing physics hubs, including independent suspension.
 var steel_rims:Array[MeshInstance3D]=[]

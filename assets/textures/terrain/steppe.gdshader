@@ -3,6 +3,7 @@ render_mode diffuse_lambert;
 
 varying vec3 world_pos;
 uniform float rain = 0.0;
+uniform float ice = 0.0;
 uniform float snow = 0.0;
 
 void vertex() {
@@ -85,5 +86,8 @@ void fragment() {
     float wet = rain * (1.0 - snow) * road;
     ALBEDO *= 1.0 - 0.26 * wet;
     ROUGHNESS = 1.0 - 0.71 * wet;
-    SPECULAR = 0.52 * wet;
+    float glaze=ice*road*clamp(.8+detail*.2,0.,1.);
+    ALBEDO=mix(ALBEDO,vec3(.31,.44,.55),glaze*.6);
+    ROUGHNESS=mix(ROUGHNESS,.11,glaze);
+    SPECULAR = max(0.52 * wet,glaze*.88);
 }

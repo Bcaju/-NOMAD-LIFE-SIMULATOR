@@ -228,12 +228,27 @@ func draw_text(at:Vector2,text:String,width:float,size_:int,color:Color) -> void
 
 func alerts() -> Array[String]:
     var result: Array[String] = []
+    if car.transmission.flat>=0: result.append("TYRE")
     if car.water_depth>0.45: result.append("DEEP")
     if car.parking_brake: result.append("(P)")
     if car.condition.fuel <= car.condition.CAPACITY * 0.12: result.append("FUEL")
     if car.condition.temperature > 105: result.append("HOT")
     if car.condition.health < 30: result.append("CHECK")
     return result
+
+func draw_fracture() -> void:
+    if car.transmission.damage<45 or world.career.data.model==5: return
+    var size:=overlay.size
+    var center:=size*Vector2(0.79,0.235)
+    var radius:=size.y*minf(0.27,car.transmission.damage*0.0027)
+    var ink:=Color(0.83,0.93,1,0.51)
+    for i in 11:
+        var ray:=Vector2.RIGHT.rotated(i*TAU/11.0+0.11*sin(i*5.0))
+        var bend:=center+ray*radius*0.36
+        var tip:=bend+ray.rotated(sin(i)*0.27)*radius*(0.28+0.32*absf(sin(i*7.0)))
+        overlay.draw_line(center,bend,ink,1.3,true)
+        overlay.draw_line(bend,tip,ink,1,true)
+        overlay.draw_line(bend,bend+ray.rotated(1.05)*radius*0.19,ink,0.8,true)
 
 func draw_alerts(anchor: Vector2, factor: float) -> void:
     var lamps := alerts()
@@ -247,6 +262,7 @@ func draw_alerts(anchor: Vector2, factor: float) -> void:
     overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
 func draw_panel() -> void:
+    if active and absf(view.yaw)<0.6: draw_fracture()
     if not active or absf(view.yaw)>1.24 or not car.motor.running or view.is_position_behind(to_global(dash_pos)): return
     var center := project(dash_pos)
     var scale_ := clampf(project(dash_pos+Vector3.RIGHT*0.4).distance_to(center)/160,0.55,1.6)
@@ -312,9 +328,13 @@ func _process(delta:float) -> void:
 # Finger pads wrap the rim. Counter-rotate above lock so the wrists regrip.
 var gloves:Node3D
 var shift_hand:Node3D
+var forearms:Array[Node3D]=[]
+var palms:Array[Node3D]=[]
 var shift_key:=""
 var reach:=0.0
 func fit_hands(radius:float) -> void:
+    forearms.clear()
+    palms.clear()
     gloves=Node3D.new()
     wheel.add_child(gloves)
     for side in [-1,1]:
@@ -328,9 +348,10 @@ func fit_hands(radius:float) -> void:
             oval(hand,palm+Vector3(side*0.017,0.031-i*0.019,-0.019),Vector3(0.038,0.018,0.054),BLACK)
         var cuff:=oval(hand,palm+Vector3(side*0.014,-0.051,0.03),Vector3(0.064,0.091,0.064),GUN)
         cuff.rotation.x=-0.66
-        var sleeve:=oval(hand,palm+Vector3(side*0.054,-0.134,0.082),Vector3(0.084,0.244,0.09),Color("#293544"))
-        sleeve.rotation=Vector3(-0.51,0,side*0.39)
         batch(hand)
+        palms.append(hand)
+        var sleeve:=oval(gloves,Vector3.ZERO,Vector3.ONE,Color("#293544"))
+        forearms.append(sleeve)
     shift_key=""
     reach=0
 
@@ -348,3 +369,10 @@ func update_hands(dt:float) -> void:
     var target:=lever.to_global(Vector3(0,0.106,0.017))
     var grip:=Vector3(0.19 if world.career.data.model==4 else (0.177 if world.career.data.model==6 else 0.164),0,0.021)
     shift_hand.position=(gloves.to_local(target)-grip)*sin(reach*TAU)
+    for i in 2:
+        var side:=float(i*2-1)
+        var elbow:=gloves.to_local(to_global(wheel.position+Vector3(side*0.274,-0.255,0.235)))
+        var wrist:=palms[i].position+Vector3(side*(grip.x+0.014),-0.046,0.052)
+        var span:=wrist-elbow
+        var pose:=Basis(Quaternion(Vector3.UP,span.normalized()))
+        forearms[i].transform=Transform3D(pose.scaled_local(Vector3(0.091,span.length()+0.055,0.096)),(elbow+wrist)*0.5)

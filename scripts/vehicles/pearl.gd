@@ -145,7 +145,14 @@ func skin(s:float) -> void:
                 corners.append(Vector3(s*(width(z)+0.004),-0.16+sin(pair[0])*pair[1],z))
             quad(WHITE,corners[0],corners[1],corners[2],corners[3],Vector3.RIGHT*s)
     oval(Vector3(s*1.015,0.489,0.879),Vector3(0.087,0.067,0.065),BLACK)
-    oval(Vector3(s*1.121,0.56,0.883),Vector3(0.143,0.079,0.096),WHITE)
+    var cap=preload("res://scripts/vehicles/mirror_cap.gd")
+    var mount:=Vector3(s*1.121,0.56,0.883)
+    var dims:=Vector3(0.266,0.144,0.156)
+    for i in range(0,cap.INDEX.size(),3):
+        var a:Vector3=mount+cap.POINTS[cap.INDEX[i]]*dims
+        var b:Vector3=mount+cap.POINTS[cap.INDEX[i+1]]*dims
+        var c:Vector3=mount+cap.POINTS[cap.INDEX[i+2]]*dims
+        face(WHITE,a,b,c,(a+b+c)/3-mount)
     oval(Vector3(s*1.123,0.555,0.826),Vector3(0.115,0.06,0.054),GLASS)
 
 func oval(p:Vector3,r:Vector3,col:Color) -> void:
@@ -276,3 +283,33 @@ func build(car:Node3D,older:=false) -> void:
 func sync_rims() -> void:
     for rim in rims:
         if is_instance_valid(rim): rim.visible=is_visible_in_tree()
+
+# Reshape only on an impact or repair. Always start with the undamaged shell
+# so repeated hits do not accumulate drift or move the suspension hubs.
+var original_shell:ArrayMesh
+var last_crush:=0
+
+func set_crush(damage:float) -> void:
+    var amount:=clampi(roundi(damage),0,100)
+    if amount==last_crush: return
+    last_crush=amount
+    var shell:=get_child(0) as MeshInstance3D
+    if original_shell==null: original_shell=shell.mesh
+    if amount==0:
+        shell.mesh=original_shell
+        return
+    var bent:=ArrayMesh.new()
+    for slot in original_shell.get_surface_count():
+        var arrays:=original_shell.surface_get_arrays(slot)
+        var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+        for i in points.size():
+            var v:=points[i]
+            if v.z<1.69: continue
+            var crush:=smoothstep(1.69,2.39,v.z)*amount*0.01
+            v.z-=crush*(0.15+0.043*sin(v.x*12.0))
+            v.y+=crush*0.047*cos(v.x*17.0)
+            points[i]=v
+        arrays[Mesh.ARRAY_VERTEX]=points
+        bent.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+        bent.surface_set_material(slot,original_shell.surface_get_material(slot))
+    shell.mesh=bent

@@ -102,7 +102,7 @@ func _ready() -> void:
     await capture("00-menu")
     ui.perform("Drive")
     ui.perform("Trail")
-    check(ui.grid.get_child_count()==11 and ui.sheet_title.text.contains("bar"),"trail panel")
+    check(ui.grid.get_child_count()==12 and ui.sheet_title.text.contains("bar"),"trail panel")
     var line=ui.recovery_line
     line.update_bog(4,true,true,true)
     check(line.bog>0 and line.bog<0.5,"low gear limits bogging")
@@ -250,6 +250,13 @@ func _ready() -> void:
     ui._process(1)
     check(ui.panes.position.y>1.4 and not ui.dome.visible,"raise cabin windows")
     check(ui.prius.gloves.visible,"gloves on Prius wheel")
+    var arm=ui.prius.forearms[0]
+    var elbow=arm.position-arm.basis.y*0.5
+    var fixed=arm.get_parent().to_global(elbow)
+    ui.prius.wheel.rotation.z=0.65
+    ui.prius.update_hands(0.01)
+    check(arm.get_parent().to_global(arm.position-arm.basis.y*0.5).distance_to(fixed)<0.06,"elbow stays near driver while turning")
+    ui.prius.wheel.rotation.z=0
     Settings.values.performance_mode=true
     mirror._process(0.2)
     check(not mirror.visible and mirror.feed==null,"release secondary render target")
@@ -447,6 +454,10 @@ func _ready() -> void:
     var mesh: ArrayMesh = pearl.get_child(0).mesh
     check(mesh.get_surface_count()>=6 and mesh.get_aabb().size.z>4.5,"Prius pearl body and glazing")
     check(pearl.rims.size()==4 and pearl.rims.all(func(r):return r.visible),"four mounted Prius alloys")
+    pearl.set_crush(70)
+    check(pearl.get_child(0).mesh.get_aabb().end.z<mesh.get_aabb().end.z,"hybrid nose compresses after impact")
+    pearl.set_crush(0)
+    check(pearl.get_child(0).mesh==mesh,"service restores original shell")
     if gallery:
         for frame in 30: await get_tree().physics_frame
         check(v.global_transform.is_finite() and v.angular_velocity.is_finite() and is_finite(v.rear_left.get_rpm()),"stable chassis after fleet preview")

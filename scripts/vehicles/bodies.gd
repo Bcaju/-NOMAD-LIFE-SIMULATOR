@@ -133,6 +133,7 @@ func configure_trim(idx:int) -> void:
 const COLOR_BLUE := Color("#ededec")
 
 func update_trim(idx:int) -> void:
+    if idx in [3,4]: models[idx].set_crush(car.transmission.damage)
     for light in stop_lights: light.visible=car.brake>0.5
     var snow:=roundi(car.road_snow*50)
     if snow==last_snow and last_paint==world.household.s.paint and last_dirt==int(world.career.data.dirt): return

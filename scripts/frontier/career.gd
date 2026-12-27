@@ -68,7 +68,13 @@ func apply_car() -> void:
         car.condition.select_model(data.model)
         audio.select_engine(data.model)
     car.drive_power = POWER[data.model]
-    car.tyre_grip = 0.48 if data.flat else 1.0
+    if car is VehicleBody3D:
+        if data.flat and car.transmission.flat<0 and data.model!=5:
+            car.transmission.flat=0
+        data.flat=car.transmission.flat>=0 and data.model!=5
+        car.tyre_grip=1.0
+    else:
+        car.tyre_grip = 0.48 if data.flat else 1.0
 
 func pay(cost: int) -> bool:
     if life.cash < cost:

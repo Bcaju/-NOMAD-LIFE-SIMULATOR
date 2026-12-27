@@ -128,7 +128,13 @@ func climate() -> void:
     var hour: float = fmod(life.clock / life.DAY + 0.35, 1.0)
     var daylight := maxf(0, -cos(hour * TAU))
     $World/Sun.rotation_degrees.x=-18.0-daylight*72.0
-    $World/Sun.light_color=Color("#ffb981").lerp(Color.WHITE,smoothstep(0.0,0.6,daylight))
+    var dusk:=smoothstep(-0.15,0.12,-cos(hour*TAU))
+    var high:=smoothstep(0.1,0.7,daylight)
+    var horizon:=Color("#24375b").lerp(Color("#ffc298"),dusk).lerp(Color("#c0dcf1"),high)
+    if kind!=0: horizon=horizon.lerp(Color("#9aaabb"),0.42)
+    env.fog_light_color=horizon
+    env.ambient_light_color=horizon.lerp(Color.WHITE,0.32)
+    $World/Sun.light_color=Color("#97baff").lerp(Color("#ffb981"),dusk).lerp(Color.WHITE,high)
     env.fog_enabled=(Settings.values.fog or kind==2) and not Settings.values.performance_mode
     $World/Sun.light_energy = (0.25 + daylight) * (1.0 if kind == 0 else 0.6)
     env.background_energy_multiplier = 0.25 + daylight * 0.75

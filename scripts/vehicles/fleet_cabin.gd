@@ -176,6 +176,7 @@ func dial_values() -> Array:
     return []
 
 func draw_panel() -> void:
+    if active and absf(view.yaw)<0.6: draw_fracture()
     if not active or absf(view.yaw)>1.24: return
     var light := Color.hex(LIGHT[model])
     var gear := str(car.transmission.selector if car.transmission.automatic else car.motor.gear)

@@ -37,7 +37,7 @@ var can_index:=0
 var testing := -1
 var last_open := false
 const TITLES := {
-    "Trail":"Бартаат зам","Winch":"Татлага","Windows":"Цонх","Dome light":"Салоны гэрэл","Lock":"Түгжээ","Pressure +":"Даралт +","Pressure -":"Даралт −","Tow":"Чирэх",
+    "Spare":"Запас дугуй","Trail":"Бартаат зам","Winch":"Татлага","Windows":"Цонх","Dome light":"Салоны гэрэл","Lock":"Түгжээ","Pressure +":"Даралт +","Pressure -":"Даралт −","Tow":"Чирэх",
 
     "Cover":"Хучлага","Jump start":"Цэнэглэх","Garage+":"Гарааш","Workshop":"Засах ₮500","Estate":"Эдлэн","Fence":"Хашаа","Solar":"Нарны хавтан","Barn":"Амбаар","Lamp":"Гэрэл","Bankhar":"Банхар","Name dog":"Нэр солих","Feed dog":"Хооллох",
     "Pack":"Үүргэвч","Key":"Түлхүүр","Ride":"Мориор явах","Context":"Үйлдэл",
@@ -238,6 +238,7 @@ func show_page(page:String) -> void:
     if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
     if page=="Trail":
         keys=["Winch","Tow","Drive mode","Lock","Pressure -","Pressure +","Windows","Dome light","Wash","Back","Close"]
+        if w.career.data.model!=5: keys.insert(1,"Spare")
         sheet_title.text="%s   /   %s   •   %.1f bar   •   %s"%[title(page),car.drive_modes[car.drive_mode],car.transmission.pressure,"LOCK" if car.transmission.locked else "OPEN"]
     if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Trail","Back"]
     if page=="Panels":
@@ -314,6 +315,19 @@ func perform(action:String) -> void:
         show_page(action)
         return
     sheet.hide()
+    if action=="Spare":
+        var mn:bool=w.language=="mn"
+        if car.transmission.flat<0:
+            w.tell("Дугуй бүтэн байна" if mn else "No flat tyre")
+        elif not car.transmission.spare:
+            w.tell("Засварын газраас запас авна уу" if mn else "Service needed for a new spare")
+        elif car.transmission.change_tyre(car.linear_velocity.length(),car.parking_brake,car.motor.running):
+            w.career.data.flat=false
+            w.tell("Запас дугуй тавилаа" if mn else "Spare fitted")
+        else:
+            w.tell("Зогсоод гар тоормос татаж, мотороо унтраа" if mn else "Stop, set handbrake and switch off engine")
+        refresh()
+        return
     if action in ["Winch","Windows","Dome light","Tow","Lock","Pressure +","Pressure -"]:
         match action:
             "Winch": recovery_line.toggle()
@@ -472,6 +486,10 @@ func refresh() -> void:
     if w.journey.mode=="free" and w.notice_time<=0: route.text="Free Mode   •   ∞"
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
     if not walking and w.notice_time<=0:
+        if car.transmission.flat>=0 and w.career.data.model!=5:
+            var corner:String=["FL","FR","RL","RR"][car.transmission.flat]
+            route.text=corner+" · "+title("Trail")+" → "+title("Spare")
+            route.show()
         var ford:String=car.condition.ford_status(car.water_depth)
         if car.ice_support:
             route.text="Мөс · Ачаалал %d%%"%roundi(car.ice_stress*100)

@@ -281,6 +281,14 @@ func handle(s:int,z:float) -> void:
     soft(Vector3(s*0.993,0.591,z),Vector3(0.183,0.067,0.02),0.023,INK,0,Basis(Y,PI/2))
     box(Vector3(s*1.009,0.605,z),Vector3(0.019,0.024,0.142),EDGE,CHROME)
 
+func mirror_cap(center:Vector3,dims:Vector3,tint:Color,channel:int) -> void:
+    var cap=preload("res://scripts/vehicles/mirror_cap.gd")
+    for i in range(0,cap.INDEX.size(),3):
+        var a:Vector3=center+cap.POINTS[cap.INDEX[i]]*dims
+        var b:Vector3=center+cap.POINTS[cap.INDEX[i+1]]*dims
+        var c:Vector3=center+cap.POINTS[cap.INDEX[i+2]]*dims
+        face(a,b,c,a,(a+b+c)/3-center,tint,channel)
+
 func door(s:int) -> void:
     belt(s,-0.109,0.853)
     box(Vector3(s*0.932,0.096,0.372),Vector3(0.108,0.426,0.952),Color.WHITE,BODY)
@@ -291,7 +299,7 @@ func door(s:int) -> void:
     face(Vector3(s*0.943,0.748,-0.091),Vector3(s*0.852,1.348,-0.091),Vector3(s*0.851,1.348,0.73),Vector3(s*0.944,0.748,1.139),X*s,INK)
     face(Vector3(s*0.954,0.78,-0.048),Vector3(s*0.868,1.301,-0.048),Vector3(s*0.868,1.301,0.693),Vector3(s*0.954,0.78,1.046),X*s,INK,WINDOW)
     tube(Vector3(s*0.94,0.813,0.876),Vector3(s*1.134,0.894,0.853),0.037,INK)
-    soft(Vector3(s*1.142,0.966,0.851),Vector3(0.257,0.174,0.126),0.04,RUBBER)
+    mirror_cap(Vector3(s*1.142,0.966,0.851),Vector3(0.257,0.174,0.126),SILVER,CHROME)
     soft(Vector3(s*1.142,0.968,0.785),Vector3(0.23,0.144,0.012),0.034,SILVER,CHROME)
 
 func bonnet() -> void:

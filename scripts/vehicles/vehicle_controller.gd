@@ -70,7 +70,17 @@ func park_for_walk(value:bool) -> void:
     angular_velocity=Vector3.ZERO
     sleeping=value
 
+var contact_corner:=-1
+
 func _integrate_forces(state:PhysicsDirectBodyState3D) -> void:
+    contact_corner=-1
+    var strongest:=0.0
+    for i in state.get_contact_count():
+        var impulse:=state.get_contact_impulse(i).length_squared()
+        if impulse<=strongest: continue
+        strongest=impulse
+        var local:=state.transform.affine_inverse()*state.get_contact_local_position(i)
+        contact_corner=int(local.x<0)+2*int(local.z<0)
     if parked:
         state.transform=parking_pose
         state.linear_velocity=Vector3.ZERO
@@ -553,7 +563,8 @@ func update_surface_physics(dt:=0.0) -> void:
     var grounded := 0
     var counts := [0, 0, 0, 0, 0]
     var atlas_contact:=Vector2.INF
-    for wheel in wheels:
+    for index in wheels.size():
+        var wheel:=wheels[index]
         if not wheel.is_in_contact():
             continue
         var point := wheel.get_contact_point()
@@ -572,6 +583,9 @@ func update_surface_physics(dt:=0.0) -> void:
         wheel.wheel_friction_slip = 10.5 * ice_factor(kind) * (1.0-0.28*road_snow-0.15*soft-0.32*submerged) * SurfaceProfile.GRIP[kind] * weather_grip * tyre_grip * transmission.grip(kind)
         if frozen:
             wheel.wheel_friction_slip=minf(wheel.wheel_friction_slip,1.55)
+        if index==transmission.flat and condition.trip_model!=5:
+            wheel.wheel_friction_slip*=transmission.tyre_factor(index)
+            resistance+=0.31
         resistance += 0.012 if frozen else SurfaceProfile.RESISTANCE[kind]
         counts[kind] += 1
         grounded += 1

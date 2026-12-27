@@ -46,7 +46,18 @@ func _ready() -> void:
     check(drive.damage==0 and drive.rack_response()==1,"small bump spares steering")
     drive.impact(35)
     check(drive.wear>0 and drive.rack_response()<1,"impact wears tyres and slows steering")
+    drive.impact(22,3)
+    check(drive.flat==3 and drive.tyre_factor(3)<drive.tyre_factor(2),"puncture only hit corner")
+    check(not drive.change_tyre(2,true,false) and not drive.change_tyre(0,false,false) and not drive.change_tyre(0,true,true),"spare requires stationary parked engine off")
+    var snapshot:=ConfigFile.new()
+    drive.save(snapshot)
     drive.service()
+    drive.restore(snapshot)
+    check(drive.flat==3 and drive.change_tyre(0,true,false) and not drive.spare,"saved puncture accepts spare")
+    drive.impact(25,0)
+    check(not drive.change_tyre(0,true,false),"single spare consumed")
+    drive.service()
+    check(drive.flat==-1 and drive.spare,"service replaces spare")
     check(drive.wear==0 and drive.rack_response()==1,"service restores steering")
     v.freeze = true
     v.linear_velocity = Vector3.ZERO

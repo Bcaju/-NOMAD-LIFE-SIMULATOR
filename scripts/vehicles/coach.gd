@@ -23,6 +23,7 @@ func assemble(vehicle,idx:int) -> void:
 
 func _process(_delta:float) -> void:
     if not is_visible_in_tree(): return
+    shader.set_shader_parameter("impact",car.transmission.damage*0.01)
     shader.set_shader_parameter("lamps",float(car.headlights)+0.5*float(car.high_beam))
     shader.set_shader_parameter("braking",float(car.brake>0.5))
     var blink:int=car.indicator if Time.get_ticks_msec()%1000<500 else 0
@@ -101,7 +102,7 @@ func glazing() -> void:
             soft(Vector3(s*1.055,0.644,z),Vector3(0.19,0.052,0.05),0.024,INK if canvas else SILVER,0 if canvas else CHROME,Basis(Y,PI/2))
         var m:=a+Vector3(s*0.185,0.169,-0.17)
         tube(a,m,0.031,INK)
-        soft(m,Vector3(0.191 if canvas or van else 0.265,0.277 if van else 0.158,0.142),0.067,INK if canvas else Color.WHITE,0 if canvas else BODY)
+        mirror_cap(m,Vector3(0.191 if canvas or van else 0.265,0.277 if van else 0.158,0.142),INK if canvas else Color.WHITE,0 if canvas else BODY)
         soft(m-Z*0.07,Vector3(0.169,0.124,0.023),0.029,SILVER,CHROME)
         var wiper:Vector3=p+rot.z*0.092-rot.y*(height/2-0.093)+X*s*0.406
         tube(wiper-X*0.306,wiper+X*0.304+rot.y*0.058,0.014,INK)

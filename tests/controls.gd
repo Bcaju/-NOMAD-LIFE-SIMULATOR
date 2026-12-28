@@ -90,6 +90,13 @@ func _ready() -> void:
         check(v.indicator==icons.FLASH[k],"direct signal "+k)
         icons.buttons[k].pressed.emit()
     check(v.indicator==0,"cancel indicator")
+    check(not icons.buttons["Trailer"].visible and icons.buttons["Hazard"].visible,"collapsed shortcuts")
+    icons.more.pressed.emit()
+    check(icons.buttons.values().all(func(b):return b.visible),"all shortcuts accessible")
+    check(icons.buttons["Left"].position.y>=pad.wheel_area.end.y,"signals below wheel")
+    await capture("01-shortcuts")
+    icons.more.pressed.emit()
+    check(not icons.buttons["Trailer"].visible,"collapse secondary icons")
     var clean:=true
     for key in icons.buttons:
         var rect:Rect2=icons.buttons[key].get_global_rect()

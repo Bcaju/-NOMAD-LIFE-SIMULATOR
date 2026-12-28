@@ -62,6 +62,32 @@ func title(key:String) -> String:
 func style(tint: Color, border: Color) -> StyleBoxFlat:
     return UI.card(tint,border)
 
+func clear_skin(b:Button) -> void:
+    for state in ["normal","hover","focus","disabled"]:
+        b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+    b.add_theme_stylebox_override("pressed",UI.card(Color("#ffffff29"),Color.TRANSPARENT,24))
+    b.add_theme_color_override("font_outline_color",Color("#000000aa"))
+    b.add_theme_constant_override("outline_size",4)
+
+func draw_power() -> void:
+    var c:=engine.size/2
+    var ink:=ACCENT if car.motor.running else Color.WHITE
+    for width in [5,2.5]:
+        var tint:=Color("#00000077") if width==5 else ink
+        engine.draw_arc(c,14,-1.05,PI+1.05,36,tint,width,true)
+        engine.draw_line(c+Vector2.UP*18,c+Vector2.UP*2,tint,width,true)
+
+func draw_exit() -> void:
+    var c:=enter.size/2
+    var d:=1 if w.rider.walking else -1
+    var path:=PackedVector2Array([c+Vector2(-4,-12),c+Vector2(11,-12),c+Vector2(11,12),c+Vector2(-4,12)])
+    for width in [5,2.4]:
+        var ink:=Color("#00000077") if width==5 else Color.WHITE
+        enter.draw_polyline(path,ink,width,true)
+        enter.draw_line(c+Vector2(-15,0),c+Vector2(4,0),ink,width,true)
+        var tip:=c+Vector2(4 if d==1 else -15,0)
+        for side in [-1,1]: enter.draw_line(tip,tip+Vector2(-6*d,6*side),ink,width,true)
+
 func button(parent: Node, key:String, action:String, width:=84) -> Button:
     var b := Button.new()
     b.text = title(key)
@@ -151,10 +177,11 @@ func setup(world) -> void:
     camera = button(right,"Camera","Camera",54)
     camera.tooltip_text=title("Camera")
     camera.draw.connect(draw_camera)
-    enter = button(right,"Exit","Exit")
+    enter = button(right,"Exit","Exit",54)
+    enter.draw.connect(draw_exit)
     button(right,"Menu","Menu")
     for shortcut in right.get_children():
-        shortcut.add_theme_stylebox_override("normal",UI.card(Color("#07142164"),Color("#ffffff58"),24))
+        clear_skin(shortcut)
     compact.add_child(warning)
     anchor(warning,Control.PRESET_CENTER_TOP,-242,150,484,56)
     warning.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -166,7 +193,9 @@ func setup(world) -> void:
     warning.hide()
     compact.add_child(route)
     anchor(route,Control.PRESET_TOP_LEFT,187,20,355,48)
-    route.add_theme_stylebox_override("normal",style(INK,Color.TRANSPARENT))
+    route.add_theme_stylebox_override("normal",UI.card(Color("#0b101739"),Color.TRANSPARENT,20))
+    route.add_theme_constant_override("outline_size",4)
+    route.add_theme_color_override("font_outline_color",Color("#000000aa"))
     route.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     route.clip_text = true
     route.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -176,14 +205,18 @@ func setup(world) -> void:
     anchor(cluster,Control.PRESET_CENTER_BOTTOM,-195,-79,390,58)
     cluster.alignment = BoxContainer.ALIGNMENT_CENTER
     engine = button(cluster,"Start","Start",94)
+    clear_skin(engine)
+    engine.draw.connect(draw_power)
     cluster.add_child(gauge)
     gauge.draw.connect(draw_rev_strip)
     gauge.custom_minimum_size = Vector2(184,58)
     gauge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     gauge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    gauge.add_theme_stylebox_override("normal",style(INK,Color("#456181")))
-    gauge.modulate = Color("#b6f0ff")
+    gauge.add_theme_constant_override("outline_size",4)
+    gauge.add_theme_font_size_override("font_size",16)
+    gauge.add_theme_color_override("font_outline_color",Color("#000000bb"))
     mode = button(cluster,"AT","Mode",78)
+    clear_skin(mode)
     compact.add_child(walk)
     anchor(walk,Control.PRESET_BOTTOM_RIGHT,-326,-88,304,62)
     walk.alignment = BoxContainer.ALIGNMENT_END
@@ -495,7 +528,9 @@ func refresh() -> void:
     w.layer.get_node("WalkActions").hide()
     camera.visible = not w.household.inside and not w.rider.seated
     camera.text = ("3P" if w.rider.first_person else "1P") if walking else ""
-    enter.text = title("Enter" if walking and not w.rider.seated else "Exit")
+    enter.text=""
+    enter.tooltip_text=title("Enter" if walking and not w.rider.seated else "Exit")
+    enter.queue_redraw()
     var context:String=w.journey.context()
     nearby.visible=not w.rider.seated and context!="" and w.actor_speed()<0.55 and (walking or context in ["Supplies","DemoFuel"]) and not w.household.inside
     nearby.text=title(context)
@@ -506,8 +541,9 @@ func refresh() -> void:
     walk.visible = walking
     cabin.text = title("Ger" if w.household.inside or (w.career.data.camp and w.household.near("Plot") and not w.rider.mounted) else "Horse")
     cluster.visible = not walking
-    engine.text = title("Stop" if car.motor.running else "Start")
-    if w.career.data.model==4: engine.text = "POWER"
+    engine.text=""
+    engine.tooltip_text=title("Stop" if car.motor.running else "Start")
+    engine.queue_redraw()
     mode.text = "AT" if car.transmission.automatic else "MT"
     var gear := str(car.motor.gear)
     if car.motor.gear==0: gear="N"
@@ -522,7 +558,7 @@ func refresh() -> void:
     gauge.queue_redraw()
     gauge.custom_minimum_size.x=116 if Settings.values.small_hud else 184
     if Settings.values.small_hud: gauge.text="%d %s  %s"%[speed,unit,gear]
-    route.visible=not Settings.values.small_hud or w.notice_time>0 or w.progress.d.mode==1
+    route.visible=walking or w.journey.mode=="career" or w.notice_time>0 or w.progress.d.mode==1 or w.journey.delivery or w.journey.relief!=""
     route.text = w.notice if w.notice_time>0 else "%s   •   ₮%d" % [w.career.FLEET[w.career.data.model] if not walking else title("World"),w.life.cash]
     if w.journey.mode=="career" and not w.journey.owns_car() and w.notice_time<=0: route.text="₮%d   •   Цэс → Гарааш"%w.life.cash
     if w.journey.delivery and w.notice_time<=0: route.text="Сум → Цэс → Ажил → Сүү хүргэх"
@@ -612,8 +648,12 @@ func draw_symbol(b:Button,key:String,centered:=false) -> void:
 
 func draw_rev_strip() -> void:
     if Settings.values.small_hud: return
-    var pitch:float=(gauge.size.x-24)/18.0
-    var lit:int=roundi(18*car.motor.rpm/car.motor.MAX_RPM)
-    for i in 18:
-        var tint:=Color("#ff785e") if i>=15 else ACCENT
-        gauge.draw_rect(Rect2(12+i*pitch,gauge.size.y-7,pitch-2,3),tint if i<lit else Color("#374655"))
+    var center:=Vector2(gauge.size.x/2,54)
+    var lit:=clampf(car.motor.rpm/float(car.motor.MAX_RPM),0,1)
+    for i in 49:
+        var dir:=Vector2.from_angle(PI+PI*i/48.0)
+        var tint:=Color("#ff765e") if i>=41 else Color.WHITE
+        var outer:=center+dir*Vector2(88,67)
+        var inner:=outer-dir*(10 if i%6==0 else 5)
+        gauge.draw_line(inner,outer,Color("#00000088"),3.5,true)
+        gauge.draw_line(inner,outer,Color(tint,1.0 if i/48.0<=lit else 0.54),1.8,true)

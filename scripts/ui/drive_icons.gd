@@ -15,8 +15,8 @@ const PATHS={
 "Door":[[-9,9,-9,-1,-3,-9,8,-9,8,9,-9,9],[-8,-1,8,-1],[1,3,5,3]],
 "Hood":[[-11,5,-11,0,-3,-2,2,-7,10,-7,10,5,-11,5],[-3,-2,-10,-9],[-6,4,-6,8],[6,4,6,8]],
 "Boot":[[11,5,11,0,3,-2,-2,-7,-10,-7,-10,5,11,5],[3,-2,10,-9],[-6,4,-6,8],[6,4,6,8]],
-"Left":[[-11,0,-2,-8,-2,-3,10,-3,10,3,-2,3,-2,8,-11,0]],
-"Right":[[11,0,2,-8,2,-3,-10,-3,-10,3,2,3,2,8,11,0]],
+"Left":[[-10,0,8,-10,8,10,-10,0]],
+"Right":[[10,0,-8,-10,-8,10,10,0]],
 "Hazard":[[0,-10,11,8,-11,8,0,-10],[0,-3,4,4,-4,4,0,-3]],
 "Park":[[-3,7,-3,-6,2,-6,5,-3,5,0,2,2,-3,2],[-8,-8,-11,-4,-11,4,-8,8],[8,-8,11,-4,11,4,8,8]],
 "Suspension":[[0,-11,0,-8,-7,-6,7,-3,-7,0,7,3,-7,6,0,8,0,11]],
@@ -35,6 +35,12 @@ const MN={"Left":"Зүүн дохио","Right":"Баруун дохио","Hazard
 var hud
 var buttons:={}
 var states:={}
+var expanded:=false
+var more:=Button.new()
+const LEFT=["Light","High","Wipers","Horn"]
+const RIGHT=["Recover","Map","Phone","Drive"]
+const SIGNALS=["Left","Hazard","Right"]
+var last_wheel:=Rect2()
 
 func setup(owner_hud) -> void:
     hud=owner_hud
@@ -45,21 +51,47 @@ func setup(owner_hud) -> void:
             var b:=Button.new()
             b.flat=true
             b.focus_mode=FOCUS_NONE
-            b.size=Vector2(46,46)
+            b.size=Vector2(48,48)
+            hud.clear_skin(b)
             b.mouse_default_cursor_shape=CURSOR_POINTING_HAND
             b.pressed.connect(activate.bind(key))
             b.draw.connect(icon.bind(b,key))
             add_child(b)
             buttons[key]=b
+    add_child(more)
+    more.size=Vector2(48,48)
+    more.focus_mode=FOCUS_NONE
+    hud.clear_skin(more)
+    more.draw.connect(draw_more)
+    more.pressed.connect(toggle_more)
     resized.connect(layout)
     layout()
 
+func toggle_more() -> void:
+    expanded=not expanded
+    sync()
+
+func draw_more() -> void:
+    for row in 2:
+        for col in 2:
+            var p:=Vector2(13+col*13,13+row*13)
+            more.draw_rect(Rect2(p,Vector2(8,8)),Color.WHITE,expanded,2,true)
+
 func layout() -> void:
-    var starts:=[Vector2(184,80),Vector2(18,218),Vector2(size.x-334,80)]
-    for g in GROUPS.size():
-        var cols:int=GROUPS[g].size()/2
-        for i in GROUPS[g].size():
-            buttons[GROUPS[g][i]].position=starts[g]+Vector2(i%cols,floori(float(i)/cols))*50
+    last_wheel=hud.mobile.wheel_area
+    more.position=Vector2(405,76)
+    var slot:=0
+    for key in buttons:
+        var b:Button=buttons[key]
+        if key in LEFT:
+            b.position=Vector2(181+LEFT.find(key)*56,76)
+        elif key in RIGHT:
+            b.position=Vector2(size.x-346+RIGHT.find(key)*54,76)
+        elif key in SIGNALS:
+            b.position=Vector2(last_wheel.get_center().x-24+(SIGNALS.find(key)-1)*53,size.y-54)
+        else:
+            b.position=Vector2(12+(slot%6)*50,194+floori(slot/6.0)*50)
+            slot+=1
 
 func activate(key:String) -> void:
     if not is_visible_in_tree() or hud.mobile.blocked: return
@@ -74,6 +106,9 @@ func activate(key:String) -> void:
     sync()
 
 func sync() -> void:
+    if hud.mobile.wheel_area!=last_wheel: layout()
+    more.tooltip_text="Нэмэлт удирдлага" if hud.w.language=="mn" else "More controls"
+    more.queue_redraw()
     var c=hud.car
     var t=c.transmission
     states={"Light":c.headlights,"High":c.high_beam,"Wipers":Settings.values.wipers==2 or hud.windshield.sweeping,
@@ -82,7 +117,7 @@ func sync() -> void:
         "Trailer":hud.w.household.s.trailer,"Suspension":hud.w.household.firm,"Drive mode":c.drive_mode!=0}
     for key in buttons:
         var b:Button=buttons[key]
-        b.visible=not Settings.values.small_hud or key in ["Left","Right","Hazard","Horn","Light","High","Wipers","Drive"]
+        b.visible=expanded or key in LEFT or key in RIGHT or key in SIGNALS
         b.tooltip_text=MN.get(key,hud.title(key)) if hud.w.language=="mn" else key
         b.queue_redraw()
 
@@ -91,13 +126,14 @@ func icon(b:Button,key:String) -> void:
     var lit:bool=states.get(key,false)
     if FLASH.has(key): lit=hud.car.indicator==FLASH[key]
     var tint:=Color("#ff6859") if key=="Hazard" else Color("#5af6ac") if FLASH.has(key) else Color("#62deff")
-    var ink:=tint if lit or key=="Hazard" else Color.WHITE
-    b.draw_circle(center,22,Color("#072036dc") if lit or b.is_pressed() else Color("#08162783"))
-    b.draw_arc(center,21,0,TAU,36,tint if lit else Color("#ffffff39"),1.5,true)
+    var ink:=tint if lit else Color.WHITE if b.is_pressed() or key in SIGNALS else Color("#ffffffbd")
+    if Settings.values.dark_buttons or expanded and key not in LEFT and key not in RIGHT and key not in SIGNALS:
+        b.draw_circle(center,22,Color("#08142170"))
     if key=="Drive mode":
         b.draw_string(ThemeDB.fallback_font,Vector2(0,29),hud.car.drive_modes[hud.car.drive_mode],HORIZONTAL_ALIGNMENT_CENTER,46,16,ink)
         return
     for line in PATHS.get(key,hud.ICONS.get(key,[])):
         var path:=PackedVector2Array()
-        for i in range(0,line.size(),2): path.append(center+Vector2(line[i],line[i+1]))
-        b.draw_polyline(path,ink,2.1,true)
+        for i in range(0,line.size(),2): path.append(center+Vector2(line[i],line[i+1])*1.18)
+        b.draw_polyline(path,Color("#00000066"),4.3,true)
+        b.draw_polyline(path,ink,2.2,true)

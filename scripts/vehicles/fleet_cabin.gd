@@ -37,13 +37,12 @@ func leather(tint:Color) -> void:
         rng.seed=8017
         for y in 128:
             for x in 128:
-                var v:=rng.randf_range(.68,1.)
+                var v:=rng.randf_range(.78,1.)
                 img.set_pixel(x,y,Color(v,v,v))
         img.generate_mipmaps()
         hide_tile=ImageTexture.create_from_image(img)
     var m:=material(tint)
     m.albedo_texture=hide_tile
-    m.emission_texture=hide_tile
     m.uv1_triplanar=true
     m.uv1_scale=Vector3.ONE*5.
     m.roughness=[.68,.46,.84][style]

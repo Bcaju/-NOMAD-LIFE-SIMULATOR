@@ -131,6 +131,15 @@ func console(trim:Color) -> void:
             box(self,Vector3(0.705,-0.265,-0.81),Vector3(0.38,0.035,0.034),BLACK)
             box(self,Vector3(0.29,0.17,-1.08),Vector3(0.029,0.88,0.035),trim)
         1:
+            # Recessed glovebox, padded grab handle and outer louvre.
+            shell(self,Vector3(.796,-.466,-.926),Vector3(.404,.178,.036),BLACK)
+            shell(self,Vector3(.796,-.465,-.91),Vector3(.393,.166,.029),Color("#513f32"))
+            box(self,Vector3(.796,-.408,-.89),Vector3(.103,.026,.016),BLACK)
+            box(self,Vector3(.796,-.402,-.88),Vector3(.086,.009,.007),SILVER)
+            for x in [.633,.93]:
+                box(self,Vector3(x,-.321,-.877),Vector3(.036,.042,.115),BLACK)
+            shell(self,Vector3(.781,-.321,-.824),Vector3(.331,.043,.043),Color("#302923"))
+            vents(Vector3(.949,-.27,-.904),.119)
             # Twin vents, inclinometer pod and three sliding heater controls.
             shell(self,Vector3(stack,-0.37,-0.94),Vector3(0.39,0.41,0.15),RUBBER)
             screen_pos=Vector3(stack,-0.147,-1.0)
@@ -265,6 +274,11 @@ func draw_panel() -> void:
                 var c := Vector2(41*side,0)
                 var line := Vector2.RIGHT.rotated(-angle)*22
                 overlay.draw_circle(c,26,BLACK)
+                for mark in range(-60,61,15):
+                    var axis:=Vector2.RIGHT.rotated(deg_to_rad(mark))
+                    for edge in [-1,1]:
+                        overlay.draw_line(c+axis*edge*22,c+axis*edge*25,Color.CORAL if abs(mark)>=45 else SILVER,1,true)
+                overlay.draw_circle(c,3,light)
                 overlay.draw_line(c-line,c+line,light,2,true)
                 draw_text(c+Vector2.UP*12,"ROLL" if side<0 else "PITCH",48,9,CHROME)
                 draw_text(c+Vector2.DOWN*12,"%d°"%roundi(rad_to_deg(angle)),48,11,light)

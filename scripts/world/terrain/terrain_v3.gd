@@ -97,12 +97,16 @@ func road_center(z: float) -> float:
     )
 
 func natural_height(x: float, z: float) -> float:
-    return (
-        mountains.get_noise_2d(x, z) * 35.0
-        + hills.get_noise_2d(x, z) * 8.0
-        + details.get_noise_2d(x, z) * 0.6
-        + smoothstep(85.0,230.0,absf(x))*smoothstep(0.1,0.62,mountains.get_noise_2d(x,z))*16.0
-    )
+    var mass:=mountains.get_noise_2d(x,z)
+    var fold:=hills.get_noise_2d(x,z)
+    var relief:=smoothstep(85.,230.,absf(x))*smoothstep(.1,.62,mass)
+    var height:=mass*35.+fold*8.+details.get_noise_2d(x,z)*.6+relief*16.
+    if relief>0.:
+        # Broad ridges with secondary spurs. Same field drives collision and visuals.
+        var ridge:=1.-absf(hills.get_noise_2d(x*1.9+fold*46.,z*1.35))
+        var spur:=1.-absf(hills.get_noise_2d(z*3.1,x*2.6))
+        height+=relief*(ridge*ridge*(10.+spur*6.)-3.)
+    return height
 
 var grades:=PackedVector2Array()
 

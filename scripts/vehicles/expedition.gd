@@ -265,12 +265,14 @@ func chassis() -> void:
                 var radial:=Vector3(0,sin(a),cos(a))
                 var center:=Vector3(0,-0.17,z)
                 var row:Array[Vector3]=[]
-                for profile in [Vector2(0.751,0.458),Vector2(1.049,0.458),Vector2(1.075,0.469),Vector2(1.082,0.501),Vector2(1.051,0.535),Vector2(0.978,0.557)]:
-                    row.append(center+side*profile.x+radial*profile.y)
+                for profile in [Vector2(0.751,0.458),Vector2(1.049,0.458),Vector2(1.075,0.469),Vector2(1.086,0.484),Vector2(1.085,0.512),Vector2(1.071,0.537),Vector2(1.039,0.561),Vector2(0.978,0.578)]:
+                    # Crown is widest above the tire and tapers at the sill.
+                    var taper:=maxf(0.,profile.x-.98)*.46*absf(cos(a))
+                    row.append(center+side*(profile.x-taper)+radial*profile.y)
                 row.append(Vector3(s*0.973,0.423,row[-1].z))
                 if segment:
-                    for k in 6:
-                        var out:=side if k in [2,5] else (-radial if k==0 else side+radial)
+                    for k in row.size()-1:
+                        var out:=side if k in [2,3,7] else (-radial if k==0 else side+radial)
                         face(prev[k],prev[k+1],row[k+1],row[k],out,INK if k<2 else Color.WHITE,0 if k<2 else BODY)
                 prev=row
             box(Vector3(s*0.908,0.119,end*2.044),Vector3(0.155,0.457,0.335),Color.WHITE,BODY)
@@ -349,6 +351,24 @@ func bonnet() -> void:
         for k in prev.size()-1:
             face(prev[k],prev[k+1],prev[k+1]-Y*0.045,prev[k]-Y*0.045,Z,Color.WHITE,BODY)
 
+# Sweep the bumper cross section around both wings in the shell batch.
+func wrap_bumper() -> void:
+    for sign_x in [-1.,1.]:
+        var previous:Array[Vector3]=[]
+        # Lateral offset, forward reach and outward normal angle.
+        for station in [Vector3(0,2.396,0),Vector3(.48,2.395,.01),Vector3(.828,2.383,.07),Vector3(.906,2.368,.32),Vector3(.974,2.329,.76),Vector3(1.02,2.266,1.16),Vector3(1.035,2.21,1.52),Vector3(1.028,1.943,PI/2)]:
+            var outward:=Vector3(sign_x*sin(station.z),0,cos(station.z))
+            var row:Array[Vector3]=[]
+            for section in [Vector2(.253,-.156),Vector2(.253,-.035),Vector2(.241,-.009),Vector2(.216,.0),Vector2(.026,0),Vector2(-.012,-.014),Vector2(-.045,-.068),Vector2(-.045,-.156)]:
+                row.append(Vector3(sign_x*station.x,section.x,station.y)+outward*section.y)
+            if not previous.is_empty():
+                for k in row.size()-1:
+                    var normal:=Y if k==0 else (-Y if k==6 else outward)
+                    face(previous[k],row[k],row[k+1],previous[k+1],normal,RUBBER if k>=5 else EDGE)
+            previous=row
+        for k in 3:
+            face(previous[k],previous[k+1],previous[6-k],previous[7-k],-Z,RUBBER)
+
 func nose() -> void:
     # Recessed grille, stacked glass optics and parking indicators.
     for s in [-1,1]:
@@ -366,7 +386,7 @@ func nose() -> void:
     oval(badge+Z*0.004,Z,0.026,0.062,0.006,SILVER,CHROME)
     oval(badge+Y*0.026+Z*0.006,Z,0.077,0.026,0.006,SILVER,CHROME)
     box(Vector3(0,0.441,1.572),Vector3(1.49,0.334,1.02),INK)
-    soft(Vector3(0,0.111,2.27),Vector3(2.092,0.291,0.252),0.057,EDGE)
+    wrap_bumper()
     soft(Vector3(0,0.09,2.4),Vector3(0.937,0.246,0.053),0.034,INK)
     box(Vector3(0,-0.077,2.307),Vector3(1.13,0.122,0.106),STEEL)
     for i in 6: box(Vector3((i-2.5)*0.151,-0.076,2.367),Vector3(0.094,0.054,0.014),INK)

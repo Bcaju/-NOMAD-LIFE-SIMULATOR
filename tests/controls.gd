@@ -420,6 +420,14 @@ func _ready() -> void:
             check(shoulder>1.38 and crest>shoulder+.02,"LC80 roof slopes from spine to gutter")
             check(lc.get_node("Glazing").material_override.albedo_color.a<1.0 and lc.panels.Door.has_node("Glazing") and lc.panels.Passenger.has_node("Glazing") and lc.panels.Boot.has_node("Glazing"),"LC80 glass follows panel hinges")
             check(lc.axles.size()==2 and lc.shocks.size()==4 and lc.shocks[0].mesh==lc.shocks[3].mesh,"LC80 front and rear axle assemblies")
+            lc.update_suspension()
+            for axle_index in 2:
+                var beam=lc.axles[axle_index]
+                var expected_z:=1.35 if axle_index==0 else -1.35
+                check(absf(beam.position.x)<.01 and absf(beam.position.z-expected_z)<.01,"LC80 axle centered on wheel pair "+str(axle_index))
+                for side in [-1,1]:
+                    var hub=v.get_node(("Front" if axle_index==0 else "Rear")+("Left" if side>0 else "Right"))
+                    check(beam.to_global(Vector3.RIGHT*side*.98).distance_to(hub.global_position)<.04,"axle reaches "+str(hub.name))
             var pivot_hub=lc.wheels[0].get_parent()
             var saved_hub:Vector3=pivot_hub.position
             var travel:float=lc.shocks[0].scale.y
@@ -524,13 +532,12 @@ func _ready() -> void:
                 lens.position=Vector3(-3.45,3.2,5.32)
                 lens.fov=34
                 lens.look_at(v.to_global(Vector3.UP*.62))
-                var hood=ui.models.models[1].panels.Hood
-                var saved_rotation:Vector3=w.garage.panels.Hood.rotation
-                w.garage.panels.Hood.rotation.x=-1.07
-                hood.rotation.x=-1.07
+                ui.perform("Hood")
+                w.garage.update(.5,w.household.s)
                 await capture("v14-engine")
-                w.garage.panels.Hood.rotation=saved_rotation
-                hood.rotation=saved_rotation
+                check(ui.models.models[1].panels.Hood.rotation.x < -1,"hood open throughout engine capture")
+                ui.perform("Hood")
+                w.garage.update(.5,w.household.s)
             if idx==6:
                 lens.position=Vector3(35,22,35)
                 lens.fov=58

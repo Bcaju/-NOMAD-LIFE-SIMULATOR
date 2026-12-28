@@ -201,7 +201,7 @@ func build(vehicle,world) -> void:
     tires=shader.duplicate()
     first.material_override=tires
     wheels.append(first)
-    for key in ["RearLeft","FrontRight","RearRight"]:
+    for key in ["FrontRight","RearLeft","RearRight"]:
         var copy:=MeshInstance3D.new()
         copy.name="TrailWheel"
         copy.mesh=first.mesh

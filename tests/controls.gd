@@ -53,6 +53,12 @@ func _ready() -> void:
         check(get_viewport().get_visible_rect().encloses(home.column.get_global_rect()),"layout "+page)
         await capture("showroom-"+page)
     home.navigate("garage")
+    home.select_car(1)
+    check(home.page=="lc80","LC80 opens trim selector")
+    for grade in [1,2,0]:
+        home.column.get_child(3+grade).pressed.emit()
+        check(home.showroom.preview_grade==grade and home.lc_grade==grade,"showroom preview "+str(grade))
+    home.navigate("garage")
     for model in home.CARS:
         home.select_car(model)
         await get_tree().process_frame
@@ -393,6 +399,13 @@ func _ready() -> void:
     v.parking_brake=true
     v.linear_velocity=Vector3.ZERO
     var nav = w.map
+    ui.perform("Porter")
+    ui.perform("Garage")
+    ui.grid.get_child(4).pressed.emit()
+    check(w.career.data.model==6 and ui.grid.get_child_count()==4,"trim menu before vehicle switch")
+    ui.grid.get_child(2).pressed.emit()
+    check(w.career.data.model==1 and w.household.s.lc_grade==2,"direct LC80 Premium selection from Porter")
+    ui.perform(ui.LC_GRADES[0])
     for idx in [0,1,2,3,4,6]:
         ui.perform(w.career.FLEET[idx])
         if idx in [0,2,6]:
@@ -404,8 +417,8 @@ func _ready() -> void:
             var lc=ui.models.models[1]
             var grade_save:=ConfigFile.new()
             ui.perform("Garage")
-            check(ui.grid.get_child(0).text.contains("A / B / C"),"LC80 trims accessible from garage")
-            ui.perform("LC80 trim")
+            check(ui.grid.get_child(4).text.contains("A / B / C"),"LC80 trims accessible from garage")
+            ui.grid.get_child(4).pressed.emit()
             check(ui.grid.get_child_count()==4,"three grades plus garage")
             var hub_count:int=v.front_left.get_child_count()
             var colors:=[]

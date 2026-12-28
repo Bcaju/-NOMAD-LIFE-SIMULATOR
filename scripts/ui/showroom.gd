@@ -63,7 +63,9 @@ func block(parent:Node3D, pos:Vector3, dimensions:Vector3, tint:Color) -> void:
     item.position = pos
     parent.add_child(item)
 
-func show_vehicle(index:int) -> void:
+var preview_grade:=0
+
+func show_vehicle(index:int,grade:=0) -> void:
     vehicle.free()
     vehicle = Node3D.new()
     pivot.add_child(vehicle)
@@ -94,7 +96,12 @@ func show_vehicle(index:int) -> void:
     bodies.add_child(bodies.details)
     bodies.build_model(index)
     bodies.models[index].process_mode = Node.PROCESS_MODE_DISABLED
-    if index in [0,1,2,6]:
+    if index==1:
+        var lc=bodies.models[index]
+        lc.set_grade(grade)
+        preview_grade=lc.grade
+        lc.shader.set_shader_parameter("paint",lc.factory_color())
+    elif index in [0,2,6]:
         bodies.models[index].shader.set_shader_parameter("paint",Color.hex(bodies.COLORS[index]))
     bodies.models[index].show()
     var shadow := MeshInstance3D.new()

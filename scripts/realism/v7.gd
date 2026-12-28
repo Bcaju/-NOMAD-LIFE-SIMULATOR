@@ -243,6 +243,8 @@ func launch_from_menu(request:Dictionary) -> void:
     life.unlimited = true
     career.data.fleet = (1<<career.FLEET.size())-1
     career.data.model = 1 if request.kind=="ikhtamir" else request.model
+    if career.data.model==1 and request.get("lc_grade") in [0,1,2]:
+        household.s.lc_grade=request.lc_grade
     career.apply_car()
     household.s.female = get_tree().get_meta("avatar_female",false)
     if request.kind=="ikhtamir":

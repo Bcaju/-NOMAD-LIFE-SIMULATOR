@@ -313,8 +313,6 @@ func show_page(page:String) -> void:
         if w.journey.mode=="career":
             keys.erase("Buy")
             sheet_title.text="Сумын гарааш   /   Машин сонгох"
-        if w.career.data.model==1:
-            keys.insert(0,"LC80 trim")
     if page=="LC80 trim":
         keys=["A · VX Classic","B · Standard","C · VX Premium","Garage"]
         sheet_title.text="LC80  /  Үйлдвэрийн өнгө, тоноглол" if w.language=="mn" else "LC80  /  Factory paint and trim"
@@ -335,10 +333,12 @@ func show_page(page:String) -> void:
                 sheet_title.text="LC80   /   "+trip.hint()+"   •   ₮%d"%w.life.cash
                 keys=["Route","Replay","Main menu","Close"]
     for key in keys:
-        var b := button(grid,key,key,184)
-        if key=="LC80 trim": b.text="LC80 · A / B / C"
+        var b := button(grid,key,"LC80 trim" if key=="LC 80" else key,184)
+        if key=="LC 80": b.text="LC80 · A / B / C"
         if key in LC_GRADES:
-            b.disabled=w.rider.walking or w.actor_speed()>.5
+            if w.journey.mode=="career" and not (w.career.data.fleet & 2):
+                sheet_title.text="LC80  •  ₮%d  /  "%w.career.cost(1)+("Худалдаж авах" if w.language=="mn" else "Purchase")
+            b.disabled=not can_select_lc80()
             if LC_GRADES.find(key)==w.household.s.lc_grade: UI.apply(b,true)
         if page=="Menu" and key in ICONS:
             b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -375,16 +375,24 @@ func show_page(page:String) -> void:
     sheet.show()
     refresh()
 
+func can_select_lc80() -> bool:
+    if w.actor_speed()>.45: return false
+    if w.rider.walking: return w.journey.mode=="career" and w.household.near("Garage")
+    return true
+
 func perform(action:String) -> void:
     if action=="LC80 trim" or action in LC_GRADES:
-        if w.career.data.model!=1: return
         if action=="LC80 trim":
             show_page(action)
             return
-        if w.rider.walking or w.actor_speed()>.5: return
+        if not can_select_lc80(): return
+        if w.career.data.model!=1 or w.rider.walking or (w.journey.mode=="career" and not w.journey.owns_car()):
+            perform("LC 80")
+            if w.journey.mode=="career" and not w.journey.owns_car(): return
+            if w.career.data.model!=1: return
         w.household.sync_fittings()
+        if w.household.s.lc_grade!=LC_GRADES.find(action): w.household.s.paint=0
         w.household.s.lc_grade=LC_GRADES.find(action)
-        w.household.s.paint=0
         w.household.remember_fittings()
         models.update()
         perform("Close")

@@ -186,12 +186,12 @@ func base_height(x: float, z: float) -> float:
     if z>10000:
         height+=smoothstep(10000,10500,z)*smoothstep(85,350,absf(x))*maxf(0.0,0.52+mountains.get_noise_2d(x,z))*110
     # Grade both approaches only in the isolated trip. Keep the wet riverbed.
-    if trip_road and x < -26 and x > -520:
+    if trip_road and x < 0 and x > -520:
         var track:=trip_center(x)
-        var blend:=smoothstep(26,56,-x)*(1-smoothstep(480,520,-x))
+        var blend:=smoothstep(0,8,-x)*(1-smoothstep(480,520,-x))
         var grade:=-4.15+minf(7.0,maxf(0,absf(x+348)-5)*0.115)
         if x > -240:
-            var start:=mountains.get_noise_2d(-26,-76)*35.+hills.get_noise_2d(-26,-76)*4.
+            var start:=mountains.get_noise_2d(20,-80)*35.+hills.get_noise_2d(20,-80)*4.
             grade=lerpf(start,grade,smoothstep(26,240,-x))
         height=lerpf(height,grade,blend*(1-smoothstep(10,32,absf(z-track))))
     return SurfaceProfile.Geo.height(x,z,height)

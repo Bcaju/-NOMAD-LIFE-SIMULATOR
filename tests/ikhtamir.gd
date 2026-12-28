@@ -19,6 +19,11 @@ func _ready() -> void:
     var terrain=w.terrain
     check(absf(terrain.trip_center(-26)+76)<.01 and absf(terrain.trip_center(-457)-110)<1,"track meets pavement and camp")
     var continuous:=true
+    var grade_ok:=true
+    for x in range(-230,0):
+        var h:float=terrain.terrain_height(x,terrain.trip_center(x))
+        if absf(h-terrain.terrain_height(x+1,terrain.trip_center(x+1)))>.15: grade_ok=false
+    check(grade_ok,"gentle grade from station onto dirt track")
     for x in range(-457,-25):
         var z:float=terrain.trip_center(x)
         if terrain.surface_at(x,z)!=0 or absf(z-terrain.trip_center(x-1))>1.1: continuous=false

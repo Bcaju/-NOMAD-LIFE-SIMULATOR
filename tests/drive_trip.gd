@@ -42,4 +42,26 @@ func _ready() -> void:
     print("Trip distance ",r.driven," m")
     check(r.stage==r.Stage.DONE,"LC80 drives to camp using pedals and steering")
     check(r.driven>480 and r.driven<650,"LC80 trip within expected distance")
-    get_tree().quit(failures)
+    if failures:
+        get_tree().quit(failures)
+        return
+    var hud=w.drive_hud
+    check(hud.sheet.visible and hud.sheet_title.text==r.summary and controls.blocked,"trip summary blocks pedals")
+    hud.perform("Continue")
+    hud.refresh()
+    check(not hud.sheet.visible and not controls.blocked,"free driving after arrival")
+    hud.perform("Trip")
+    check(hud.sheet_title.text==r.summary,"reopen trip receipt")
+    var tree:=get_tree()
+    hud.perform("Replay")
+    await tree.scene_changed
+    var second=tree.current_scene
+    check(second.ikhtamir.stage==0 and second.life.cash==10000 and second.vehicle.condition.fuel>11.9,"clean replay")
+    check(not second.vehicle.allow_save and not second.vehicle.allow_load,"isolated replay")
+    second.gps=false
+    second.drive_hud.perform("Route")
+    check(second.gps and second.career.target=="Fuel","restore trip guidance")
+    second.drive_hud.perform("Main menu")
+    await tree.scene_changed
+    check(tree.current_scene.scene_file_path=="res://scenes/start.tscn" and not tree.has_meta("showroom_launch"),"return to showroom")
+    tree.quit(failures)

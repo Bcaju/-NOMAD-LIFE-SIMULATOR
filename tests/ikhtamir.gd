@@ -25,6 +25,19 @@ func _ready() -> void:
     v.linear_velocity=Vector3.ZERO
     v.motor.stop_engine()
     var initial_fuel:float=v.condition.fuel
+    var sample:=ConfigFile.new()
+    var path:="user://trip_isolation_test.cfg"
+    sample.set_value("vehicle","fuel",2.0)
+    check(sample.save(path)==OK,"create isolated test profile")
+    var original:=FileAccess.get_sha256(path)
+    v.load_vehicle(path)
+    v.save_vehicle(path)
+    check(is_equal_approx(v.condition.fuel,initial_fuel) and FileAccess.get_sha256(path)==original,"demo ignores load and save requests")
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+    v.motor.start_engine()
+    r.buy()
+    check(r.stage==r.Stage.PUMP and w.life.cash==10000,"engine must be stopped to pay")
+    v.motor.stop_engine()
     var cost=w.household.fuel_price()
     w.drive_hud.perform("Context")
     r.buy()
@@ -32,6 +45,11 @@ func _ready() -> void:
     v.position=w.ground(r.CAMP)
     r.tick()
     check(r.stage==r.Stage.EAST,"camp shortcut rejected")
+    v.position=w.ground(r.FORD+Vector2(12,0))
+    r.tick()
+    v.position=w.ground(r.FORD-Vector2(8,0))
+    r.tick()
+    check(r.stage==r.Stage.EAST,"jump across water rejected")
     for offset in [12,6,1,-2,-8]:
         v.position=w.ground(r.FORD+Vector2(offset,0))
         v.water_depth=v.SurfaceProfile.water_depth(v.position)
@@ -40,4 +58,5 @@ func _ready() -> void:
     v.position=w.ground(r.CAMP+Vector2(9,0))
     r.tick()
     check(r.stage==r.Stage.DONE and not w.gps,"park at camp")
+    check(w.drive_hud.sheet.visible and r.summary.contains(str(w.life.cash)),"receipt includes remaining cash")
     get_tree().quit(failures)

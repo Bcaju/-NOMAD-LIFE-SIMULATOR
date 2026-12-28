@@ -7,6 +7,8 @@ enum Stage { PUMP, EAST, WATER, WEST, HOME, DONE }
 var stage:=Stage.PUMP
 var previous:Vector2
 var driven:=0.0
+var summary:=""
+var leaving:=false
 var w
 
 func _init(world) -> void:
@@ -18,6 +20,7 @@ func _init(world) -> void:
     w.career.data.fleet=2
     w.household.s.Barn=true
     var car=w.vehicle
+    car.allow_load=false
     car.position=w.ground(w.career.SITES.Town)+Vector3.UP*0.75
     var direction:Vector2=w.career.SITES.Fuel-w.career.SITES.Town
     car.rotation.y=atan2(direction.x,direction.y)
@@ -51,6 +54,10 @@ func buy() -> void:
 func guide() -> void:
     if stage==Stage.DONE:
         w.gps=false
+        var heading:="Ихтамир  /  Малчин айлд хүрлээ" if w.language=="mn" else "Ikhtamir  /  Camp reached"
+        var details:="%d м явсан   •   %.1f л үлдсэн   •   ₮%d" if w.language=="mn" else "%d m driven   •   %.1f L left   •   ₮%d"
+        summary=heading+"\n"+details%[roundi(driven),w.vehicle.condition.fuel,w.life.cash]
+        w.drive_hud.show_page("Trip")
         w.tell("Малчин айлд хүрлээ" if w.language=="mn" else "Herders' camp reached")
         return
     var key:String=["Fuel","Ford","Ford","Ford","Plot"][stage]
@@ -103,3 +110,15 @@ func tick() -> void:
         Stage.HOME:
             if p.distance_to(CAMP)<16 and w.actor_speed()<0.5: stage=Stage.DONE
     if stage!=old: guide()
+
+func leave(replay:bool) -> void:
+    if leaving: return
+    leaving=true
+    var tree:SceneTree=w.get_tree()
+    if replay:
+        tree.set_meta("showroom_launch",{"kind":"ikhtamir","model":1,"place":"Town"})
+    var result:=tree.reload_current_scene() if replay else tree.change_scene_to_file("res://scenes/start.tscn")
+    if result!=OK:
+        if replay: tree.remove_meta("showroom_launch")
+        leaving=false
+        w.tell("Ачаалж чадсангүй" if w.language=="mn" else "Unable to load")

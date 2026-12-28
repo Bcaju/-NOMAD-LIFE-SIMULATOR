@@ -16,6 +16,13 @@ func _ready() -> void:
     var v=w.vehicle
     check(w.career.data.model==1 and not v.allow_save and r.position().distance_to(w.career.SITES.Town)<1,"isolated LC80 start")
     check(w.career.target=="Fuel" and w.career.SITES.Plot==r.CAMP,"demo homestead and GPS")
+    var terrain=w.terrain
+    check(absf(terrain.trip_center(-26)+76)<.01 and absf(terrain.trip_center(-457)-110)<1,"track meets pavement and camp")
+    var continuous:=true
+    for x in range(-457,-25):
+        var z:float=terrain.trip_center(x)
+        if terrain.surface_at(x,z)!=0 or absf(z-terrain.trip_center(x-1))>1.1: continuous=false
+    check(continuous,"continuous dirt grip from junction through ford")
     var low:bool=Settings.values.performance_mode
     Settings.values.performance_mode=true
     var pos:=Vector3(r.FORD.x,-3.8,r.FORD.y)

@@ -132,20 +132,27 @@ void fragment() {
             if(nearest<.1 && mod(along,9.)<4.) ALBEDO=vec3(.99,.76,.18);
         }
     }
-    if(autumn_trip && coord.x < -226. && coord.x > -510.) {
+    float puddle=0.;
+    if(autumn_trip && coord.x < -26. && coord.x > -510.) {
         float center=90.+max(0.,-coord.x-348.)*.18-max(0.,coord.x+336.)*.45;
+        if(coord.x > -240.){
+            float t=clamp((-coord.x-26.)/214.,0.,1.);
+            center=-76.+122.8*smoothstep(0.,1.,t)+96.3*t*t*(t-1.)+5.*sin(TAU*t)*sin(PI*t);
+        }
         float offset=abs(coord.y-center);
-        float blend=(1.-smoothstep(46.,78.,offset))*smoothstep(-510.,-464.,coord.x)*(1.-smoothstep(-310.,-226.,coord.x))*(1.-road);
+        float blend=(1.-smoothstep(46.,78.,offset))*smoothstep(-510.,-464.,coord.x)*(1.-road);
         ALBEDO=mix(ALBEDO,ALBEDO*vec3(1.37,1.02,.71),blend);
         float drift=texture(grain_map,coord*.029).r-.5;
         float rut=abs(offset-.81+.19*drift+.048*detail);
         float worn=1.-smoothstep(.08,.44,rut);
         vec3 soil=mix(vec3(.36,.255,.154),vec3(.162,.105,.063),worn);
         float trail=1.-smoothstep(1.17,1.9,offset+drift*.46+detail*.14);
-        ALBEDO=mix(ALBEDO,soil*(1.+.32*detail+drift*.48),blend*trail*(.54+.46*worn));
+        ALBEDO=mix(ALBEDO,soil*(1.+.32*detail+drift*.48),blend*trail*(.25+.75*worn));
+        puddle=blend*worn*rain*(1.-snow)*smoothstep(.07,.31,drift+.08*detail);
+        ALBEDO=mix(ALBEDO,vec3(.115,.125,.129),puddle);
     }
     ALBEDO = mix(ALBEDO, vec3(0.85,0.9,0.95),snow*(0.83-road*0.45));
-    float wet = rain * (1.0 - snow) * road;
+    float wet = max(puddle,rain * (1.0 - snow) * road);
     ALBEDO *= 1.0 - 0.26 * wet;
     ROUGHNESS = 1.0 - 0.71 * wet;
     float glaze=ice*road*clamp(.8+detail*.2,0.,1.);

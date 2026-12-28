@@ -1033,6 +1033,11 @@ func ford_gallery() -> void:
     lens.position=suv.position+Vector3(6,2.2,-2)
     lens.look_at(suv.position+Vector3.UP*0.66)
     await capture("v9-ford-bank")
+    var junction:Vector3=trip.ground(Vector2(-26,-76))
+    trip.terrain.update_chunks(junction)
+    lens.position=junction+Vector3(16,9,-8)
+    lens.look_at(trip.ground(Vector2(-57,trip.terrain.trip_center(-57))))
+    await capture("ikhtamir-turnoff")
     trip.life.clock=147
     var camp_point:Vector3=trip.camp.global_position
     trip.terrain.update_chunks(camp_point)

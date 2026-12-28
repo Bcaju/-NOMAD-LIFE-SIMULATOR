@@ -3,6 +3,8 @@ extends Node3D
 const SurfaceProfile = preload("res://scripts/world/surfaces/surface_profile.gd")
 
 func surface_at(x: float, z: float) -> int:
+    if trip_road and x >= -457 and x <= -26 and absf(z-trip_center(x)) <= 1.65:
+        return 0
     return SurfaceProfile.classify(x, z)
 
 const MAP_SIZE := 20000.0
@@ -184,10 +186,13 @@ func base_height(x: float, z: float) -> float:
     if z>10000:
         height+=smoothstep(10000,10500,z)*smoothstep(85,350,absf(x))*maxf(0.0,0.52+mountains.get_noise_2d(x,z))*110
     # Grade both approaches only in the isolated trip. Keep the wet riverbed.
-    if trip_road and x < -220 and x > -520:
+    if trip_road and x < -26 and x > -520:
         var track:=trip_center(x)
-        var blend:=smoothstep(220,290,-x)*(1-smoothstep(480,520,-x))
+        var blend:=smoothstep(26,56,-x)*(1-smoothstep(480,520,-x))
         var grade:=-4.15+minf(7.0,maxf(0,absf(x+348)-5)*0.115)
+        if x > -240:
+            var start:=mountains.get_noise_2d(-26,-76)*35.+hills.get_noise_2d(-26,-76)*4.
+            grade=lerpf(start,grade,smoothstep(26,240,-x))
         height=lerpf(height,grade,blend*(1-smoothstep(10,32,absf(z-track))))
     return SurfaceProfile.Geo.height(x,z,height)
 
@@ -380,6 +385,7 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
         var z := rng.randf_range(5.0, 95.0)
         var wx := origin.x + x
         var wz := origin.z + z
+        if trip_road and -465<wx and wx< -26 and absf(wz-trip_center(wx))<4: continue
         if SurfaceProfile.road_distance(wx, wz) < 8.0 or SurfaceProfile.paved(wx,wz):
             continue
         var size := rng.randf_range(0.3, 1.1)
@@ -466,6 +472,9 @@ func build_atlas_index() -> void:
             sites_by_chunk[key].append([region,place[0],p])
 
 func trip_center(x:float) -> float:
+    if x > -240:
+        var t:=clampf((-x-26.)/214.,0.,1.)
+        return -76.+122.8*smoothstep(0.,1.,t)+96.3*t*t*(t-1.)+5.*sin(TAU*t)*sin(PI*t)
     return 90.0 + maxf(0,-x-348)*0.18 - maxf(0,x+336)*0.45
 
 func add_wayposts(body:StaticBody3D,key:Vector2i) -> void:

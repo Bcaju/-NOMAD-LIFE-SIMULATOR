@@ -28,11 +28,14 @@ func _ready() -> void:
     for frame in 9000:
         await get_tree().physics_frame
         var offset:Vector2=w.map.destination-r.position()
+        if r.stage==r.Stage.EAST and r.position().x> -315:
+            var ahead:float=minf(-26,r.position().x-12)
+            offset=Vector2(ahead,w.terrain.trip_center(ahead))-r.position()
         var speed:float=v.linear_velocity.length()
         var angle:=wrapf(atan2(offset.x,offset.y)-v.rotation.y,-PI,PI)
         controls.steering_input=clampf(angle*2,-1,1)
         var stopping:bool=r.stage in [r.Stage.PUMP,r.Stage.HOME] and offset.length()<7
-        var limit:=5.0 if absf(angle)>0.4 or offset.length()<25 else 10.0
+        var limit:=5.0 if absf(angle)>0.4 or w.map.destination.distance_to(r.position())<25 else 10.0
         controls.gas=1 if speed<limit and not stopping else 0
         controls.braking=1 if stopping or speed>limit+2 else 0
         if frame%600==0: print("Trip ",frame," ",r.stage," ",v.position)

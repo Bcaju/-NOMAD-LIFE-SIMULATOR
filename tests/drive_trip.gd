@@ -15,6 +15,7 @@ func _ready() -> void:
     get_tree().current_scene=w
     for i in 60: await get_tree().physics_frame
     var r=w.ikhtamir
+    check(w.pasture.has_node("IkhtamirFord") and w.terrain.material.get_shader_parameter("autumn_trip"),"Ikhtamir camp and autumn terrain")
     var v=w.vehicle
     var controls=v.mobile_controls
     controls.set_physics_process(false)

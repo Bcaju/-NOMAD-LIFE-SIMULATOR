@@ -65,6 +65,7 @@ func _ready() -> void:
         "res://assets/textures/terrain/steppe.gdshader"
     )
 
+    material.set_shader_parameter("autumn_trip",trip_road)
     material.set_shader_parameter("soum_links",SurfaceProfile.Roads.texture)
     material.set_shader_parameter("link_stride",SurfaceProfile.Roads.stride)
     material.set_shader_parameter("waterways",ImageTexture.create_from_image(SurfaceProfile.Geo.paths))
@@ -406,6 +407,10 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
                 strip.set_normal(Vector3.UP)
                 strip.add_vertex(point)
         add_landmark(body, strip.commit(), Vector3.ZERO, Color(0.19, 0.40, 0.48))
+        if trip_road:
+            var water:=ShaderMaterial.new()
+            water.shader=preload("res://assets/textures/terrain/ford.gdshader")
+            body.get_child(-1).material_override=water
     if key == Vector2i(3, 7):
         var lake := CylinderMesh.new()
         lake.top_radius = 23.0

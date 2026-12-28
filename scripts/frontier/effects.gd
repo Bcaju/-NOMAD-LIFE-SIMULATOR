@@ -1,6 +1,7 @@
 extends Node3D
 
 var stars := MultiMeshInstance3D.new()
+var bow_wave:Array[CPUParticles3D]=[]
 var spray := CPUParticles3D.new()
 var mud := StandardMaterial3D.new()
 var water := StandardMaterial3D.new()
@@ -84,6 +85,18 @@ func setup(world) -> void:
     spray.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     mud.albedo_color = Color.SADDLE_BROWN
     water.albedo_color = Color.LIGHT_BLUE
+    if world.terrain.trip_road:
+        for side in 2:
+            var foam:=spray.duplicate() as CPUParticles3D
+            foam.mesh=drop.duplicate()
+            foam.mesh.material=water
+            foam.amount=18
+            foam.spread=32
+            foam.lifetime=0.36
+            foam.scale_amount_min=0.26
+            foam.scale_amount_max=0.84
+            add_child(foam)
+            bow_wave.append(foam)
     world.vehicle.add_child(bike)
     world.block(bike,Vector3.UP * 0.54,Vector3(0.4,0.5,1.5),Color.FIREBRICK)
     world.block(bike,Vector3(0,0.9,-0.36),Vector3(0.46,0.18,1.18),Color.BLACK)
@@ -115,6 +128,15 @@ func update(world, detailed: bool) -> void:
     var speed:float=car.linear_velocity.length()
     var wake:float=smoothstep(0.0,0.45,car.water_depth)*smoothstep(0.0,12.0,speed)
     var travel:float=signf(car.linear_velocity.dot(car.basis.z))
+    for i in bow_wave.size():
+        var foam:=bow_wave[i]
+        var wheel:VehicleWheel3D=car.front_left if i==0 else car.front_right
+        foam.emitting=detailed and wet and speed>2 and wheel.is_in_contact()
+        if foam.emitting:
+            var outward:Vector3=car.basis.x*signf(wheel.position.x)
+            foam.global_position=wheel.global_position+outward*0.16
+            foam.direction=(Vector3.UP+outward-car.basis.z*travel*0.6).normalized()
+            foam.initial_velocity_max=3.0+5.0*wake
     spray.position = p - car.basis.z * (1.5*travel if wet else 1.5)
     spray.initial_velocity_max=4.0+3.0*wake
     spray.direction=(Vector3.UP-car.basis.z*travel*wake).normalized()

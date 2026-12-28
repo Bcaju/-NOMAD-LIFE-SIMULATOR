@@ -351,6 +351,9 @@ var reach:=0.0
 func fit_hands(radius:float) -> void:
     forearms.clear()
     palms.clear()
+    var leather:bool=world.career.data.model==1
+    var palm_tone:=Color("#bd825b") if leather else RUBBER
+    var finger_tone:=Color("#d49a70") if leather else BLACK
     gloves=Node3D.new()
     wheel.add_child(gloves)
     for side in [-1,1]:
@@ -358,10 +361,10 @@ func fit_hands(radius:float) -> void:
         var hand:=Node3D.new()
         gloves.add_child(hand)
         if side==1: shift_hand=hand
-        oval(hand,palm,Vector3(0.062,0.092,0.056),RUBBER)
-        oval(hand,palm+Vector3(-side*0.025,0.021,0.014),Vector3(0.028,0.054,0.029),BLACK)
+        oval(hand,palm,Vector3(0.062,0.092,0.056),palm_tone)
+        oval(hand,palm+Vector3(-side*0.025,0.021,0.014),Vector3(0.028,0.054,0.029),finger_tone)
         for i in 4:
-            oval(hand,palm+Vector3(side*0.017,0.031-i*0.019,-0.019),Vector3(0.038,0.018,0.054),BLACK)
+            oval(hand,palm+Vector3(side*0.017,0.031-i*0.019,-0.019),Vector3(0.038,0.018,0.054),finger_tone)
         var cuff:=oval(hand,palm+Vector3(side*0.014,-0.051,0.03),Vector3(0.064,0.091,0.064),GUN)
         cuff.rotation.x=-0.66
         batch(hand)

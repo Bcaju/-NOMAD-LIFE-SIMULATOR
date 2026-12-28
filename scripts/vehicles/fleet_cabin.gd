@@ -1,7 +1,7 @@
 extends "res://scripts/vehicles/prius_cabin.gd"
 
-const TRIM := [0x535f4aff,0x705140ff,0x87462bff,0x87949fff,0,0xa82125ff,0x546173ff]
-const LIGHT := [0xffe7aeff,0xa5e399ff,0xffc989ff,0x82ffd6ff,0,0xffbc62ff,0x87d8ffff]
+const TRIM := [0x535f4aff,0x654c38ff,0x87462bff,0x87949fff,0,0xa82125ff,0x546173ff]
+const LIGHT := [0xffe7aeff,0xfff1d6ff,0xffc989ff,0x82ffd6ff,0,0xffbc62ff,0x87d8ffff]
 var model := -1
 var dials: Array[Vector3] = []
 var radius := 0.095
@@ -34,7 +34,7 @@ func assemble() -> void:
             shell(wheel,Vector3(side*0.47,0.297,0.016),Vector3(0.15,0.09,0.02),Color("#829dac"))
     else:
         CabinShell.new().build(self,model)
-        var dash := trim if classic else GUN
+        var dash := Color("#423630") if model==1 else (trim if classic else GUN)
         shell(self,Vector3(0.19,top-0.25,-1.16),Vector3(2.12,0.5,0.43),dash)
         box(self,Vector3(0.19,-0.34,-0.934),Vector3(2.06,0.057 if luxury else 0.027,0.027),trim)
         for side in [-1,1]:
@@ -55,20 +55,30 @@ func assemble() -> void:
         if not truck: vents(Vector3(0.864,top-0.105,-0.915),0.135)
         console(trim)
         wheel.position = Vector3(-0.135,-0.344,-0.66)
-        ring(wheel,Vector3.ZERO,0.177 if truck else 0.164,0.011 if classic else 0.019,BLACK)
+        if model==1:
+            wheel.position=Vector3(-0.092,-0.308,-0.572)
+            wheel.rotation.x=-0.18
+        ring(wheel,Vector3.ZERO,0.177 if truck else 0.164,0.011 if classic else 0.019,Color("#382b24") if model==1 else BLACK)
         var count := [2,4,4,3,0,0,3][model] as int
         for i in count:
             var angle := TAU*i/count+(PI/4 if count==4 else PI/6 if count==3 else 0.0)
             box(wheel,Vector3(cos(angle),sin(angle),0)*0.092,Vector3(0.159,0.022 if classic else 0.046,0.03),SILVER if digital or luxury else RUBBER,angle)
         shell(wheel,Vector3.ZERO,Vector3(0.102 if classic else 0.16,0.108,0.058),BLACK)
-        if not classic:
+        if model==1:
+            shell(wheel,Vector3(0,0,0.018),Vector3(0.187,0.108,0.055),Color("#49382c"))
+            ring(wheel,Vector3(0,0.009,0.047),0.027,0.002,SILVER,0.64)
+            ring(wheel,Vector3(0,0.009,0.048),0.007,0.0015,SILVER,2.3)
+            ring(wheel,Vector3(0,0.015,0.049),0.019,0.0015,SILVER,0.3)
+            for side in [-1,1]:
+                box(self,Vector3(-0.1+side*0.121,-0.279,-0.709),Vector3(0.162,0.021,0.021),RUBBER,side*0.27)
+        elif not classic:
             for side in [-1,1]:
                 shell(wheel,Vector3(side*0.098,0,0.023),Vector3(0.061,0.057,0.026),GUN)
                 for k in [-1,0,1]:
                     box(wheel,Vector3(side*0.098,k*0.014,0.037),Vector3(0.033,0.009,0.006),BLACK)
                     box(wheel,Vector3(side*0.098,k*0.014,0.041),Vector3(0.011,0.002,0.002),CHROME)
             box(wheel,Vector3(0,0.164,0.013),Vector3(0.009,0.035,0.014),Color.hex(LIGHT[model]))
-        ring(wheel,Vector3(0,0,0.032),0.025,0.002,trim,0.7)
+        if model!=1: ring(wheel,Vector3(0,0,0.032),0.025,0.002,trim,0.7)
         lever.position = Vector3(0.184 if digital else 0.24,-0.53,-0.705)
         box(lever,Vector3(0,0.052,0),Vector3(0.019,0.104,0.02),SILVER)
         oval(lever,Vector3(0,0.112,0),Vector3(0.072,0.078,0.068),BLUE if digital else BLACK)
@@ -78,6 +88,7 @@ func assemble() -> void:
     else:
         radius = [0.097,0.088,0.101,0.0,0.0,0.074,0.093][model]
         var origin := Vector3(0,-0.233,-0.846) if bike else Vector3(-0.148,-0.216,-0.92)
+        if model==1: origin=Vector3(-0.144,-0.215,-0.918)
         if not bike: shell(self,origin-Vector3.BACK*0.081,Vector3(0.27 if classic else 0.55,0.257,0.15),trim if classic else BLACK)
         for i in (1 if classic else 2):
             var p := origin+Vector3.RIGHT*(0.0 if classic else (i-0.5)*radius*2.27)
@@ -131,7 +142,17 @@ func console(trim:Color) -> void:
                 var p := Vector3(stack,-0.328-i*0.036,-0.851)
                 box(self,p,Vector3(0.29,0.014,0.02),BLACK)
                 box(self,p+Vector3(0.075*(i-1),0,0.018),Vector3(0.03,0.025,0.026),SILVER)
-            for i in 6: box(self,Vector3(0.255+0.054*i,-0.463,-0.85),Vector3(0.046,0.049,0.026),BLACK)
+            # Cassette deck, amber tuner, presets and heater scale.
+            shell(self,Vector3(stack,-0.477,-0.85),Vector3(0.34,0.097,0.035),BLACK)
+            box(self,Vector3(stack,-0.453,-0.831),Vector3(0.196,0.013,0.008),GUN)
+            box(self,Vector3(stack,-0.477,-0.829),Vector3(0.182,0.017,0.008),Color("#ca8642"))
+            for side in [-1,1]:
+                knob(Vector3(stack+side*0.134,-0.473,-0.818),0.027)
+                box(self,Vector3(stack+side*0.068,-0.312,-0.833),Vector3(0.13,0.005,0.004),Color("#86bbe4") if side<0 else Color("#e65c40"))
+            for i in 6:
+                var preset:=Vector3(stack-0.085+0.034*i,-0.504,-0.826)
+                box(self,preset,Vector3(0.029,0.018,0.012),GUN)
+                box(self,preset+Vector3.BACK*0.007,Vector3(0.009,0.002,0.002),SILVER)
         2:
             # Wood bezel, inset navigation and dual climate knobs.
             shell(self,Vector3(stack,-0.355,-0.93),Vector3(0.445,0.44,0.151),trim,0.11)
@@ -200,7 +221,7 @@ func draw_panel() -> void:
             if not small and tick%5==0:
                 draw_text(center+dir*r*0.55,str(roundi(tick*limit/(20 if unit!="rpm" else 20000))),36,10,light)
         var needle := Vector2.RIGHT.rotated(2.36+4.712*clampf(value/limit,0,1))
-        overlay.draw_line(center,center+needle*r*0.76,Color.CORAL,3,true)
+        overlay.draw_line(center,center+needle*r*0.76,Color("#ff902c") if model==1 else Color.CORAL,3,true)
         overlay.draw_circle(center,3,SILVER)
         if i==0 and not small and r>=30:
             draw_text(center+Vector2.DOWN*r*0.76,car.condition.trip_display(),68,10,CHROME)

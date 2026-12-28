@@ -345,6 +345,10 @@ func nose() -> void:
     for i in 6: box(Vector3((i-2.5)*0.151,-0.076,2.367),Vector3(0.094,0.054,0.014),INK)
     for side in [-1,1]:
         var s:=float(side)
+        var fog:=Vector3(s*0.703,0.113,2.399)
+        soft(fog,Vector3(0.236,0.152,0.038),0.021,INK)
+        soft(fog+Z*0.017,Vector3(0.197,0.118,0.028),0.017,SILVER,CHROME)
+        soft(fog+Z*0.033,Vector3(0.172,0.093,0.015),0.012,WARM,FOG)
         var p:=Vector3(s*0.724,0.536,2.247)
         soft(p,Vector3(0.374,0.252,0.082),0.038,INK)
         soft(p+Z*0.035,Vector3(0.34,0.211,0.045),0.025,SILVER,CHROME)

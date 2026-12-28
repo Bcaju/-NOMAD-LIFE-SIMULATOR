@@ -84,7 +84,7 @@ var last_snow := -1
 var details := Node3D.new()
 var stop_lights: Array[Node3D] = []
 var mud_marks: Array[Node3D] = []
-const COLORS := [0x655f41ff,0x9d9080ff,0x19443eff,0xededecff,0xe3e5e6ff,0xaa2831ff,0x103373ff]
+const COLORS := [0x655f41ff,0xc1a689ff,0x19443eff,0xededecff,0xe3e5e6ff,0xaa2831ff,0x103373ff]
 
 func configure_trim(idx:int) -> void:
     if not details.get_parent(): add_child(details)

@@ -4,6 +4,7 @@ render_mode diffuse_lambert;
 varying vec3 world_pos;
 uniform sampler2D soum_links : filter_nearest, repeat_disable;
 uniform int link_stride;
+uniform bool autumn_trip = false;
 uniform float rain = 0.0;
 uniform sampler2D waterways : filter_nearest, repeat_disable;
 uniform vec2 ice_hole = vec2(30000.0);
@@ -117,6 +118,14 @@ void fragment() {
             if(abs(nearest-3.42)<.095) ALBEDO=vec3(.91);
             if(nearest<.1 && mod(along,9.)<4.) ALBEDO=vec3(.99,.76,.18);
         }
+    }
+    if(autumn_trip && coord.x < -226. && coord.x > -510.) {
+        float center=90.+max(0.,-coord.x-348.)*.18-max(0.,coord.x+336.)*.45;
+        float offset=abs(coord.y-center);
+        float blend=(1.-smoothstep(46.,78.,offset))*smoothstep(-510.,-464.,coord.x)*(1.-smoothstep(-310.,-226.,coord.x))*(1.-road);
+        ALBEDO=mix(ALBEDO,ALBEDO*vec3(1.68,1.04,.62),blend);
+        float rut=abs(offset-.81+.045*sin(coord.x*1.6));
+        ALBEDO=mix(ALBEDO,vec3(.125,.065,.031)*(1.+.21*detail),blend*(1.-smoothstep(.14,.32,rut)));
     }
     ALBEDO = mix(ALBEDO, vec3(0.85,0.9,0.95),snow*(0.83-road*0.45));
     float wet = rain * (1.0 - snow) * road;

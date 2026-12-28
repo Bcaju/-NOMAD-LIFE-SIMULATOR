@@ -13,6 +13,7 @@ var w
 
 func _init(world) -> void:
     w=world
+    w.pasture.ford()
     w.life.unlimited=false
     w.life.cash=10000
     w.career.data.camp=true

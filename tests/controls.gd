@@ -805,6 +805,7 @@ func _ready() -> void:
         await capture("21-supplies")
         career_world.queue_free()
         for frame in 5: await get_tree().process_frame
+        await ford_gallery()
     get_tree().quit(failures)
 
 func click(p:Vector2) -> void:
@@ -814,3 +815,44 @@ func click(p:Vector2) -> void:
         event.position = p
         event.pressed = state
         get_viewport().push_input(event,true)
+
+func ford_gallery() -> void:
+    get_tree().set_meta("showroom_launch",{"kind":"ikhtamir","model":1,"place":"Town"})
+    var trip=preload("res://scenes/world/open_world_v7.tscn").instantiate()
+    add_child(trip)
+    var suv=trip.vehicle
+    trip.terrain.vehicle=suv
+    suv.freeze=true
+    suv.position=Vector3(-348.3,-3.65,90)
+    suv.rotation.y=atan2(-109,20)
+    trip.terrain.update_chunks(suv.position)
+    if not suv.headlights: trip.drive_hud.perform("Light")
+    trip.career.data.dirt=34
+    trip.notice_time=0
+    trip.drive_hud.models.update()
+    Settings.set_value("camera_mode",1)
+    var view=suv.get_node("Camera")
+    view.make_current()
+    view.sync_mode()
+    view.reset_view()
+    view.place_camera(0.0,false)
+    for frame in 4: await get_tree().process_frame
+    check(trip.drive_hud.fleet.visible and not trip.drive_hud.models.visible,"LC80 at ford in cabin")
+    await capture("v9-ford-interior")
+    Settings.set_value("camera_mode",0)
+    view.sync_mode()
+    var lens:=Camera3D.new()
+    trip.add_child(lens)
+    lens.fov=48
+    lens.make_current()
+    var mask:=get_viewport().canvas_cull_mask
+    get_viewport().canvas_cull_mask=0
+    lens.position=suv.position+Vector3(-5,1.35,-5)
+    lens.look_at(suv.position+Vector3.UP*0.5)
+    await capture("v9-ford-exterior")
+    lens.position=suv.position+Vector3(6,2.2,-2)
+    lens.look_at(suv.position+Vector3.UP*0.66)
+    await capture("v9-ford-bank")
+    get_viewport().canvas_cull_mask=mask
+    trip.queue_free()
+    for frame in 5: await get_tree().process_frame

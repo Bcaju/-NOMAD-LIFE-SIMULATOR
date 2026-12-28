@@ -303,6 +303,9 @@ func climate() -> void:
     sky.sky_top_color = Color("#050a19").lerp(Color("#3075bf"), brightness)
     sky.sky_horizon_color = Color("#10142a").lerp(Color("#e98860"),brightness).lerp(Color("#c5daf0"),brightness * brightness)
     sky.sky_horizon_color = sky.sky_horizon_color.lerp(Color("#ff9666"),twilight*0.56)
+    if terrain.trip_road and life.weather()==0:
+        sky.sky_horizon_color=sky.sky_horizon_color.lerp(Color("#ffc48c"),brightness*0.64)
+        $World/Sun.light_color=$World/Sun.light_color.lerp(Color("#ffcf93"),brightness*0.55)
     $World/Sun.rotation_degrees.x = -360.0 * fmod(life.clock / 240.0 + 0.1, 1)
 
 func build_service(site:String, p:Vector3) -> void:

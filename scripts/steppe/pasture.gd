@@ -328,3 +328,45 @@ func valley() -> void:
             f.part("tube",Vector3.UP*1.31,Vector3(0.27,3.0,0.27),WOOD)
             for j in 3: f.part("cone",Vector3.UP*(2.36+j*1.34),Vector3(3.2-j*0.64,3.21,3.2-j*0.64),Color("#274732").lightened(0.052*j))
         f.finish(tree,"pine",125)
+
+func ford() -> void:
+    var bank:=pivot(self,Vector3.ZERO)
+    bank.name="IkhtamirFord"
+    var ger:=pivot(bank,w.ground(Vector2(-443,96)))
+    ger.rotation.y=PI/2
+    f.part("tube",Vector3.UP*0.85,Vector3(6,2.4,6),CREAM)
+    f.part("cone",Vector3.UP*2.75,Vector3(6.22,1.45,6.22),CREAM)
+    for h in [0.25,1.25,1.97]:
+        f.part("tube",Vector3.UP*h,Vector3(6.04,0.09,6.04),BLUE)
+    f.box(Vector3(0,0.87,3),Vector3(1.22,1.76,0.19),RED)
+    for side in [-1,1]:
+        f.box(Vector3(side*0.26,0.85,3.11),Vector3(0.46,1.58,0.05),Color("#de7223"))
+    f.box(Vector3(1,3.31,0),Vector3(0.115,1.89,0.115),DARK)
+    f.finish(ger,"fordGer",170)
+    for p in [Vector2(-413,91),Vector2(-419,94),Vector2(-425,89)]:
+        var horse:=pivot(bank,w.ground(p))
+        horse.rotation.y=sin(p.x)*PI
+        animal(horse,"horse")
+    for z in [85,97]:
+        var prev:=Vector3.ZERO
+        for i in 10:
+            var post:Vector3=w.ground(Vector2(-431+i*2.6,z))
+            f.box(post+Vector3.UP*0.58,Vector3(0.14,1.54,0.14),WOOD)
+            if i>0:
+                for h in [0.46,1.05]:
+                    f.box((prev+post)*0.5+Vector3.UP*h,Vector3(prev.distance_to(post),0.11,0.08),WOOD,atan2(post.y-prev.y,2.6))
+            prev=post
+    f.finish(bank,"paddock",145)
+    var rng:=RandomNumberGenerator.new()
+    rng.seed=8026
+    for i in 36:
+        var x:=rng.randf_range(-456,-359)
+        var z:float=w.terrain.trip_center(x)+rng.randf_range(23,46)*(1 if i%2 else -1)
+        var base:Vector3=w.ground(Vector2(x,z))
+        var h:=rng.randf_range(4,10)
+        f.box(base+Vector3.UP*h*0.31,Vector3(0.23,h*0.68,0.23),WOOD)
+        var tint:Color=[Color("#b77821"),Color("#566330"),GOLD][i%3]
+        for j in 3:
+            var d:=h*(0.43-j*0.09)
+            f.part("cone",base+Vector3.UP*h*(0.45+j*0.17),Vector3(d,h*0.42,d),tint.lightened(j*0.06))
+    f.finish(bank,"autumn",180)

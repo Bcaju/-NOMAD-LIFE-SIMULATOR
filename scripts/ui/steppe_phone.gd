@@ -2,7 +2,7 @@ extends Control
 
 const APPS:=["Газрын зураг","Зар","Банк","Цаг агаар","Камер","Дурсамж"]
 const COLORS:=["#397ae5","#7254cb","#168675","#267db8","#475976","#9256af"]
-const ONLINE:=["Зар","Банк","Цаг агаар","loan","repay","Deposit","Withdraw","order","shop","income","contract","shift","sell_stock","Fuel station","Logistics"]
+const ONLINE:=["calls","transfer","Зар","Банк","Цаг агаар","loan","repay","Deposit","Withdraw","order","shop","income","contract","shift","sell_stock","Fuel station","Logistics"]
 var w
 var hud
 var net
@@ -162,7 +162,9 @@ func show_page(next:String) -> void:
     match page:
         "home":
             for i in 6: key(APPS[i],APPS[i],22+144*(i%2),64+111*floori(i/2.0),138,100)
-            key("Starlink   •   Интернэт","sat",30,403,266)
+            key("Starlink","sat",22,403,90)
+            key("Дуудлага","calls",117,403,98)
+            key("Мал GPS","collar",220,403,90)
         "sat":
             if not net.s.kit:
                 key("Аймгийн төв  •  GPS","gps",26,255,274)
@@ -177,6 +179,7 @@ func show_page(next:String) -> void:
                 key("30 хоног   •   ₮%d"%net.FEE,"pay",24,347,278)
                 key("Гэр  •  GPS","plot",24,398,278)
         "Банк":
+            key("Онлайн • ₵ шилжүүлэг","transfer",23,213,280)
             key("Зээл авах   +₮20,000","loan",23,265,280)
             key("Зээл төлөх","repay",23,320,280)
             key("Хийх ₮1000","Deposit",23,375,136)
@@ -261,6 +264,28 @@ func act(action:String) -> void:
             w.map.destination=w.career.SITES[w.career.target]
             w.map.title=w.career.target
             close()
+        "calls","transfer":
+            close()
+            w.use("Chat")
+            w.online.get_parent().current_tab=w.online.get_index()
+            if w.online.account.is_empty():
+                w.online.log_line.text="Эхлээд өрөөнд холбогдоно уу"
+            elif action=="transfer":
+                w.online.action("₵ Илгээх")
+            else:
+                w.online.log_line.text="Тоглогч сонгоод Хамтрах → Хувийн дуудлага"
+        "collar":
+            if w.life.herd<=0 or w.sheep.is_empty():
+                message.text="Сүрэг алга"
+                return
+            close()
+            w.find_sheep=true
+            var sheep:Vector3=w.sheep[0].position
+            w.map.open_map(true)
+            w.map.atlas.collar=true
+            w.map.atlas.center=Vector2(sheep.x,sheep.z)
+            w.map.atlas.magnification=16
+            w.map.atlas.preview_route=false
         "Газрын зураг":
             close()
             w.map.open_map(true)

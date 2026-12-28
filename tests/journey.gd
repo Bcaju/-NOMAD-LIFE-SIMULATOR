@@ -190,6 +190,26 @@ func _ready() -> void:
     check(w.vehicle.condition.health==100 and w.life.cash==stock-500,"workshop charges once")
     w.life.clock=240*10
     check(w.journey.relief_site()=="Plot","blizzard delivery")
+    w.life.cash=7000
+    w.vehicle.linear_velocity=Vector3.ZERO
+    w.vehicle.position=w.ground(w.career.SITES.Plot)
+    w.household.act("Winter pen")
+    w.household.act("Winter pen")
+    check(w.household.s["Winter pen"] and w.life.cash==5200,"winter pen built once")
+    var depot:String=w.journey.cargo_target()
+    w.vehicle.position=w.ground(w.career.SITES[depot])
+    w.drive_hud.perform("Freight")
+    w.journey.update()
+    check(w.journey.cargo and w.vehicle.mass>=w.journey.base_mass+120,"load inter-soum freight")
+    var snapshot10:=ConfigFile.new()
+    w.journey.save(snapshot10)
+    w.journey.cargo=false
+    w.journey.restore(snapshot10)
+    check(w.journey.cargo and w.career.target.ends_with("Их тамир"),"restore active freight GPS")
+    w.vehicle.position=w.ground(w.career.SITES[w.career.target])
+    w.journey.freight()
+    w.journey.freight()
+    check(not w.journey.cargo and w.life.cash==9700,"inter-soum delivery paid once")
     w.queue_free()
     await get_tree().process_frame
     w=spawn("free")

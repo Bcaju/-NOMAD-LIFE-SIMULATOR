@@ -16,6 +16,12 @@ func _init(world) -> void:
     w.pasture.ford()
     w.life.unlimited=false
     w.life.cash=10000
+    # A 240-second day. Depart in the evening and reach the west bank at night.
+    w.life.clock=72.0
+    w.household.s.heat=210.0
+    w.household.s.power=90.0
+    w.household.s.lamp=true
+    if not w.vehicle.headlights: w.vehicle.vehicle_action("LIGHT")
     w.career.data.camp=true
     w.career.data.land=true
     w.career.data.fleet=2
@@ -55,12 +61,14 @@ func buy() -> void:
 func guide() -> void:
     if stage==Stage.DONE:
         w.gps=false
+        w.map.announce("home","Малчин айлд хүрлээ")
         var heading:="Ихтамир  /  Малчин айлд хүрлээ" if w.language=="mn" else "Ikhtamir  /  Camp reached"
         var details:="%d м явсан   •   %.1f л үлдсэн   •   ₮%d" if w.language=="mn" else "%d m driven   •   %.1f L left   •   ₮%d"
         summary=heading+"\n"+details%[roundi(driven),w.vehicle.condition.fuel,w.life.cash]
         w.drive_hud.show_page("Trip")
         w.tell("Малчин айлд хүрлээ" if w.language=="mn" else "Herders' camp reached")
         return
+    w.map.announce("ford"+str(stage),["Шатахуун түгээх станц руу явна уу","Зүүн эрэг рүү явна уу","Голыг удаан гатлаарай","Баруун эрэг рүү гарна уу","Айлд очиж зогсоно уу"][stage])
     var key:String=["Fuel","Ford","Ford","Ford","Plot"][stage]
     if key=="Ford":
         w.career.SITES.Ford=destination()

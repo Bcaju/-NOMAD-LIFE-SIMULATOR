@@ -187,7 +187,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func choose(action: String) -> void:
     if rider.seated and action in ["Exit / Enter","Horse"]:
-        online.team_action(3)
+        online.leave_team()
         return
     if action == "GPS":
         menu.get_child(0).get_child(1).current_tab = 0
@@ -298,6 +298,10 @@ func climate() -> void:
         sky.sky_cover=clouds
     sky.sky_cover_modulate=Color(1,0.54,0.33).lerp(Color.WHITE,brightness)*Color(brightness,brightness,brightness,0 if Settings.values.performance_mode else 0.83)
     var twilight := 1.0-smoothstep(0.0,0.095,absf(minf(sun_time,1.0-sun_time)-0.25))
+    var glass:StandardMaterial3D=terrain.window_glass
+    glass.albedo_color=Color("#ffc574").lerp(Color("#416078"),brightness)
+    glass.emission_enabled=brightness<0.96
+    if glass.emission_enabled: glass.emission=Color("#ffbc65")*(1.0-brightness)
     if life.weather()==0:
         $World/Sun.light_color = $World/Sun.light_color.lerp(Color("#ff965e"),twilight*0.8)
     sky.sky_top_color = Color("#050a19").lerp(Color("#3075bf"), brightness)

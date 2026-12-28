@@ -42,7 +42,7 @@ var last_open := false
 const TITLES := {
     "Spare":"Запас дугуй","Trail":"Бартаат зам","Winch":"Татлага","Windows":"Цонх","Dome light":"Салоны гэрэл","Lock":"Түгжээ","Pressure +":"Даралт +","Pressure -":"Даралт −","Tow":"Чирэх",
 
-    "Cover":"Хучлага","Jump start":"Цэнэглэх","Garage+":"Гарааш","Workshop":"Засах ₮500","Estate":"Эдлэн","Fence":"Хашаа","Solar":"Нарны хавтан","Barn":"Амбаар","Lamp":"Гэрэл","Bankhar":"Банхар","Name dog":"Нэр солих","Feed dog":"Хооллох",
+    "Winter pen":"Өвөлжөө","Cover":"Хучлага","Jump start":"Цэнэглэх","Garage+":"Гарааш","Workshop":"Засах ₮500","Estate":"Эдлэн","Fence":"Хашаа","Solar":"Нарны хавтан","Barn":"Амбаар","Lamp":"Гэрэл","Bankhar":"Банхар","Name dog":"Нэр солих","Feed dog":"Хооллох",
     "Pack":"Үүргэвч","Key":"Түлхүүр","Ride":"Мориор явах","Context":"Үйлдэл",
     "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
     "hand":"Гартаа авах","load":"Машинд ачих","store":"Амбаарт тавих","fill":"Дүүргэх","pour":"Машинд юүлэх","buy":"Сав авах",
@@ -281,7 +281,7 @@ func show_page(page:String) -> void:
         var animal:String = home.DOG_NAMES[state.dog_name] if state.Bankhar else "—"
         if state.dog_meal==home.day(): animal+=" ✓"
         sheet_title.text = "%s   •   ₮%d   •   %d%%   •   %s" % [title("Estate"),w.life.cash,state.power,animal]
-        keys=["Fence","Barn","Garage+","Solar","Lamp","Bankhar","Name dog","Feed dog","Pack","Close"]
+        keys=["Fence","Barn","Garage+","Winter pen","Solar","Lamp","Bankhar","Name dog","Feed dog","Pack","Close"]
     if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
     if page=="Trail":
         keys=["Winch","Tow","Drive mode","Lock","Pressure -","Pressure +","Windows","Dome light","Wash","Back","Close"]
@@ -303,6 +303,7 @@ func show_page(page:String) -> void:
     if page=="Jobs" and w.journey.mode=="career":
         keys.push_front("Milk run")
         keys.push_front("Relief")
+        keys.push_front("Freight")
         sheet_title.text = w.journey.job_summary()
     if page=="Garage":
         keys = ["Porter","Prius 20","Prius 30","UAZ-469","LC 80","LC 100","Steppe 150","Buy","Back"]
@@ -342,6 +343,9 @@ func show_page(page:String) -> void:
         if key=="Parcel":
             b.text = "Зах руу хүргэх" if w.progress.d.parcel else "Илгээмж • ₮1800"
             b.disabled = w.progress.d.parcel_day==w.household.day()
+        if key=="Freight":
+            b.text="Их тамир • 120 кг" if w.journey.cargo else "Сум хооронд ₮4500"
+            b.disabled=w.journey.cargo_day==w.household.day()
         if key=="Relief":
             b.text="Ачаа хүргэх" if w.journey.relief!="" else "Тусламж ₮%d"%w.journey.RELIEF_PAY[w.journey.relief_site()]
             b.disabled=w.journey.relief_day==w.household.day()
@@ -423,6 +427,10 @@ func perform(action:String) -> void:
         w.tell(w.journey.switch_lock() if action=="Key" else w.journey.ride_route())
         refresh()
         return
+    if action=="Freight":
+        w.tell(w.journey.freight())
+        refresh()
+        return
     if action=="Relief":
         w.tell(w.journey.relief_run())
         refresh()
@@ -459,7 +467,7 @@ func perform(action:String) -> void:
     else:
         match action:
             "Exit":
-                if w.rider.seated: w.online.team_action(3)
+                if w.rider.seated: w.online.leave_team()
                 else: w.choose("Exit / Enter")
             "Camera":
                 if w.rider.walking: w.rider.set_view(not w.rider.first_person)
@@ -476,7 +484,7 @@ func perform(action:String) -> void:
             "Recover":
                 if not w.rider.walking: w.get_node("VehicleRecovery").recover_vehicle()
             "Parcel": w.use("Parcel")
-            "Garage+","Workshop","Cover","Jump start","Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog": w.choose(action)
+            "Garage+","Workshop","Cover","Jump start","Winter pen","Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog": w.choose(action)
             "Door","Passenger","Hood","Boot","Paint","Plate","Wash","Suspension","Trailer","Repair": w.choose(action)
             "World": w.choose("Menu")
             "Map": w.map.open_map(true)
@@ -568,6 +576,12 @@ func refresh() -> void:
     if w.ikhtamir and w.notice_time<=0:
         route.show()
         route.text=w.ikhtamir.hint()
+    if not walking and w.notice_time<=0 and car.cold_output<1 and car.motor.running:
+        route.show()
+        route.text="Халаалт %d%% • ACC %d%%"%[roundi(w.household.warmup*100/30),w.household.s.auto_power]
+    if w.gps and w.map.title.contains(" · ") and w.notice_time<=0 and w.map.atlas.route.goal==w.map.destination and not w.map.atlas.route.points.is_empty():
+        route.show()
+        route.text=w.map.atlas.route.summary()
     var ford:String=car.condition.ford_status(car.water_depth)
     warning.visible=not walking and not car.ice_support and ford!="" and (car.condition.water_stall or car.condition.ingress>0)
     if warning.visible:

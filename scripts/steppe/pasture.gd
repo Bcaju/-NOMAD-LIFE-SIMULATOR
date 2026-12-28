@@ -13,6 +13,9 @@ var heads:=[]
 var rest_y:=[]
 var joints:=[]
 var sleeves:=[]
+var beacon:MeshInstance3D
+var crossing:Array[Node3D]=[]
+var crossing_time:=0.0
 var smoke: CPUParticles3D
 var timer:=0.0
 var grazing:=[]
@@ -48,6 +51,7 @@ func setup(world) -> void:
             team.append(goat)
             animal(goat,"goat")
     valley()
+    pass_cairn()
 
 func person() -> void:
     var body=w.rider.body
@@ -160,7 +164,9 @@ func animal(root:Node3D,kind:String) -> void:
 
 func _process(dt:float) -> void:
     var rider=w.rider
-    smoke.emitting = w.household.s.heat>0 and not Settings.values.performance_mode and w.actor().position.distance_squared_to(w.camp.position)<10000
+    beacon.visible=w.household.s.lamp and w.household.s.power>0 and not w.household.inside
+    if not crossing.is_empty(): cross_road(dt)
+    smoke.emitting = w.household.s.heat>0 and not Settings.values.performance_mode and w.actor().position.distance_squared_to(w.camp.position)<32400
     if rider.walking and not rider.mounted:
         var opening:float=w.garage.entry_time
         rider.body.position.y=-0.22*clampf(opening/0.85,0,1)
@@ -267,6 +273,18 @@ func camp() -> void:
     smoke.scale_amount_curve.add_point(Vector2(0,0.18))
     smoke.scale_amount_curve.add_point(Vector2(1,1))
     w.camp.add_child(smoke)
+    beacon=MeshInstance3D.new()
+    var bulb:=SphereMesh.new()
+    bulb.radius=0.19
+    bulb.height=0.38
+    var light:=StandardMaterial3D.new()
+    light.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+    light.albedo_color=Color("#ffdf95")
+    bulb.material=light
+    beacon.mesh=bulb
+    beacon.position=Vector3(0,2.35,3.5)
+    beacon.hide()
+    w.camp.add_child(beacon)
     var barn=w.buildings.Barn
     erase_parts(barn)
     for i in 36:
@@ -332,6 +350,11 @@ func valley() -> void:
 func ford() -> void:
     var bank:=pivot(self,Vector3.ZERO)
     bank.name="IkhtamirFord"
+    for i in 4:
+        var x:float=-284.0+i*1.6
+        var ewe:=pivot(bank,w.ground(Vector2(x,w.terrain.trip_center(x)-8-i)))
+        animal(ewe,"sheep")
+        crossing.append(ewe)
     var ger:=pivot(bank,w.ground(Vector2(-443,96)))
     ger.rotation.y=PI/2
     f.part("tube",Vector3.UP*0.85,Vector3(6,2.4,6),CREAM)
@@ -370,3 +393,37 @@ func ford() -> void:
             var d:=h*(0.43-j*0.09)
             f.part("cone",base+Vector3.UP*h*(0.45+j*0.17),Vector3(d,h*0.42,d),tint.lightened(j*0.06))
     f.finish(bank,"autumn",180)
+
+func cross_road(dt:float) -> void:
+    if crossing_time>=18: return
+    var car:Vector3=w.vehicle.position
+    if crossing_time==0:
+        if Vector2(car.x+282,car.z-w.terrain.trip_center(-282)).length()>58: return
+        w.tell("Зам дээр мал байна • Хурдаа сааруул")
+    crossing_time+=dt
+    for i in crossing.size():
+        var ewe:=crossing[i]
+        var x:=ewe.position.x
+        var z:float=w.terrain.trip_center(x)
+        var offset:=ewe.position.z-z
+        if offset>=9: continue
+        if absf(car.x-x)<9 and offset < -3.3: continue
+        ewe.rotation.y=PI
+        ewe.position=w.ground(Vector2(x,ewe.position.z+dt*1.65))
+
+func pass_cairn() -> void:
+    var z:float=w.career.SITES.Pass.y
+    var point:=Vector2(w.terrain.road_center(z)+8.5,z)
+    var mound:=pivot(self,w.ground(point))
+    mound.name="PassOvoo"
+    for tier in 4:
+        var count:=12-tier*3
+        var r:=1.05-tier*0.26
+        for i in count:
+            var angle:=float(i)*TAU/count+tier*0.72
+            var p:=Vector3(r*cos(angle),0.13+tier*0.28,r*sin(angle))
+            f.oval(p,Vector3(0.64,0.43,0.58),Color("#756f66").lightened((i%3)*0.1))
+    f.box(Vector3.UP*1.52,Vector3(0.086,3.1,0.086),WOOD)
+    for i in 5:
+        f.box(Vector3(0.38,2.83-i*0.22,0),Vector3(0.87,0.11,0.05),Color("#187bdf") if i%2==0 else CREAM,-0.12*i)
+    f.finish(mound,"pass-cairn",130)

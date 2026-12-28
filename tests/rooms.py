@@ -149,6 +149,23 @@ async def test():
     driver, left = await join()
     guest, right = await join(left["room"])
     a_id, b_id = left["me"], right["me"]
+    witness, _ = await join(left["room"])
+    await send(driver, op="invite", to=b_id, kind="call")
+    assert (await receive(guest,"invite"))["kind"] == "call"
+    await send(guest, op="accept", **{"from":a_id, "kind":"call"})
+    for peer in (driver,guest,witness):
+        assert (await receive(peer,"team"))["team"]["kind"] == "call"
+    await send(driver, op="call_voice", pcm=sample)
+    assert (await receive(guest,"speaker"))["speaker"] == a_id
+    await send(driver, op="unpair")
+    assert "team" in json.loads(await asyncio.wait_for(witness.recv(),3))
+    for peer in (guest,driver): await receive(peer,"team")
+    await asyncio.sleep(.075)
+    await send(driver, op="call_voice", pcm=sample)
+    await send(driver, op="chat", text="end")
+    assert "chat" in json.loads(await asyncio.wait_for(witness.recv(),3))
+    await witness.close()
+    print("PASS consent, private audio isolation and late packet after hangup")
     await send(driver, op="pose", p=[0,0,0,0])
     await receive(guest, "p")
     await send(guest, op="pose", p=[2,0,0,0], foot=True)

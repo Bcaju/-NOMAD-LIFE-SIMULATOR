@@ -455,6 +455,7 @@ func add_landmark(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color) -> voi
     parent.add_child(visual)
 
 const Atlas=preload("res://scripts/frontier/atlas.gd")
+var window_glass:=StandardMaterial3D.new()
 var sites_by_chunk:={}
 
 func build_atlas_index() -> void:
@@ -522,3 +523,4 @@ func add_wayposts(body:StaticBody3D,key:Vector2i) -> void:
                     var window:=BoxMesh.new()
                     window.size=Vector3(1.5,1.2,0.14)
                     add_landmark(body,window,house+Vector3(side,1.9+level*3,3),Color("#416078"))
+                    body.get_child(-1).material_override=window_glass

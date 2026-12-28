@@ -245,7 +245,12 @@ async def session(ws):
                 continue
             if op == "transfer":
                 await send(ws, transfer=issue_transfer(uid))
-            elif op == "voice":
+            elif op in ("voice", "call_voice"):
+                pair = teams.pairs.get(uid)
+                calling = bool(pair and pair["kind"] == "call")
+                # Never fall back to room broadcast after hangup.
+                if calling != (op == "call_voice"):
+                    continue
                 packet = msg.get("pcm")
                 now = time.monotonic()
                 if now < voice_at or not isinstance(packet, str) or len(packet) != 1708:
@@ -257,7 +262,9 @@ async def session(ws):
                 if len(raw_audio) != 1280:
                     continue
                 voice_at = now + 0.055
-                listeners = {k: v for k, v in room.items() if k != uid}
+                listeners = {k: v for k, v in room.items() if k != uid
+                             and (teams.pairs.get(k) is pair if calling
+                                  else teams.pairs.get(k, {}).get("kind") != "call")}
                 await broadcast(listeners, speaker=uid, pcm=packet)
             elif op == "role":
                 if msg.get("role") in ("Driver", "Herder", "Mechanic", "Medic", "Police"):

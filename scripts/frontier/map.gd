@@ -7,6 +7,8 @@ var expanded := false
 var atlas:Control
 var browse:Button
 var hud
+var narrator:=""
+var last_prompt:=""
 var zoom := 1.2
 var focus := Vector2.ZERO
 var dragging := false
@@ -136,6 +138,13 @@ func _draw() -> void:
         routed=not atlas.route.points.is_empty()
     if routed:
         atlas.route.draw(self,origin,k)
+        if not narrator.is_empty() and not expanded:
+            var instruction:String=atlas.route.summary().get_slice("  •  ",0)
+            if instruction=="Хүрлээ" or instruction.contains("Зүүн") or instruction.contains("Баруун"):
+                var side:=instruction.get_slice(" • ",1)
+                if instruction=="Хүрлээ": announce(title+"done","Зорьсон газраа хүрлээ")
+                elif instruction.to_int()<=90:
+                    announce(title+side+str(atlas.route.points.size()),"%d метрийн дараа %s эргэнэ үү"%[instruction.to_int(),side])
     elif world.gps and absf(pos.y-destination.y)>320 and title in ["Garage","Town","Plot","Fuel"]:
         var path:=PackedVector2Array([me])
         var end:=destination.y if expanded else move_toward(pos.y,destination.y,212)
@@ -216,3 +225,8 @@ func draw_local(canvas:Control,origin:Vector2,k:float) -> void:
             var width := maxf(4,k*6)
             canvas.draw_polyline(path,Color("#b2bfb9"),width+2,true)
             canvas.draw_polyline(path,Color.WHITE if expanded else Color("#859aba"),width,true)
+
+func announce(token:String,words:String) -> void:
+    if narrator.is_empty() or token==last_prompt: return
+    last_prompt=token
+    DisplayServer.tts_speak(words,narrator,85,1,1,10,true)

@@ -46,6 +46,8 @@ func _ready() -> void:
     if failures:
         get_tree().quit(failures)
         return
+    check(w.pasture.crossing_time>0 and w.pasture.crossing.size()==4,"sheep cross approach road")
+    check(w.sun_time>0.75 and v.headlights and w.porch.visible and w.pasture.beacon.visible and w.household.s.heat>0,"night arrival with headlights and lit camp")
     var hud=w.drive_hud
     check(hud.sheet.visible and hud.sheet_title.text==r.summary and controls.blocked,"trip summary blocks pedals")
     hud.perform("Continue")

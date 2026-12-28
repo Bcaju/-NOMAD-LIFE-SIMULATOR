@@ -88,6 +88,7 @@ func _integrate_forces(state:PhysicsDirectBodyState3D) -> void:
         state.sleeping=true
 
 var high_beam := false
+var cold_output:=1.0
 var headlights := false
 var indicator := 0
 var signal_lamps: Array[MeshInstance3D] = []
@@ -321,7 +322,7 @@ func _physics_process(delta: float) -> void:
     var driven_wheels := 2.0 if drive_mode == 0 else 4.0
 
     engine_force = (
-        motor.wheel_torque * range_ratio * condition.power_factor() * drive_power * (1.0-0.72*smoothstep(0.35,1.0,water_depth)) * (1.0 - transmission.damage * 0.004)
+        motor.wheel_torque * cold_output * range_ratio * condition.power_factor() * drive_power * (1.0-0.72*smoothstep(0.35,1.0,water_depth)) * (1.0 - transmission.damage * 0.004)
         / 0.38 / driven_wheels
     )
 

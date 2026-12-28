@@ -156,6 +156,7 @@ var moved:=false
 var timer:=0.0
 
 func overview() -> void:
+    collar=false
     panel.hide()
     fingers.clear()
     overview_view()
@@ -290,11 +291,13 @@ func plot() -> void:
             chart.draw_circle(p,4 if region==province.text else 2.4,SKY if region==province.text else Color("#91a8bf"))
             j+=1
         i+=1
-    guide.text=""
+    var player_pos:Vector2=host.actor_pos()
+    var paved:=preload("res://scripts/world/surfaces/surface_profile.gd").paved(player_pos.x,player_pos.y)
+    guide.text="Засмал зам" if paved else "Шороон зам / Хээр"
     if preview_route:
         route.update(host.actor_pos(),locate(selected))
         route.draw(chart,mid,k)
-        if not route.points.is_empty(): guide.text=route.summary()
+        if not route.points.is_empty(): guide.text+="   •   "+route.summary()
     var point:=mid+locate(selected)*k
     chart.draw_circle(point,9,INK)
     chart.draw_circle(point,6,Color("#ffb64d"))
@@ -312,6 +315,20 @@ func plot() -> void:
             if labels.any(func(other):return other.intersects(rect)): continue
             labels.append(rect)
             caption(rect.position+Vector2.DOWN*17,host.place_label(key))
+    if host.world.online and host.world.online.connected:
+        var room=host.world.online
+        for friend in room.friends:
+            if not room.remote.has(friend): continue
+            var peer:Vector3=room.remote[friend].position
+            var dot:=mid+Vector2(peer.x,peer.z)*k
+            if not area.has_point(dot): continue
+            chart.draw_circle(dot,7,Color("#63ebaa"))
+            caption(dot+Vector2(9,-4),str(friend))
+    if "find_sheep" in host.world and (host.world.find_sheep or collar) and host.world.life.herd>0 and not host.world.sheep.is_empty():
+        var sheep:Vector3=host.world.sheep[0].position
+        var tag:=mid+Vector2(sheep.x,sheep.z)*k
+        chart.draw_circle(tag,7,Color.GOLD)
+        caption(tag+Vector2(9,-5),"GPS • Сүрэг")
     var axis:Vector3=host.world.actor_basis().z
     var dir:=Vector2(axis.x,axis.z).normalized()*(-1 if host.world.rider.walking else 1)
     chart.draw_circle(me,23,Color("#358aff55"))
@@ -327,6 +344,7 @@ func plot() -> void:
 func caption(p:Vector2,value:String) -> void:
     chart.draw_string_outline(ThemeDB.fallback_font,p,value,HORIZONTAL_ALIGNMENT_LEFT,-1,16,4,INK)
     chart.draw_string(ThemeDB.fallback_font,p,value,HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
+var collar:=false
 var preview_route:=false
 var route=preload("res://scripts/frontier/route.gd").new()
 var search:=LineEdit.new()
@@ -353,7 +371,7 @@ func setup_places(column:VBoxContainer) -> void:
     search.clear_button_enabled=true
     search.size_flags_horizontal=SIZE_EXPAND_FILL
     row.add_child(search)
-    for text in ["Хайх","☆","Хадгалсан","Сүүлд","Ойр","Зам","Хуваалцах"]:
+    for text in ["Хайх","☆","Хадгалсан","Сүүлд","Ойр","Зам","Дуу","Хуваалцах"]:
         var b:=star if text=="☆" else Button.new()
         row.add_child(b)
         b.text=text
@@ -361,6 +379,7 @@ func setup_places(column:VBoxContainer) -> void:
         match text:
             "☆": b.pressed.connect(toggle_star)
             "Хуваалцах": b.pressed.connect(copy_link)
+            "Дуу": b.pressed.connect(toggle_voice.bind(b))
             "Зам": b.pressed.connect(fit_route)
             _: b.pressed.connect(list_places.bind(text))
     chart.add_child(panel)
@@ -488,3 +507,18 @@ func prepare_border() -> void:
             break
     for p in border:
         relief_uv.append(Vector2(0.5,0.5)+p/Vector2(16384,8192))
+
+func toggle_voice(button:Button) -> void:
+    if not host.narrator.is_empty():
+        DisplayServer.tts_stop()
+        host.narrator=""
+        button.text="Дуу"
+        return
+    var voices:=DisplayServer.tts_get_voices_for_language("mn")
+    if voices.is_empty():
+        info.text="Төхөөрөмжид монгол хэлний дуу суулгаагүй байна"
+        return
+    host.narrator=voices[0]
+    host.last_prompt=""
+    button.text="Дуу ✓"
+    host.announce("ready","Дуут чиглүүлэг идэвхжлээ")

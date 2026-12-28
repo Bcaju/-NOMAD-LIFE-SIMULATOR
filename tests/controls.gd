@@ -126,7 +126,7 @@ func _ready() -> void:
     await capture("equipment-59")
     ui.perform("Pack")
     ui.perform("Estate")
-    check(ui.grid.get_child_count()==10 and ui.sheet.visible and ui.grid.get_child(2).text.begins_with(ui.title("Garage+")),"estate controls include workshop")
+    check(ui.grid.get_child_count()==11 and ui.grid.get_child(3).text.begins_with(ui.title("Winter pen")) and ui.sheet.visible and ui.grid.get_child(2).text.begins_with(ui.title("Garage+")),"estate controls include workshop")
     await capture("estate-59")
     ui.perform("Close")
     ui.perform("Phone")
@@ -917,6 +917,12 @@ func ford_gallery() -> void:
     lens.position=suv.position+Vector3(6,2.2,-2)
     lens.look_at(suv.position+Vector3.UP*0.66)
     await capture("v9-ford-bank")
+    trip.life.clock=147
+    var camp_point:Vector3=trip.camp.global_position
+    trip.terrain.update_chunks(camp_point)
+    lens.position=camp_point+Vector3(8,3.7,12)
+    lens.look_at(camp_point+Vector3.UP*1.8)
+    await capture("v10-night-camp")
     get_viewport().canvas_cull_mask=mask
     trip.queue_free()
     for frame in 5: await get_tree().process_frame

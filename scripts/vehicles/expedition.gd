@@ -21,6 +21,51 @@ var st:SurfaceTool
 var tires:ShaderMaterial
 var wheels:Array[MeshInstance3D]=[]
 var panels := {}
+var lc_glass_material:=StandardMaterial3D.new()
+var panes:SurfaceTool
+var axles:Array[Node3D]=[]
+var shocks:Array[Node3D]=[]
+
+# Keep transparent panes separate from the opaque body and on their own hinges.
+func lc_window(a:Vector3,b:Vector3,c:Vector3,d:Vector3) -> void:
+    pipe([a,b,c,d,a],.026,INK)
+    if panes==null:
+        panes=SurfaceTool.new()
+        panes.begin(Mesh.PRIMITIVE_TRIANGLES)
+    panes.set_normal((c-a).cross(b-a).normalized())
+    for point in [a,b,c,a,c,d]: panes.add_vertex(point)
+
+func suspension() -> void:
+    for i in [0,2]:
+        begin()
+        tube(-X*.98,X*.98,.071,INK)
+        tube(-X*.18,X*.18,.144,STEEL)
+        axles.append(finish(self,"Axle"+str(i)))
+    begin()
+    tube(Vector3.ZERO,Y*.64,.038,Color("#92512b"))
+    tube(Y*.64,Y,.022,SILVER,CHROME)
+    var first:=finish(self,"Damper0")
+    shocks.append(first)
+    for i in range(1,4):
+        var copy:=MeshInstance3D.new()
+        copy.name="Damper"+str(i)
+        copy.mesh=first.mesh
+        copy.material_override=shader
+        add_child(copy)
+        shocks.append(copy)
+    update_suspension()
+
+func update_suspension() -> void:
+    for i in [0,2]:
+        var a:=to_local(wheels[i].global_position)
+        var b:=to_local(wheels[i+1].global_position)
+        axles[i>>1].position=(a+b)*.5
+        axles[i>>1].rotation.z=atan2(a.y-b.y,a.x-b.x)
+        for j in [i,i+1]:
+            var foot:=a.lerp(b,.15 if j==i else .85)
+            shocks[j].position=foot
+            shocks[j].scale.y=maxf(.06,.42-foot.y)
+
 var car
 var home
 var contact := MeshInstance3D.new()
@@ -40,6 +85,15 @@ func finish(parent:Node3D,label:String,origin:=Vector3.ZERO) -> MeshInstance3D:
     item.material_override=shader
     item.position=-origin
     parent.add_child(item)
+    if panes!=null:
+        var glass:=MeshInstance3D.new()
+        glass.name="Glazing"
+        glass.mesh=panes.commit()
+        glass.position=-origin
+        glass.material_override=lc_glass_material
+        glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        parent.add_child(glass)
+        panes=null
     st=null
     return item
 
@@ -117,6 +171,11 @@ func soft(p:Vector3,size_:Vector3,r:float,col:Color,kind:=0,rot:=Basis.IDENTITY)
 func build(vehicle,world) -> void:
     car=vehicle
     home=world
+    lc_glass_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+    lc_glass_material.cull_mode=BaseMaterial3D.CULL_DISABLED
+    lc_glass_material.albedo_color=Color(.085,.135,.17,.54)
+    lc_glass_material.roughness=.13
+    lc_glass_material.metallic=.18
     shader.shader=preload("res://scripts/vehicles/expedition.gdshader")
     begin()
     chassis()
@@ -150,6 +209,7 @@ func build(vehicle,world) -> void:
         car.get_node(key).add_child(copy)
         if key.ends_with("Right"): copy.rotation.y=PI
         wheels.append(copy)
+    suspension()
     var plane:=PlaneMesh.new()
     plane.size=Vector2(3,6)
     contact.mesh=plane
@@ -171,6 +231,7 @@ func _process(_delta:float) -> void:
     shader.set_shader_parameter("daylight",daylight)
     tires.set_shader_parameter("daylight",daylight)
     shader.set_shader_parameter("impact",car.transmission.damage*0.01)
+    update_suspension()
     var ground:=0.0
     var count:=0
     for rim in wheels:
@@ -232,8 +293,16 @@ func chassis() -> void:
     box(Vector3(0,0.35,0),Vector3(1.76,0.27,4.35),RUBBER)
     box(Vector3(0,0.699,-0.49),Vector3(1.78,0.091,3.23),INK)
     # Sloping windshield, rain gutter and roof crown.
-    soft(Vector3(0,1.052,0.937),Vector3(1.746,0.726,0.057),0.074,INK,0,Basis(X,-0.586))
-    soft(Vector3(0,1.056,0.967),Vector3(1.651,0.649,0.042),0.055,INK,WINDOW,Basis(X,-0.586))
+    lc_window(Vector3(-.887,.773,1.16),Vector3(-.835,1.332,.756),Vector3(.835,1.332,.756),Vector3(.887,.773,1.16))
+    soft(Vector3(0,.784,.94),Vector3(1.742,.13,.32),.05,Color("#403931"))
+    var column:=Vector3(.428,.875,.632)
+    tube(column,column+Z*.24,.038,INK)
+    oval(column,Z,.183,.183,.019,RUBBER)
+    tube(column-X*.17,column+X*.17,.018,INK)
+    tube(column,column-Y*.17,.018,INK)
+    soft(column,Vector3(.165,.092,.059),.025,INK)
+    tube(Vector3(0,1.318,.69),Vector3(0,1.217,.634),.013,INK)
+    soft(Vector3(0,1.205,.624),Vector3(.258,.077,.04),.018,RUBBER)
     roof_crown()
     for i in [-1,1]:
         var s:=float(i)
@@ -245,9 +314,7 @@ func chassis() -> void:
         for pair in [[-2.07,-1.113],[-1.108,-0.126]]:
             var a:float=pair[0]
             var b:float=pair[1]
-            var slant:=Basis(Z,s*0.139)*Basis(Y,s*PI/2)
-            soft(Vector3(s*0.896,1.046,(a+b)/2),Vector3(b-a,0.611,0.062),0.058,INK,0,slant)
-            soft(Vector3(s*0.922,1.044,(a+b)/2),Vector3(b-a-0.075,0.535,0.034),0.047,INK,WINDOW,slant)
+            lc_window(Vector3(s*.95,.754,a),Vector3(s*.867,1.326,a),Vector3(s*.867,1.326,b),Vector3(s*.95,.754,b))
         for z in [-1.112,-0.115]:
             box(Vector3(s*0.906,1.048,z),Vector3(0.064,0.615,0.086),INK,0,Basis(Z,s*0.14))
         box(Vector3(s*0.925,1.053,-1.788),Vector3(0.042,0.526,0.027),RUBBER,0,Basis(Z,s*0.14))
@@ -277,7 +344,6 @@ func chassis() -> void:
                 prev=row
             box(Vector3(s*0.908,0.119,end*2.044),Vector3(0.155,0.457,0.335),Color.WHITE,BODY)
             box(Vector3(s*0.929,-0.261,z-0.469),Vector3(0.272,0.326,0.052),RUBBER)
-            tube(Vector3(0,-0.161,z),Vector3(s*0.907,-0.161,z),0.085,INK)
         box(Vector3(s*1.012,-0.152,0),Vector3(0.211,0.068,1.761),STEEL)
         for j in 3: tube(Vector3(s*(0.966+0.051*j),-0.112,-0.84),Vector3(s*(0.966+0.051*j),-0.112,0.84),0.009,EDGE)
         tube(Vector3(s*1.108,-0.134,-0.842),Vector3(s*1.108,-0.134,0.842),0.021,SILVER,CHROME)
@@ -329,27 +395,24 @@ func door(s:int) -> void:
     box(Vector3(s*0.866,0.389,0.37),Vector3(0.043,0.582,0.924),INK)
     box(Vector3(s*0.828,0.439,0.36),Vector3(0.087,0.063,0.46),Color("#574b41"))
     box(Vector3(s*0.836,0.589,0.59),Vector3(0.026,0.033,0.132),SILVER,CHROME)
-    face(Vector3(s*0.943,0.748,-0.091),Vector3(s*0.852,1.348,-0.091),Vector3(s*0.851,1.348,0.73),Vector3(s*0.944,0.748,1.139),X*s,INK)
-    face(Vector3(s*0.954,0.78,-0.048),Vector3(s*0.868,1.301,-0.048),Vector3(s*0.868,1.301,0.693),Vector3(s*0.954,0.78,1.046),X*s,INK,WINDOW)
+    lc_window(Vector3(s*.943,.748,-.091),Vector3(s*.852,1.322,-.091),Vector3(s*.851,1.322,.73),Vector3(s*.944,.748,1.139))
     tube(Vector3(s*0.94,0.813,0.876),Vector3(s*1.134,0.894,0.853),0.037,INK)
     mirror_cap(Vector3(s*1.142,0.966,0.851),Vector3(0.257,0.174,0.126),SILVER,CHROME)
     soft(Vector3(s*1.142,0.968,0.785),Vector3(0.23,0.144,0.012),0.034,SILVER,CHROME)
 
 func bonnet() -> void:
+    const Hood=preload("res://scripts/vehicles/lc80_hood.gd")
+    for i in range(0,Hood.QUADS.size(),4):
+        var a:Vector3=Hood.POINTS[Hood.QUADS[i]]
+        var b:Vector3=Hood.POINTS[Hood.QUADS[i+1]]
+        var c:Vector3=Hood.POINTS[Hood.QUADS[i+2]]
+        var d:Vector3=Hood.POINTS[Hood.QUADS[i+3]]
+        face(a,b,c,d,Y+Z*.25+X*a.x,Color.WHITE,BODY)
+        face(a-Y*.009,b-Y*.009,c-Y*.009,d-Y*.009,-Y-Z*.25-X*a.x,STEEL)
     for side in [-1,1]:
-        var s:=float(side)
-        var prev:Array[Vector3]=[]
-        for j in 9:
-            var t:=j/8.0
-            var h:=0.815-t*0.044-0.064*t*t
-            var row:Array[Vector3]=[]
-            for section in [Vector2(0,0.021),Vector2(0.46,0.017),Vector2(0.635,0.004),Vector2(0.717,0.019),Vector2(0.831,0.017),Vector2(0.929,-0.003),Vector2(0.963,-0.042)]:
-                row.append(Vector3(s*section.x,h+section.y,1.087+1.143*t))
-            if j:
-                for k in row.size()-1: face(prev[k],row[k],row[k+1],prev[k+1],Y,Color.WHITE,BODY)
-            prev=row
-        for k in prev.size()-1:
-            face(prev[k],prev[k+1],prev[k+1]-Y*0.045,prev[k]-Y*0.045,Z,Color.WHITE,BODY)
+        pipe([Vector3(side*.78,.767,1.14),Vector3(side*.74,.735,1.81),Vector3(side*.73,.68,2.16)],.022,STEEL)
+        tube(Vector3(side*.73,.68,2.16),Vector3(0,.76,1.4),.018,STEEL)
+    tube(Vector3(-.74,.68,2.16),Vector3(.74,.68,2.16),.02,STEEL)
 
 # Sweep the bumper cross section around both wings in the shell batch.
 func wrap_bumper() -> void:
@@ -386,6 +449,13 @@ func nose() -> void:
     oval(badge+Z*0.004,Z,0.026,0.062,0.006,SILVER,CHROME)
     oval(badge+Y*0.026+Z*0.006,Z,0.077,0.026,0.006,SILVER,CHROME)
     box(Vector3(0,0.441,1.572),Vector3(1.49,0.334,1.02),INK)
+    soft(Vector3(0,.653,1.61),Vector3(.42,.114,.76),.038,STEEL)
+    for i in 6:
+        box(Vector3(0,.713,1.31+i*.114),Vector3(.37,.015,.025),SILVER)
+    box(Vector3(-.513,.658,1.79),Vector3(.265,.096,.369),RUBBER)
+    box(Vector3(-.597,.713,1.909),Vector3(.061,.028,.056),Color.DARK_RED)
+    tube(Vector3(.47,.669,1.31),Vector3(.47,.669,1.85),.094,INK)
+    tube(Vector3(.47,.669,1.48),Vector3(.174,.669,1.48),.049,RUBBER)
     wrap_bumper()
     soft(Vector3(0,0.09,2.4),Vector3(0.937,0.246,0.053),0.034,INK)
     box(Vector3(0,-0.077,2.307),Vector3(1.13,0.122,0.106),STEEL)
@@ -424,8 +494,9 @@ func rear() -> void:
 
 func hatch() -> void:
     soft(Vector3(0,0.449,-2.208),Vector3(1.437,0.655,0.105),0.047,Color.WHITE,BODY)
-    soft(Vector3(0,1.042,-2.143),Vector3(1.577,0.645,0.084),0.061,INK,0,Basis(X,0.174))
-    soft(Vector3(0,1.055,-2.176),Vector3(1.498,0.554,0.059),0.055,INK,WINDOW,Basis(X,0.174))
+    lc_window(Vector3(-.775,.756,-2.218),Vector3(-.775,1.33,-2.117),Vector3(.775,1.33,-2.117),Vector3(.775,.756,-2.218))
+    soft(Vector3(0,.48,-2.14),Vector3(1.32,.436,.047),.033,RUBBER)
+    box(Vector3(0,.536,-2.108),Vector3(.219,.042,.044),INK)
     for i in 6: box(Vector3(0,0.861+i*0.069,-2.247+i*0.012),Vector3(1.393,0.004,0.005),STEEL)
     tube(Vector3(0,0.784,-2.299),Vector3(0.586,0.869,-2.287),0.012,INK)
     box(Vector3(0,0.639,-2.273),Vector3(1.377,0.109,0.042),RUBBER)

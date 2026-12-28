@@ -418,6 +418,17 @@ func _ready() -> void:
                 if absf(absf(point.x)-.762)<.01: shoulder=maxf(shoulder,point.y)
             check(wrapped==[true,true] and flares==[true,true],"LC80 bumper returns and flared arches on both wings")
             check(shoulder>1.38 and crest>shoulder+.02,"LC80 roof slopes from spine to gutter")
+            check(lc.get_node("Glazing").material_override.albedo_color.a<1.0 and lc.panels.Door.has_node("Glazing") and lc.panels.Passenger.has_node("Glazing") and lc.panels.Boot.has_node("Glazing"),"LC80 glass follows panel hinges")
+            check(lc.axles.size()==2 and lc.shocks.size()==4 and lc.shocks[0].mesh==lc.shocks[3].mesh,"LC80 front and rear axle assemblies")
+            var pivot_hub=lc.wheels[0].get_parent()
+            var saved_hub:Vector3=pivot_hub.position
+            var travel:float=lc.shocks[0].scale.y
+            pivot_hub.position.y+=.09
+            lc.update_suspension()
+            check(lc.shocks[0].scale.y<travel and lc.axles[0].rotation.z>0,"LC80 damper shortens on wheel compression")
+            pivot_hub.position=saved_hub
+            lc.update_suspension()
+            check(lc.panels.Hood.get_node("Panel").mesh.get_aabb().size.x>1.9,"LC80 Blender hood reaches both wings")
             check(lc.panels.size()==4,"LC80 four panel pivots")
             ui.perform("Passenger")
             w.garage.update(0.5,w.household.s)
@@ -510,6 +521,16 @@ func _ready() -> void:
                     await capture("15-lc80-"+str(n))
                 w.career.data.dirt=0
                 ui.models.update()
+                lens.position=Vector3(-3.45,3.2,5.32)
+                lens.fov=34
+                lens.look_at(v.to_global(Vector3.UP*.62))
+                var hood=ui.models.models[1].panels.Hood
+                var saved_rotation:Vector3=w.garage.panels.Hood.rotation
+                w.garage.panels.Hood.rotation.x=-1.07
+                hood.rotation.x=-1.07
+                await capture("v14-engine")
+                w.garage.panels.Hood.rotation=saved_rotation
+                hood.rotation=saved_rotation
             if idx==6:
                 lens.position=Vector3(35,22,35)
                 lens.fov=58

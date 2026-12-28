@@ -130,7 +130,13 @@ func _draw() -> void:
     var me := origin+pos*k
     var pin := origin+destination*k
     if not expanded: pin=center+(pin-center).limit_length(64)
-    if world.gps and absf(pos.y-destination.y)>320 and title in ["Garage","Town","Plot","Fuel"]:
+    var routed:bool=world.gps and title.contains(" · ") and atlas!=null
+    if routed:
+        atlas.route.update(pos,destination)
+        routed=not atlas.route.points.is_empty()
+    if routed:
+        atlas.route.draw(self,origin,k)
+    elif world.gps and absf(pos.y-destination.y)>320 and title in ["Garage","Town","Plot","Fuel"]:
         var path:=PackedVector2Array([me])
         var end:=destination.y if expanded else move_toward(pos.y,destination.y,212)
         var steps:=clampi(ceili(absf(end-pos.y)/16),1,1100)
@@ -162,7 +168,7 @@ func _draw() -> void:
     var dir := Vector2(f.x,f.z).normalized()*(-1 if world.rider.walking else 1)
     draw_circle(me,15,Color.WHITE)
     draw_colored_polygon([me+dir*15,me-dir*10+dir.orthogonal()*10,me-dir*6,me-dir*10-dir.orthogonal()*10],BLUE)
-    var dist := pos.distance_to(destination)
+    var dist:float = atlas.route.distance if routed else pos.distance_to(destination)
     var info := "%s • %dm" % [place_label(title),dist] if dist<1000 else "%s • %.1f km" % [place_label(title),dist/1000]
     if expanded:
         for i in 4:

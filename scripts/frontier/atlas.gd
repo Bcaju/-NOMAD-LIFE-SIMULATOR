@@ -38,6 +38,13 @@ func setup(map) -> void:
         var btn:Button
         if label=="Аймаг": btn=province
         elif label=="Сум": btn=district
+        elif label=="Google Maps":
+            var menu:=MenuButton.new()
+            btn=menu
+            menu.text=label+" ▾"
+            for option in ["Газрыг нээх","Авто зам","Street View","Хиймэл дагуул","Замын хөдөлгөөн"]:
+                menu.get_popup().add_item(option)
+            menu.get_popup().id_pressed.connect(func(id):OS.shell_open(external_url(id)))
         else:
             btn=Button.new()
             btn.text=label
@@ -50,7 +57,7 @@ func setup(map) -> void:
         elif label=="Хаах": btn.pressed.connect(host.open_map.bind(false))
         elif label=="Ойрын зураг": btn.pressed.connect(hide)
         elif label=="GPS →": btn.pressed.connect(navigate)
-        else: btn.pressed.connect(func(): OS.shell_open(maps_url()))
+    setup_places(column)
     for region in DATA:
         province.add_item(region)
         var raw:Array=DATA[region][0]
@@ -104,6 +111,7 @@ Redistribution requires passing on these notices and obligations."""
     add_child(notice)
     credits.pressed.connect(func(): notice.popup_centered())
     change_region(0)
+    preview_route=false
 
 func change_region(index:int) -> void:
     province.select(index)
@@ -114,6 +122,9 @@ func change_region(index:int) -> void:
 func select_place(index:int) -> void:
     district.select(index)
     selected=DATA[province.text][1][index]
+    preview_route=true
+    refresh_star()
+    panel.hide()
     info.text="%s  /  %s   •   %.4f° N   %.4f° E%s"%[province.text,selected[0],selected[2],selected[1],"   •   Ойролцоо цэг" if selected[3] else ""]
     chart.queue_redraw()
 
@@ -123,7 +134,8 @@ func maps_url() -> String:
 
 func navigate() -> void:
     var w=host.world
-    var name_:=province.text+" · "+district.text
+    var name_:=key_name()
+    remember("Сүүлд")
     if previous_key!="": w.career.SITES.erase(previous_key)
     previous_key=name_
     w.career.SITES[name_]=locate(selected)
@@ -142,6 +154,7 @@ var moved:=false
 var timer:=0.0
 
 func overview() -> void:
+    panel.hide()
     fingers.clear()
     overview_view()
     magnification=1.0
@@ -239,6 +252,7 @@ func select_nearest(at:Vector2) -> void:
     if not found.is_empty():
         change_region(found[0])
         select_place(found[1])
+    else: panel.hide()
 
 func plot() -> void:
     var k:=scale_factor()
@@ -268,6 +282,11 @@ func plot() -> void:
             chart.draw_circle(p,4 if region==province.text else 2.4,SKY if region==province.text else Color("#91a8bf"))
             j+=1
         i+=1
+    guide.text=""
+    if preview_route:
+        route.update(host.actor_pos(),locate(selected))
+        route.draw(chart,mid,k)
+        if not route.points.is_empty(): guide.text=route.summary()
     var point:=mid+locate(selected)*k
     chart.draw_circle(point,9,INK)
     chart.draw_circle(point,6,Color("#ffb64d"))
@@ -300,3 +319,144 @@ func plot() -> void:
 func caption(p:Vector2,value:String) -> void:
     chart.draw_string_outline(ThemeDB.fallback_font,p,value,HORIZONTAL_ALIGNMENT_LEFT,-1,16,4,INK)
     chart.draw_string(ThemeDB.fallback_font,p,value,HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
+var preview_route:=false
+var route=preload("res://scripts/frontier/route.gd").new()
+var search:=LineEdit.new()
+var results:=ItemList.new()
+var panel:=PanelContainer.new()
+var saved:=ConfigFile.new()
+var catalog:={}
+var star:=Button.new()
+var guide:=Label.new()
+const PREFS:="user://nomad_places.cfg"
+
+func setup_places(column:VBoxContainer) -> void:
+    if FileAccess.file_exists(PREFS): saved.load(PREFS)
+    var i:=0
+    for region in DATA:
+        var j:=0
+        for site in DATA[region][1]:
+            catalog[region+" · "+site[0]]=[i,j]
+            j+=1
+        i+=1
+    var row:=HBoxContainer.new()
+    column.add_child(row)
+    search.placeholder_text="Аймаг, сум хайх"
+    search.clear_button_enabled=true
+    search.size_flags_horizontal=SIZE_EXPAND_FILL
+    row.add_child(search)
+    for text in ["Хайх","☆","Хадгалсан","Сүүлд","Ойр","Зам","Хуваалцах"]:
+        var b:=star if text=="☆" else Button.new()
+        row.add_child(b)
+        b.text=text
+        b.custom_minimum_size=Vector2(68,46)
+        match text:
+            "☆": b.pressed.connect(toggle_star)
+            "Хуваалцах": b.pressed.connect(copy_link)
+            "Зам": b.pressed.connect(fit_route)
+            _: b.pressed.connect(list_places.bind(text))
+    chart.add_child(panel)
+    panel.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
+    panel.offset_right=435
+    panel.add_child(results)
+    results.add_theme_constant_override("v_separation",10)
+    results.fixed_icon_size=Vector2i(1,36)
+    panel.hide()
+    results.item_selected.connect(choose_place)
+    search.text_changed.connect(func(_s):list_places("Хайх"))
+    search.text_submitted.connect(func(_s):list_places("Хайх"))
+    chart.add_child(guide)
+    guide.mouse_filter=MOUSE_FILTER_IGNORE
+    guide.add_theme_constant_override("outline_size",5)
+    guide.add_theme_color_override("font_outline_color",INK)
+    guide.position=Vector2(12,5)
+    panel.move_to_front()
+
+func key_name() -> String:
+    return province.text+" · "+district.text
+
+func remember(section:String,toggle:=false) -> void:
+    var items:Array=saved.get_value("places",section,[])
+    var key:=key_name()
+    var remove:=toggle and items.has(key)
+    items.erase(key)
+    if not remove: items.push_front(key)
+    if section=="Сүүлд" and items.size()>15: items.resize(15)
+    saved.set_value("places",section,items)
+    if saved.save(PREFS)!=OK: info.text="Хадгалах боломжгүй"
+
+func toggle_star() -> void:
+    remember("Хадгалсан",true)
+    refresh_star()
+
+func refresh_star() -> void:
+    star.text="★" if saved.get_value("places","Хадгалсан",[]).has(key_name()) else "☆"
+
+func list_places(mode:String) -> void:
+    results.clear()
+    var query:=search.text.strip_edges().to_lower()
+    if mode=="Ойр":
+        var pos:Vector2=host.actor_pos()
+        var sites:Array=[]
+        for key in host.world.career.SITES:
+            if host.MN.has(key): sites.append(key)
+        sites.sort_custom(func(a,b):return pos.distance_to(host.world.career.SITES[a])<pos.distance_to(host.world.career.SITES[b]))
+        for key in sites:
+            var d:=pos.distance_to(host.world.career.SITES[key])
+            results.add_item("%s   •   %d м"%[host.place_label(key),roundi(d)])
+            results.set_item_metadata(results.item_count-1,key)
+    else:
+        var names:Array=catalog.keys() if mode=="Хайх" else saved.get_value("places",mode,[])
+        for key in names:
+            if not catalog.has(key) or (mode=="Хайх" and not query in key.to_lower()): continue
+            results.add_item(key)
+            results.set_item_metadata(results.item_count-1,catalog[key])
+    if results.item_count==0: results.add_item("Илэрц алга")
+    results.add_item("×   Хаах")
+    panel.show()
+
+func choose_place(index:int) -> void:
+    var entry=results.get_item_metadata(index)
+    panel.hide()
+    search.release_focus()
+    if entry is Array:
+        change_region(entry[0])
+        select_place(entry[1])
+        remember("Сүүлд")
+        fit_route()
+    elif entry is String:
+        host.world.career.target=entry
+        host.world.gps=true
+        host.title=entry
+        host.destination=host.world.career.SITES[entry]
+        host.open_map(false)
+
+func fit_route() -> void:
+    preview_route=true
+    panel.hide()
+    following=false
+    route.update(host.actor_pos(),locate(selected))
+    var bounds:=Rect2(host.actor_pos(),Vector2.ZERO).expand(locate(selected))
+    for p in route.points: bounds=bounds.expand(p)
+    center=bounds.get_center()
+    magnification=1
+    var ratio:Vector2=chart.size/(bounds.size+Vector2.ONE)
+    magnification=clampf(0.72*minf(ratio.x,ratio.y)/scale_factor(),1,64)
+    if magnification==1: center=Vector2.ZERO
+    chart.queue_redraw()
+
+func copy_link() -> void:
+    DisplayServer.clipboard_set(maps_url())
+    info.text="Google Maps холбоосыг хууллаа • "+key_name()
+
+func external_url(id:int) -> String:
+    var coords:="%.5f,%.5f"%[selected[2],selected[1]]
+    var query:=coords.uri_encode()
+    var base:="https://www.google.com/maps/"
+    if selected[3] and id==1: query=(selected[0]+", "+province.text+", Монгол").uri_encode()
+    match id:
+        1: return base+"dir/?api=1&destination="+query+"&travelmode=driving"
+        2: return base+"@?api=1&map_action=pano&viewpoint="+query
+        3: return base+"@?api=1&map_action=map&center="+query+"&zoom=14&basemap=satellite"
+        4: return base+"@?api=1&map_action=map&center="+query+"&zoom=13&layer=traffic"
+        _: return maps_url()

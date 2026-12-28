@@ -31,7 +31,6 @@ SettingsMenu="*res://scripts/settings/settings_menu.gd"
 
 [rendering]
 limits/opengl/max_lights_per_object.mobile=4
-shading/overrides/force_vertex_shading.android=true
 textures/vram_compression/import_etc2_astc=true
 
 renderer/rendering_method="gl_compatibility"

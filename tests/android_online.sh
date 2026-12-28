@@ -35,6 +35,13 @@ timeout 20 bash -c 'until adb shell am get-config | grep -q -- "-land-"; do slee
 adb shell am get-config
 adb reverse tcp:18765 tcp:18765
 adb install -g "$tmp/roomtest.apk"
+# Let first-boot configuration changes finish before creating the Godot activity.
+# The emulator is disposable and starts without a snapshot on each CI run.
+boot_seconds=$(adb shell cat /proc/uptime | cut -d. -f1)
+if (( boot_seconds < 140 )); then sleep "$((140-boot_seconds))"; fi
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell am get-config | grep -- "-land-"
 adb logcat -c
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg"
 for attempt in {1..90}; do

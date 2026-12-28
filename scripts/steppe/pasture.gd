@@ -404,6 +404,8 @@ func ford() -> void:
 
 func riverbank(bank:Node3D,rng:RandomNumberGenerator) -> void:
     # Keep the central crossing clear. Bake scenery into one mesh per bank.
+    var wind:=ShaderMaterial.new()
+    wind.shader=preload("res://assets/textures/terrain/reeds.gdshader")
     var budget:=42 if Settings.values.performance_mode else 120
     for side in [-1,1]:
         for i in budget:
@@ -421,8 +423,9 @@ func riverbank(bank:Node3D,rng:RandomNumberGenerator) -> void:
                     var h:=rng.randf_range(0.24,0.63)
                     f.part("box",base+Vector3((stem-2)*0.063,h*0.38,rng.randf_range(-0.08,0.08)),
                         Vector3(0.028,h,0.024),Color("#ae8c49").darkened(stem*0.06),
-                        Vector3(rng.randf_range(-0.3,0.3),0,(2-stem)*0.24))
-        f.finish(bank,"shore"+str(side),90)
+                        Vector3(rng.randf_range(-0.3,0.3),0,(2-stem)*0.24),true)
+        var shore:=f.finish(bank,"shore"+str(side),90)
+        if not Settings.values.performance_mode: shore.material_override=wind
 
 func cross_road(dt:float) -> void:
     if crossing_time>=18: return

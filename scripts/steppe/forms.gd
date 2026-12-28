@@ -11,7 +11,7 @@ func _init() -> void:
     paint.roughness=0.86
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-func part(kind:String,p:Vector3,d:Vector3,c:Color,r:=Vector3.ZERO) -> void:
+func part(kind:String,p:Vector3,d:Vector3,c:Color,r:=Vector3.ZERO,sway:=false) -> void:
     if not primitives.has(kind):
         var mesh:PrimitiveMesh
         if kind=="oval":
@@ -35,6 +35,7 @@ func part(kind:String,p:Vector3,d:Vector3,c:Color,r:=Vector3.ZERO) -> void:
     var rot:=Basis.from_euler(r)
     st.set_color(c)
     for i in arrays[Mesh.ARRAY_INDEX]:
+        if sway: st.set_color(Color(c,1.-clampf(points[i].y+.5,0.,1.)))
         st.set_normal(rot*(normals[i]/d).normalized())
         st.add_vertex(p+rot*(points[i]*d))
 

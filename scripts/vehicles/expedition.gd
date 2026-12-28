@@ -27,6 +27,13 @@ var axles:Array[Node3D]=[]
 var shocks:Array[Node3D]=[]
 
 # Keep transparent panes separate from the opaque body and on their own hinges.
+func configure_glass() -> void:
+    lc_glass_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+    lc_glass_material.cull_mode=BaseMaterial3D.CULL_DISABLED
+    lc_glass_material.albedo_color=Color(.085,.135,.17,.54)
+    lc_glass_material.roughness=.13
+    lc_glass_material.metallic=.18
+
 func lc_window(a:Vector3,b:Vector3,c:Vector3,d:Vector3) -> void:
     pipe([a,b,c,d,a],.026,INK)
     if panes==null:
@@ -171,11 +178,7 @@ func soft(p:Vector3,size_:Vector3,r:float,col:Color,kind:=0,rot:=Basis.IDENTITY)
 func build(vehicle,world) -> void:
     car=vehicle
     home=world
-    lc_glass_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-    lc_glass_material.cull_mode=BaseMaterial3D.CULL_DISABLED
-    lc_glass_material.albedo_color=Color(.085,.135,.17,.54)
-    lc_glass_material.roughness=.13
-    lc_glass_material.metallic=.18
+    configure_glass()
     shader.shader=preload("res://scripts/vehicles/expedition.gdshader")
     begin()
     chassis()

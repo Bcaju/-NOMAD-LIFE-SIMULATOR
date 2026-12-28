@@ -397,6 +397,8 @@ func _ready() -> void:
         ui.perform(w.career.FLEET[idx])
         if idx in [0,2,6]:
             var shell=ui.models.models[idx].get_node("Coachwork").mesh
+            var glass=ui.models.models[idx].get_node("Glazing")
+            check(glass.material_override.albedo_color.a<1 and glass.mesh.get_surface_count()==1,"batched transparent panes "+str(idx))
             check(shell.get_surface_count()==1 and shell.get_aabb().size.z>4.3,"batched coachwork "+str(idx))
         if idx==1:
             var lc=ui.models.models[1]
@@ -463,6 +465,12 @@ func _ready() -> void:
         check(not ui.models.mud_marks[0].visible,"clean finish "+str(idx))
         if idx in [3,4]:
             var body=ui.models.models[idx]
+            for window_panel in [body.panels.Door,body.panels.Passenger,body.hatch]:
+                var found_glass:=false
+                for slot in window_panel.mesh.get_surface_count():
+                    var pane=window_panel.mesh.surface_get_material(slot)
+                    if pane.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA and pane.albedo_color.a<1: found_glass=true
+                check(found_glass,"Prius hinged glass "+str(idx)+window_panel.name)
             var snow_before:float=v.road_snow
             v.road_snow=0.7
             w.career.data.dirt=40

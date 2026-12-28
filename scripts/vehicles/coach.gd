@@ -17,6 +17,7 @@ func assemble(vehicle,idx:int,scene) -> void:
     shader.shader=preload("res://scripts/vehicles/expedition.gdshader")
     begin()
     lower()
+    configure_glass()
     glazing()
     if van: flatbed()
     elif canvas: field()
@@ -103,20 +104,47 @@ func glazing() -> void:
     var rot:=Basis(X,atan(tilt))
     var p:=Vector3(0,(h+y)*0.5,(front+top)*0.5)
     var height:=(h-y)*sqrt(1+tilt*tilt)
-    soft(p,Vector3(1.86,height+0.08,0.113),0.11,INK if canvas else Color.WHITE,0 if canvas else BODY,rot)
-    soft(p+rot.z*0.058,Vector3(1.738,height-0.017,0.042),0.089,INK,WINDOW,rot)
+    lc_window(Vector3(-.975,y,front),Vector3(-.898,h,top),Vector3(.898,h,top),Vector3(.975,y,front))
+    var trim:=Color("#474e38") if canvas else (Color("#374456") if van else Color("#79614e"))
+    var seat_z:=.59 if van else -.06
+    var dash_z:=front-.275
+    soft(Vector3(0,y+.062,dash_z),Vector3(1.78,.145,.395),.043,trim)
+    var hub:=Vector3(.456,y+.173,dash_z-.328)
+    tube(hub,hub+Z*.215-Y*.084,.044,INK)
+    oval(hub,Z,.19,.19,.014 if canvas else .022,RUBBER)
+    tube(hub-X*.176,hub+X*.176,.016,INK)
+    tube(hub,hub-Y*.174,.018,INK)
+    soft(hub,Vector3(.154,.087,.053),.029,trim)
+    for side in [-1,1]:
+        var seat:=Vector3(side*.462,y+.085,seat_z)
+        soft(seat,Vector3(.612,.492,.151),.072,trim)
+        soft(seat+Y*(.306 if van else .283),Vector3(.313,.161,.14),.05,trim)
+        if not van:
+            soft(seat-Z*.95,Vector3(.645,.423,.152),.068,trim)
+    if not canvas:
+        tube(Vector3(0,h,top),Vector3(0,h-.14,top-.087),.014,INK)
+        soft(Vector3(0,h-.14,top-.087),Vector3(.26,.073,.047),.016,INK)
+    else:
+        tube(Vector3(0,y,front),Vector3(0,h,top),.016,INK)
     var center:=(top+roof_end)*0.5
     var depth:=top-roof_end
     for i in 3:
         soft(Vector3(0,h+0.037*i,center),Vector3(1.856-i*0.116,depth+0.15-i*0.11,0.104),0.145,CLOTH if canvas else Color.WHITE,0 if canvas else BODY,Basis(X,PI/2))
-    soft(Vector3(0,(h+y)/2,back),Vector3(1.843,h-y+0.08,0.119),0.075,INK,WINDOW)
+    if not canvas:
+        lc_window(Vector3(-.975,y,back),Vector3(-.898,h,back),Vector3(.898,h,back),Vector3(.975,y,back))
+        if van:
+            for i in range(-3,4):
+                tube(Vector3(i*.226,y,back-.052),Vector3(i*.226,h,back-.052),.014,STEEL)
+        else:
+            for i in 7:
+                tube(Vector3(-.886,y+.105+i*.077,back-.005),Vector3(.886,y+.105+i*.077,back-.005),.002,STEEL,0,5)
     for s in [-1,1]:
         var side:Vector3=X*s
         var a:=Vector3(s*0.975,y,front)
         var b:=Vector3(s*0.898,h,top)
         var c:=Vector3(b.x,h,back)
         var d:=Vector3(a.x,y,back)
-        face(a,b,c,d,side,INK,WINDOW)
+        lc_window(a,b,c,d)
         tube(a,b,0.062,INK if canvas else Color.WHITE,0 if canvas else BODY)
         tube(b,c,0.038,INK)
         tube(d,a,0.035,INK)

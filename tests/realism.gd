@@ -21,6 +21,14 @@ func _ready() -> void:
     var v = w.vehicle
     fx.mark_tyre(0,Vector3(9201,0,0),Vector3.UP,true)
     check(fx.next_mark==10 and fx.tracks.multimesh.use_colors,"snow strip in shared pool")
+    var tread:Image=fx.tracks.multimesh.mesh.material.albedo_texture.get_image()
+    check(tread.has_mipmaps() and tread.get_pixel(15,2).a<tread.get_pixel(15,9).a,"grooves in mud and snow tracks")
+    v.water_depth=.24
+    fx.update(w,true)
+    check(fx.spray.mesh==fx.water_drop and fx.water_drop is SphereMesh,"ford uses round droplets")
+    v.water_depth=0
+    fx.update(w,true)
+    check(fx.spray.mesh==fx.dry_drop,"dry particles restored after ford")
     var river:=Vector2(-5446,-694)
     v.road_ice=0.55
     v.condition.select_model(4)

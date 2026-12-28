@@ -18,6 +18,8 @@ func _ready() -> void:
     check(w.career.target=="Fuel" and w.career.SITES.Plot==r.CAMP,"demo homestead and GPS")
     var terrain=w.terrain
     check(absf(terrain.trip_center(-26)+76)<.01 and absf(terrain.trip_center(-457)-110)<1,"track meets pavement and camp")
+    check(terrain.valley_rise(-220,210)>10 and terrain.valley_rise(-348,90)==0 and terrain.valley_rise(-120,220)==0,"ridge respects ford and lake")
+    check(terrain.tuft.get_faces().size()==36,"shared twelve-blade tuft")
     var continuous:=true
     var grade_ok:=true
     for x in range(-230,0):
@@ -26,7 +28,7 @@ func _ready() -> void:
     check(grade_ok,"gentle grade from station onto dirt track")
     for x in range(-457,-25):
         var z:float=terrain.trip_center(x)
-        if terrain.surface_at(x,z)!=0 or absf(z-terrain.trip_center(x-1))>1.1: continuous=false
+        if terrain.valley_rise(x,z)>0 or terrain.surface_at(x,z)!=0 or absf(z-terrain.trip_center(x-1))>1.1: continuous=false
     check(continuous,"continuous dirt grip from junction through ford")
     var low:bool=Settings.values.performance_mode
     Settings.values.performance_mode=true

@@ -86,6 +86,20 @@ void fragment() {
     float strata = texture(grain_map,strata_uv+patchiness*.16).r;
     float exposure = smoothstep(.029,.145,steepness+.046*(patchiness-.5)+.025*(strata-.5));
     vec3 stone = mix(vec3(.21,.204,.195),vec3(.49,.435,.36),strata);
+    if(autumn_trip){
+        // Feather the categorical surface boundaries with the existing grain tile.
+        float moisture=texture(grain_map,world_pos.xz*.018).r;
+        float straw=smoothstep(.3,.77,.49*patchiness+.37*moisture+.14*strata);
+        ground=mix(vec3(.128,.255,.061),vec3(.525,.462,.166),straw);
+        float bank=abs(world_pos.x+360.-12.*sin(world_pos.z*.015));
+        ground=mix(ground,vec3(.104,.218,.072),.62*(1.-smoothstep(7.,42.,bank)));
+        ground=mix(ground,vec3(.41,.345,.205),.56*smoothstep(.58,.96,-field+.11*detail));
+        ground=mix(ground,stone,.48*smoothstep(.62,1.,field+.16*detail));
+        float wetland=sin(world_pos.x*.017+world_pos.z*.023);
+        ground=mix(ground,vec3(.20,.158,.082),.45*smoothstep(.78,1.1,wetland+.19*moisture-.09));
+        ground*=.79+.43*moisture+.13*detail;
+        exposure=smoothstep(.056,.215,steepness+.085*(strata-.5));
+    }
     ground = mix(ground,stone*(.94+.12*detail),exposure);
     float fade = 1.0 - smoothstep(35.0, 100.0, length(VERTEX));
     ALBEDO = mix(ground, road_color, road) * (1.0 + detail * 0.31 * fade);
@@ -141,13 +155,13 @@ void fragment() {
         }
         float offset=abs(coord.y-center);
         float blend=(1.-smoothstep(46.,78.,offset))*smoothstep(-510.,-464.,coord.x)*(1.-road);
-        ALBEDO=mix(ALBEDO,ALBEDO*vec3(1.37,1.02,.71),blend);
+
         float drift=texture(grain_map,coord*.029).r-.5;
         float rut=abs(offset-.81+.19*drift+.048*detail);
         float worn=1.-smoothstep(.08,.44,rut);
-        vec3 soil=mix(vec3(.36,.255,.154),vec3(.162,.105,.063),worn);
+        vec3 soil=mix(vec3(.49,.371,.214),vec3(.305,.204,.115),worn);
         float trail=1.-smoothstep(1.17,1.9,offset+drift*.46+detail*.14);
-        ALBEDO=mix(ALBEDO,soil*(1.+.32*detail+drift*.48),blend*trail*(.25+.75*worn));
+        ALBEDO=mix(ALBEDO,soil*(1.+.32*detail+drift*.48),blend*trail*(.36+.64*worn));
         puddle=blend*worn*rain*(1.-snow)*smoothstep(.07,.31,drift+.08*detail);
         ALBEDO=mix(ALBEDO,vec3(.115,.125,.129),puddle);
     }

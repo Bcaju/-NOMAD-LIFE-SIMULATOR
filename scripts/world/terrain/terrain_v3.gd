@@ -26,10 +26,61 @@ var grass_material := ShaderMaterial.new()
 var shared_rock := SphereMesh.new()
 var shared_blade := PrismMesh.new()
 
+var tuft:ArrayMesh
+
+# One shared, double-sided fan of tapered blades for all valley chunks.
+func make_tuft() -> ArrayMesh:
+    var st:=SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for i in 12:
+        var a:=i*2.39996
+        var outwards:=Vector3(cos(a),0,sin(a))
+        var root:=outwards*(.035+.024*i)
+        var width:=Vector3(-outwards.z,0,outwards.x)*.032
+        st.set_uv(Vector2(0,1))
+        st.add_vertex(root-width-Vector3.UP*.065)
+        st.add_vertex(root+width-Vector3.UP*.065)
+        st.set_uv(Vector2(0,0))
+        st.add_vertex(root+outwards*.14+Vector3.UP*(.23+.12*cos(3.*a)))
+    st.generate_normals()
+    var mat:=ShaderMaterial.new()
+    var shader:=Shader.new()
+    shader.code="""shader_type spatial;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+varying float warmth;
+void vertex(){
+    vec2 p=MODEL_MATRIX[3].xz;
+    warmth=.5+.5*sin(dot(p,vec2(.42,.27)));
+    float gust=sin(TIME*1.65+dot(p,vec2(.18,.32)));
+    VERTEX.x+=max(VERTEX.y,0.)*(.15+.24*gust);
+    NORMAL=vec3(0.,1.,0.);
+}
+void fragment(){
+    vec3 tip=mix(vec3(.29,.43,.105),vec3(.62,.54,.22),warmth);
+    ALBEDO=mix(tip,vec3(.075,.119,.032),UV.y);
+}"""
+    mat.shader=shader
+    st.set_material(mat)
+    return st.commit()
+
+# Leave the track, crossing, service yard and lake shores at their original grades.
+func valley_rise(x:float,z:float) -> float:
+    if x< -820 or x> -40 or absf(z)>500: return 0.
+    var lateral:=absf(z-trip_center(x))
+    var mask:=smoothstep(46.,175.,lateral)*(1.-smoothstep(330.,500.,absf(z)))
+    mask*=smoothstep(40.,155.,-x)*(1.-smoothstep(570.,820.,-x))
+    mask*=smoothstep(22.,86.,absf(x+360.-12.*sin(z*.015)))
+    mask*=smoothstep(48.,100.,Vector2(x+120,z-220).length())
+    if mask<=0.: return 0.
+    var fold:=hills.get_noise_2d(x*.75,z*.52)
+    var crest:=1.-absf(mountains.get_noise_2d(x*1.7+fold*55.,z*2.))
+    return mask*(19.+36.*crest*crest+fold*12.)
+
 var ford_water:ShaderMaterial
 var trip_road:=false
 func _ready() -> void:
     trip_road=get_tree().get_meta("showroom_launch",{}).get("kind","")=="ikhtamir"
+    if trip_road: tuft=make_tuft()
     SurfaceProfile.Roads.build()
     # Cache the grade at both ends. A shared junction has one elevation.
     for edge in SurfaceProfile.Roads.links:
@@ -149,7 +200,8 @@ func base_height(x: float, z: float) -> float:
         + hills.get_noise_2d(center, z) * 4.0
     )
 
-    var height := lerpf(road_height, natural_height(x, z), smoothstep(4.0, 55.0, distance))
+    var rise:=valley_rise(x,z) if trip_road else 0.
+    var height := lerpf(road_height, natural_height(x, z)+rise, smoothstep(4.0, 55.0, distance))
     var bridge := maxf(absf(x + 360) - 14, absf(z) - 3.5)
     var lake_distance := Vector2(x + 120.0, z - 220.0).length()
     height = lerpf(-4.0, height, smoothstep(22.0, 48.0, lake_distance))
@@ -400,14 +452,32 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     body.add_child(scatter)
     var grass := MultiMesh.new()
     grass.transform_format = MultiMesh.TRANSFORM_3D
-    grass.mesh=shared_blade
+    grass.mesh=tuft if trip_road else shared_blade
     var plants: Array[Transform3D] = []
-    for i in range(12 if OS.has_feature("mobile") or Settings.values.performance_mode else [36,74,135,216][Settings.values.quality]):
+    var samples:int=12 if OS.has_feature("mobile") else [36,74,135,216][Settings.values.quality]
+    if trip_road: samples=64 if OS.has_feature("mobile") else samples*2
+    for i in range(samples):
         var x := rng.randf_range(4.0, 96.0)
         var z := rng.randf_range(4.0, 96.0)
+        if trip_road:
+            if absf(origin.x+x+360.-12.*sin((origin.z+z)*.015))<7: continue
+            if Vector2(origin.x+x+120,origin.z+z-220).length()<28: continue
         if surface_at(origin.x + x, origin.z + z) != 1:
             continue
-        plants.append(Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*rng.randf_range(0.7,1.45)), Vector3(x, terrain_height(origin.x + x, origin.z + z) + 0.12, z)))
+        plants.append(Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*rng.randf_range(0.7,1.45)), Vector3(x, terrain_height(origin.x + x, origin.z + z) + (0.0 if trip_road else 0.12), z)))
+    # Sparse verge bands share the same draw call as open pasture.
+    if trip_road and origin.x>=-500 and origin.x<0 and absf(origin.z)<=200:
+        var spacing:=3 if OS.has_feature("mobile") else 1
+        for i in range(0,100,spacing):
+            var x:=i+rng.randf_range(.1,.9)
+            var wx:=origin.x+x
+            if wx< -450 or wx> -37: continue
+            for side in [-1.,1.]:
+                var wz:float=trip_center(wx)+side*rng.randf_range(2.15,4.7)
+                if wz<origin.z or wz>=origin.z+100: continue
+                if absf(wx+360.-12.*sin(wz*.015))<9 or SurfaceProfile.paved(wx,wz): continue
+                var basis:=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*rng.randf_range(.8,1.5))
+                plants.append(Transform3D(basis,Vector3(x,terrain_height(wx,wz),wz-origin.z)))
     grass.instance_count = plants.size()
     for i in range(plants.size()):
         grass.set_instance_transform(i, plants[i])

@@ -112,7 +112,7 @@ jobs:
           export DISPLAY=:87 LIBGL_ALWAYS_SOFTWARE=1
           Xvfb "$DISPLAY" -screen 0 1280x720x24 -nolisten tcp &
           display_pid=$!
-          timeout 10 bash -c 'until xdpyinfo >/dev/null 2>&1; do sleep .2; done'
+          timeout 10 bash -c 'until test -S /tmp/.X11-unix/X87; do sleep .2; done'
           emulator -avd nomad -no-window -no-audio -no-boot-anim -no-snapshot -gpu host &
           emulator_pid=$!
           trap 'kill "$emulator_pid" "$display_pid" || true' EXIT

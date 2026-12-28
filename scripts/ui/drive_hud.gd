@@ -51,6 +51,8 @@ const TITLES := {
     "Start":"Асаах","Stop":"Унтраах","Park":"Гар тоормос","Light":"Гэрэл","Horn":"Дохио","Signal":"Эргэх","Service":"Засвар","Save":"Хадгалах","Load":"Сэргээх"}
 
 func title(key:String) -> String:
+    if w.language=="mn" and key in ["Trip","Replay","Main menu","Continue","Route"]:
+        return {"Trip":"Аялал","Replay":"Дахин тоглох","Main menu":"Үндсэн цэс","Continue":"Үргэлжлүүлэх","Route":"Зам заах"}[key]
     if w.language=="mn": return TITLES.get(key,key)
     return "More" if key=="V7" else key
 
@@ -267,6 +269,18 @@ func show_page(page:String) -> void:
         keys=["20 L","40 L","Pump GPS","hand","load","store","fill","pour","Barn GPS","Back","Close"]
         if w.journey.place[can_index]==w.journey.NONE: keys=["20 L","40 L","Pump GPS","buy","Back","Close"]
         sheet_title.text=w.journey.describe(can_index)+"   /   ₮%d"%w.life.cash
+    if w.ikhtamir:
+        keys.erase("Save")
+        keys.erase("Load")
+        if page=="Menu": keys.insert(0,"Trip")
+        if page=="Trip":
+            var trip=w.ikhtamir
+            if trip.stage==trip.Stage.DONE:
+                sheet_title.text=trip.summary
+                keys=["Continue","Replay","Main menu"]
+            else:
+                sheet_title.text="LC80   /   "+trip.hint()+"   •   ₮%d"%w.life.cash
+                keys=["Route","Replay","Main menu","Close"]
     for key in keys:
         var b := button(grid,key,key,184)
         if page=="Menu" and key in ICONS:
@@ -302,12 +316,26 @@ func show_page(page:String) -> void:
     refresh()
 
 func perform(action:String) -> void:
+    if w.ikhtamir:
+        if action=="Trip":
+            show_page("Trip")
+            return
+        if action in ["Replay","Main menu"]:
+            w.ikhtamir.leave(action=="Replay")
+            return
+        if action=="Route":
+            w.ikhtamir.guide()
+            action="Close"
+        if action=="Continue": action="Close"
     if action=="Menu" or action=="Back":
         show_page("Menu")
         return
     if action=="Context":
         action=w.journey.context()
         if action=="": return
+    if action=="DemoFuel" and w.ikhtamir:
+        w.ikhtamir.buy()
+        return
     if action in ["20 L","40 L"]:
         can_index=int(action=="40 L")
         show_page("Supplies")
@@ -457,8 +485,9 @@ func refresh() -> void:
     camera.text = ("3P" if w.rider.first_person else "1P") if walking else ""
     enter.text = title("Enter" if walking and not w.rider.seated else "Exit")
     var context:String=w.journey.context()
-    nearby.visible=not w.rider.seated and context!="" and w.actor_speed()<0.55 and (walking or context=="Supplies") and not w.household.inside
+    nearby.visible=not w.rider.seated and context!="" and w.actor_speed()<0.55 and (walking or context in ["Supplies","DemoFuel"]) and not w.household.inside
     nearby.text=title(context)
+    if context=="DemoFuel": nearby.text="20 L • ₮%d"%w.household.fuel_price()
     if context=="Ride": nearby.text="Сум руу • 2 цаг" if w.household.near("Plot",32) else "Гэр рүү • 2 цаг"
     if context=="Key": nearby.text="Түгжээ тайлах" if w.journey.locked() else "Машин түгжих"
     if context=="Milk run": nearby.text="Сүү хүргэх" if w.journey.delivery else "Сүү авах  •  ₮2500"
@@ -488,6 +517,9 @@ func refresh() -> void:
     if w.journey.relief!="" and w.notice_time<=0: route.text="80 кг  •  Цэс → Ажил → Ачаа хүргэх"
     if w.journey.mode=="free" and w.notice_time<=0: route.text="Free Mode   •   ∞"
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
+    if w.ikhtamir and w.notice_time<=0:
+        route.show()
+        route.text=w.ikhtamir.hint()
     if not walking and w.notice_time<=0:
         if car.transmission.flat>=0 and w.career.data.model!=5:
             var corner:String=["FL","FR","RL","RR"][car.transmission.flat]

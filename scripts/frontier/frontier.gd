@@ -31,6 +31,8 @@ func _ready() -> void:
     map.mouse_filter = Control.MOUSE_FILTER_IGNORE
     career.priced_start=get_tree().get_meta("nomad_slot","")=="career"
     career.place_homestead()
+    if get_tree().get_meta("showroom_launch",{}).get("kind","")=="ikhtamir":
+        career.SITES.Plot=preload("res://scripts/steppe/ikhtamir.gd").CAMP
     build_town()
     add_child(effects)
     effects.setup(self)

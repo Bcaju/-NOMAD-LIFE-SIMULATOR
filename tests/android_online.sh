@@ -24,8 +24,13 @@ timeout 90 adb wait-for-device
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 # The launcher may enforce portrait independently of the game activity.
+adb shell wm set-ignore-orientation-request true
 adb shell settings put system accelerometer_rotation 0
-adb shell settings put system user_rotation 1
+adb shell settings put system user_rotation 0
+adb shell wm user-rotation lock 0
+adb shell wm size 1920x1080
+adb shell am get-config
+timeout 20 bash -c 'until adb shell am get-config | grep -q -- "-land-"; do sleep 1; done'
 adb shell am get-config
 adb reverse tcp:18765 tcp:18765
 adb install -g "$tmp/roomtest.apk"

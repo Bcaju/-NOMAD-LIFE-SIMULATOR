@@ -196,6 +196,7 @@ func vehicle_action(action: String) -> void:
 
 var profile_path:="user://vehicle_save.cfg"
 var allow_save:=true
+var allow_load:=true
 
 func save_vehicle(path := "") -> void:
     if not allow_save: return
@@ -210,6 +211,7 @@ func save_vehicle(path := "") -> void:
         push_warning("Vehicle save failed")
 
 func load_vehicle(path := "") -> void:
+    if not allow_load: return
     if path=="": path=profile_path
     if linear_velocity.length() > 0.5 or motor.running:
         return

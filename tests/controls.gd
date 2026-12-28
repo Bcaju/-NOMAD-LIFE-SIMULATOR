@@ -585,6 +585,13 @@ func _ready() -> void:
     await capture("08-navigation")
     nav.browse.pressed.emit()
     var atlas=nav.atlas
+    atlas.prepare_border()
+    check(Geometry2D.triangulate_polygon(atlas.border).size()==3*(atlas.border.size()-2) and atlas.relief_uv.size()==atlas.border.size(),"national relief uses triangulated country border")
+    var inside_count:=0
+    for province_key in atlas.DATA:
+        for settlement in atlas.DATA[province_key][1]:
+            if Geometry2D.is_point_in_polygon(atlas.locate(settlement),atlas.border): inside_count+=1
+    check(inside_count==339 and not Geometry2D.is_point_in_polygon(Vector2(-8000,-3900),atlas.border),"country outline includes all settlements and excludes texture corners")
     var total:=0
     for i in atlas.province.item_count:
         atlas.change_region(i)

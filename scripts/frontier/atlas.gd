@@ -9,6 +9,8 @@ var info:=Label.new()
 var host
 var chart:=Control.new()
 var relief:ImageTexture
+var border:=PackedVector2Array()
+var relief_uv:=PackedVector2Array()
 var markers:={}
 var lines:={}
 var selected:Array
@@ -259,16 +261,22 @@ func plot() -> void:
     var mid:=chart.size*0.5-center*k
     var area:=Rect2(Vector2.ZERO,chart.size)
     markers.clear()
+    prepare_border()
     if not relief:
         relief=ImageTexture.create_from_image(preload("res://scripts/world/geography.gd").decode(preload("res://scripts/world/overview.gd").PNG))
-    var span:=Vector2(16384,8192)*k
-    chart.draw_texture_rect(relief,Rect2(mid-span*0.5,span),false)
+    chart.draw_set_transform(mid,0,Vector2.ONE*k)
+    chart.draw_colored_polygon(border,Color.WHITE,relief_uv,relief)
+    chart.draw_set_transform(Vector2.ZERO)
     if magnification>=8: host.draw_local(chart,mid,k)
     preload("res://scripts/world/soum_roads.gd").draw(chart,mid,k,Color("#e9bc7f99"),1.2)
     for region in lines:
         var points:=PackedVector2Array()
         for p in lines[region]: points.append(mid+p*k)
         chart.draw_polyline(points,SKY if region==province.text else Color("#456785"),2 if region==province.text else 1,true)
+    var rim:=PackedVector2Array()
+    for point_on_border in border: rim.append(mid+point_on_border*k)
+    rim.append(rim[0])
+    chart.draw_polyline(rim,Color("#a3d8dd"),2.2,true)
     var i:=0
     for region in DATA:
         var j:=0
@@ -460,3 +468,23 @@ func external_url(id:int) -> String:
         3: return base+"@?api=1&map_action=map&center="+query+"&zoom=14&basemap=satellite"
         4: return base+"@?api=1&map_action=map&center="+query+"&zoom=13&layer=traffic"
         _: return maps_url()
+
+# The atlas projection stays fixed. Only the relief texture is cut to the
+# country's outline, so GPS, roads and hit targets keep the same coordinates.
+func prepare_border() -> void:
+    if not border.is_empty(): return
+    var pending:=lines.values()
+    border=pending.pop_front()
+    while not pending.is_empty():
+        var before:=pending.size()
+        for index in range(before-1,-1,-1):
+            var parts:=Geometry2D.merge_polygons(border,pending[index])
+            var exteriors:=parts.filter(func(ring):return not Geometry2D.is_polygon_clockwise(ring))
+            if exteriors.size()==1:
+                border=exteriors[0]
+                pending.remove_at(index)
+        if pending.size()==before:
+            push_error("Disconnected Mongolia atlas boundary")
+            break
+    for p in border:
+        relief_uv.append(Vector2(0.5,0.5)+p/Vector2(16384,8192))

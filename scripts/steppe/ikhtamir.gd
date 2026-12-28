@@ -6,6 +6,7 @@ const FORD:=Vector2(-348.3,90)
 enum Stage { PUMP, EAST, WATER, WEST, HOME, DONE }
 var stage:=Stage.PUMP
 var previous:Vector2
+var driven:=0.0
 var w
 
 func _init(world) -> void:
@@ -18,7 +19,8 @@ func _init(world) -> void:
     w.household.s.Barn=true
     var car=w.vehicle
     car.position=w.ground(w.career.SITES.Town)+Vector3.UP*0.75
-    car.rotation.y=car.position.direction_to(w.ground(w.career.SITES.Fuel)).signed_angle_to(Vector3.BACK,Vector3.DOWN)
+    var direction:Vector2=w.career.SITES.Fuel-w.career.SITES.Town
+    car.rotation.y=atan2(direction.x,direction.y)
     car.condition.fuel=12.0
     previous=position()
     guide()
@@ -53,25 +55,37 @@ func guide() -> void:
         return
     var key:String=["Fuel","Ford","Ford","Ford","Plot"][stage]
     if key=="Ford":
-        w.career.SITES.Ford=FORD+Vector2([0,12,0,-12][stage],0)
+        w.career.SITES.Ford=destination()
     w.career.target=key
     w.gps=true
     w.map.title=key
     w.map.destination=w.career.SITES[key]
     w.map.queue_redraw()
 
+func destination() -> Vector2:
+    if stage==Stage.PUMP: return w.career.SITES.Fuel
+    if stage>=Stage.HOME: return CAMP
+    return FORD+Vector2([0,12,0,-12][stage],0)
+
 func hint() -> String:
     if w.career.data.model!=1: return "LC 80"
+    var unit:="м" if w.language=="mn" else "m"
+    if stage==Stage.DONE:
+        return ("Аялал дууслаа" if w.language=="mn" else "Trip complete")+" • %d %s"%[roundi(driven),unit]
+    var remaining:=position().distance_to(destination())
+    var suffix:=" • %d %s"%[ceili(remaining),unit]
     if w.language=="mn":
-        return ["ШТС • 20 л авах","Гарам • Зүүн эрэг","Гол гатлах","Баруун эрэг","Айлд очиж зогсох","Аялал дууслаа"][stage]
-    return ["Fuel • Buy 20 L","Ford • East bank","Cross the river","West bank","Park at camp","Trip complete"][stage]
+        return ["ШТС • 20 л авах","Гарам • Зүүн эрэг","Гол гатлах","Баруун эрэг","Айлд очиж зогсох"][stage]+suffix
+    return ["Fuel • Buy 20 L","Ford • East bank","Cross the river","West bank","Park at camp"][stage]+suffix
 
 func tick() -> void:
     if stage==Stage.DONE: return
     var p:=position()
     var old:=stage
     var driving:bool=not w.rider.walking and w.career.data.model==1
-    if stage in [Stage.WATER,Stage.WEST] and (not driving or p.distance_to(previous)>10 or absf(p.y-FORD.y)>10):
+    var distance:=p.distance_to(previous)
+    if driving and distance<=10: driven+=distance
+    if stage in [Stage.WATER,Stage.WEST] and (not driving or distance>10 or absf(p.y-FORD.y)>10):
         stage=Stage.EAST
     previous=p
     if not driving:

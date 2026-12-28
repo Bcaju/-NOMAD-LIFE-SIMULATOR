@@ -9,9 +9,37 @@ var trip_km := 0.0
 var used_liters := 0.0
 var trip_model := -1
 
+# Gameplay calibration in fleet order, not manufacturer wading ratings.
+const INTAKE := [0.58,0.70,0.63,0.29,0.31,0.33,0.46]
+var ingress := 0.0
+var water_stall := false
+
+func tick_ford(delta:float,depth:float,speed_ms:float,running:bool) -> void:
+    if delta<=0: return
+    var limit:float=INTAKE[trip_model] if trip_model>=0 and trip_model<INTAKE.size() else INTAKE[0]
+    var wave:=minf(depth*0.55,0.21*smoothstep(1.5,10.0,speed_ms))
+    var excess:=depth+wave-limit
+    if excess<=0 and (not water_stall or depth<=0.05):
+        ingress=move_toward(ingress,0.0,delta*0.25)
+        if ingress<=0: water_stall=false
+    elif running and not water_stall:
+        ingress=minf(1.0,ingress+delta*minf(2.0,excess*6.0))
+        if ingress>=1:
+            water_stall=true
+            health=maxf(0.0,health-5.0)
+
+func ford_status(depth:float) -> String:
+    if water_stall:
+        if depth>0.05: return "Мотор ус авлаа · Цэс → Босгох"
+        return "Хатаж байна · %d с" % ceili(ingress*4.0)
+    if ingress>0: return "Ус авах эрсдэл · %d%%" % ceili(ingress*100)
+    return "Усны гүн  %.2f м" % depth if depth>0.05 else ""
+
 func select_model(index:int) -> void:
     if index==trip_model: return
     trip_model=index
+    ingress=0.0
+    water_stall=false
     trip_km=0.0
     used_liters=0.0
 
@@ -41,7 +69,7 @@ func tick(delta: float, running: bool, throttle: float, rpm: float, speed_kmh: f
         temperature = move_toward(temperature, 20.0, delta * 0.15)
 
 func can_run() -> bool:
-    return fuel > 0.0 and health > 0.0
+    return fuel > 0.0 and health > 0.0 and not water_stall
 
 func refuel(liters: float) -> void:
     fuel = clampf(fuel + maxf(liters, 0.0), 0.0, CAPACITY)

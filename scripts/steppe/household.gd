@@ -7,7 +7,7 @@ const EVENTS := ["Tsagaan Sar","Flood","Clear","Naadam","Drought","Fire","Clear"
 const COST := {"Fence":600,"Barn":1200,"House":3000,"Garage+":2500,"Solar":1600,"Chair":300,"Bankhar":800,"Deel":500,"Boots":300,"Hat":200}
 const SAT_DEFAULTS:={"kit":false,"mount":0,"sat_model":-1,"until":0,"switched":false,"auto_power":100.0}
 const DOG_NAMES := ["Банхар","Асар","Хүдэр","Галтар","Шарик"]
-const ESTATE := {"station_day":-1,"freight_day":-1,"covered":false,"dog_name":0,"dog_meal":-1,"lamp":false}
+const ESTATE := {"winter_feed":-1,"spring":-1,"lamb":-1,"station_day":-1,"freight_day":-1,"covered":false,"dog_name":0,"dog_meal":-1,"lamp":false}
 var s := {"hunger":100.0,"water":100.0,"warmth":100.0,"wood":2,"hay":2,
     "milk":0,"wool":0,"female":false,"plate":2026,"paint":0,"trailer":false,
     "heat":0.0,"milk_day":-1,"wool_day":-1,"work_day":-1,"daily":-1,"badge":0,
@@ -115,7 +115,26 @@ func restore(config: ConfigFile) -> void:
     race_end = 0.0
     inside = false
 
+# A winter feed at the homestead qualifies the flock for one spring birth.
+# Share the daily birth guard with Career.Breed to prevent double counting.
+func spring_lamb() -> bool:
+    var today:=day()
+    var year:=floori(today/12.0)
+    if today%12 not in [1,2] or year<=s.spring or year==0: return false
+    if s.winter_feed not in [year*12-3,year*12-2,year*12-1]: return false
+    if life.herd>=10 or life.stage!=0 or career.data.birth==today: return false
+    s.spring=year
+    s.lamb=life.herd
+    career.data.birth=today
+    life.herd+=1
+    return true
+
 func tick(dt: float) -> void:
+    if spring_lamb():
+        world.sheep[s.lamb].position=world.sheep[1].position+Vector3.RIGHT*0.75
+        world.tell("Хурга гарлаа · Сүрэг %d"%life.herd)
+    if s.lamb>=0 and (s.lamb>=life.herd or day()>=s.spring*12+4):
+        s.lamb=-1
     var rider = world.rider
     var v = world.vehicle
     var cold := event() in ["Dzud","Blizzard"]
@@ -177,7 +196,7 @@ func act(key: String) -> String:
     if key=="Workshop":
         if not in_workshop(): return "Хувийн гараашдаа машинаа оруулна уу"
         if v.motor.running or world.actor_speed()>0.5: return "Зогсоод хөдөлгүүрээ унтраана уу"
-        if v.condition.health>=100 and not career.data.flat and s.wear<=0 and v.transmission.damage<=0 and v.transmission.wear<=0 and is_equal_approx(v.transmission.pressure,2.2):
+        if v.condition.health>=100 and not career.data.flat and v.transmission.spare and s.wear<=0 and v.transmission.damage<=0 and v.transmission.wear<=0 and is_equal_approx(v.transmission.pressure,2.2):
             return "Засвар шаардлагагүй"
         if not career.pay(500): return "₮500 хэрэгтэй"
         v.condition.repair()
@@ -186,7 +205,8 @@ func act(key: String) -> String:
         career.data.flat=false
         career.apply_car()
         return "Засвар дууслаа"
-    if key in ["Door","Hood","Boot","Paint","Plate","Trailer","Parts","Suspension"]:
+    if key=="Passenger" and career.data.model not in [1,3,4]: return ""
+    if key in ["Door","Passenger","Hood","Boot","Paint","Plate","Trailer","Parts","Suspension"]:
         if rider.walking or world.actor_speed() > 0.5 or career.data.model == 5: return "Stop in car"
         sync_fittings()
         match key:
@@ -289,6 +309,7 @@ func act(key: String) -> String:
             if s.hay <= 0 or not at("Ger") or s.fed == day(): return "Need hay at ger • once/day"
             s.hay -= 1
             s.fed = day()
+            if day()%12>=9: s.winter_feed=day()
         "Wood":
             if not at("Forest") or event() == "Fire": return "Forest • avoid fire"
             s.wood = mini(20,s.wood+1)

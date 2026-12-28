@@ -3,6 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec3 paint : source_color = vec3(0.82,0.74,0.61);
 uniform float impact = 0.0;
 uniform float compression = 0.0;
+uniform float snow = 0.0;
 uniform float dirt = 0.0;
 uniform float lamps = 0.0;
 uniform float braking = 0.0;
@@ -43,7 +44,7 @@ void fragment(){
     vec3 glow=vec3(0.);
     if (id==1){
         base=paint*(.88+.12*smoothstep(.04,.72,local.y));
-        glow=sky*(.055+edge*.24);
+        glow=sky*(.095+edge*.32) + vec3(.095)*pow(max(0.,1.-abs(r.y-.31)),24.);
         rough=.21;
         METALLIC=.22;
     } else if (id==2){
@@ -64,8 +65,8 @@ void fragment(){
         if(id==8){strength=turn_right;}
         float rib=.85+.15*cos(local.x*360.);
         if (id==4 || id==5) {
-            base=vec3(.35,.28,.19);
-            glow=(id==4 ? vec3(1.,.68,.315) : vec3(1.,.47,.105))*(.10+strength*1.03)*rib;
+            base=vec3(.62,.66,.69);
+            glow=sky*.32 + vec3(.16,.18,.21)*rib + (id==4 ? vec3(1.,.68,.315) : vec3(1.,.47,.105))*(.015+strength*1.03)*rib;
         } else {
             base=id==6 ? vec3(.52,.017,.006) : vec3(.83,.25,.016);
             glow=base*(.2+strength*.96)*rib;
@@ -81,6 +82,11 @@ void fragment(){
         mud+=smoothstep(.92,1.,band)*dirt*max(.0,.75-local.y);
         base=mix(base,vec3(.215,.129,.066),clamp(mud,0.,1.));
         glow*=1.-coverage*.6;
+    }
+    if(id<4 && snow>0.0){
+        float frost=smoothstep(.35,.94,wn.y)*snow*(.8+.2*grain(floor(local.xz*60.)));
+        base=mix(base,vec3(.85,.91,.98),frost);
+        rough=mix(rough,.93,frost);
     }
     ALBEDO=base;
     ROUGHNESS=rough;

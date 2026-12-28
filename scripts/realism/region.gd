@@ -141,6 +141,12 @@ func update(dt: float) -> void:
     wetness = move_toward(wetness,1.0 if raining else 0.0,elapsed*(0.25 if raining else 0.035))
     w.terrain.material.set_shader_parameter("rain",0.0 if low else wetness)
     w.vehicle.road_snow = clampf(d.snow,0,1)
+    var frost:float=clampf(-w.household.temperature(w.household.day())/8.0,0,1)
+    var ice_target:float=frost*maxf(wetness,w.vehicle.road_snow*0.78)
+    w.vehicle.road_ice=move_toward(w.vehicle.road_ice,ice_target,elapsed*(0.09 if frost>0 else 0.17))
+    w.terrain.material.set_shader_parameter("ice",w.vehicle.road_ice)
+    var hole:Vector2=w.vehicle.ice_hole
+    w.terrain.material.set_shader_parameter("ice_hole",hole if hole.is_finite() else Vector2(30000,30000))
     w.vehicle.road_wet = wetness
     w.terrain.material.set_shader_parameter("snow",d.snow)
     face.scale.x = 0.8+d.face*0.2

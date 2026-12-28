@@ -1,4 +1,5 @@
 extends RefCounted
+const Geo=preload("res://scripts/world/geography.gd")
 
 const NAMES := ["DIRT", "GRASS", "ROCK", "SAND", "MUD"]
 const GRIP := [1.0, 0.78, 0.94, 0.55, 0.38]
@@ -13,7 +14,7 @@ static func yard(x:float,z:float) -> bool:
     return absf(x-20)<=19 and z>=-114 and z<=-58
 
 static func paved(x:float,z:float) -> bool:
-    return yard(x,z) or (z< -100 and absf(x-sin(z*0.005)*40-sin(z*0.012)*12)<3.1) or (x>=-26 and x<=1 and absf(z+76)<3)
+    return Geo.playable(x,z)==127 or yard(x,z) or (z< -100 and absf(x-sin(z*0.005)*40-sin(z*0.012)*12)<3.1) or (x>=-26 and x<=1 and absf(z+76)<3)
 
 static func classify(x: float, z: float) -> int:
     if road_distance(x, z) <= 3.0 or paved(x,z):
@@ -29,6 +30,7 @@ static func classify(x: float, z: float) -> int:
 
 
 static func water_depth(point: Vector3) -> float:
+    if Geo.playable(point.x,point.z)==255: return 0.38
     if absf(point.z)<=400 and absf(point.x+360-12*sin(point.z*0.015))<=4:
         return maxf(0.0,-3.8-point.y)
     if Vector2(point.x+120,point.z-220).length_squared()<=900:

@@ -19,9 +19,18 @@ sed -i '/"Godot cloud round trip"/r tests/return_test.gd.inc' roomtest.gd
 godot --headless --editor --quit
 godot --headless --export-debug Android "$tmp/roomtest.apk"
 timeout 90 adb wait-for-device
+# Settle the disposable portrait AVD in landscape before Godot initializes.
+# Activity recreation during engine startup can terminate the first renderer.
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+# The launcher may enforce portrait independently of the game activity.
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+adb shell am get-config
 adb reverse tcp:18765 tcp:18765
 adb install -g "$tmp/roomtest.apk"
-adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
+adb logcat -c
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg"
 for attempt in {1..90}; do
     adb logcat -d -s godot Godot AndroidRuntime >"$tmp/log"
     if grep -q NOMAD_ANDROID_ROOM_PASS "$tmp/log"; then

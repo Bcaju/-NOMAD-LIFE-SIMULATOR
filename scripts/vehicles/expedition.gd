@@ -121,18 +121,18 @@ func build(vehicle,world) -> void:
     begin()
     chassis()
     nose()
-    rack()
     rear()
     finish(self,"Shell")
-    for key in ["Door","Boot","Hood"]:
+    for key in ["Door","Passenger","Boot","Hood"]:
         var pivot:=Node3D.new()
         pivot.name=key
-        pivot.position={"Door":Vector3(0.957,0.6,0.956),"Boot":Vector3(0,1.372,-2.115),"Hood":Vector3(0,0.803,1.09)}[key]
+        pivot.position={"Passenger":Vector3(-0.957,0.6,0.956),"Door":Vector3(0.957,0.6,0.956),"Boot":Vector3(0,1.372,-2.115),"Hood":Vector3(0,0.803,1.09)}[key]
         panels[key]=pivot
         add_child(pivot)
         begin()
         match key:
             "Door": door(1)
+            "Passenger": door(-1)
             "Boot": hatch()
             "Hood": bonnet()
         finish(pivot,"Panel",pivot.position)
@@ -150,12 +150,6 @@ func build(vehicle,world) -> void:
         car.get_node(key).add_child(copy)
         if key.ends_with("Right"): copy.rotation.y=PI
         wheels.append(copy)
-    var spare:=MeshInstance3D.new()
-    spare.mesh=first.mesh
-    spare.material_override=shader
-    spare.rotation.z=-PI/2
-    spare.position=Vector3(-0.346,1.715,0.047)
-    add_child(spare)
     var plane:=PlaneMesh.new()
     plane.size=Vector2(3,6)
     contact.mesh=plane
@@ -230,7 +224,6 @@ func chassis() -> void:
         for z in [-1.112,-0.115]:
             box(Vector3(s*0.906,1.048,z),Vector3(0.064,0.615,0.086),INK,0,Basis(Z,s*0.14))
         box(Vector3(s*0.925,1.053,-1.788),Vector3(0.042,0.526,0.027),RUBBER,0,Basis(Z,s*0.14))
-        if i<0: door(i)
         belt(i,-2.206,-1.117)
         belt(i,-1.105,-0.123)
         belt(i,0.862,2.177)
@@ -272,8 +265,6 @@ func chassis() -> void:
         box(Vector3(side*0.981,0.192,-0.048),Vector3(0.014,0.025,1.574),RUBBER)
         box(Vector3(side*0.859,0.765,-0.44),Vector3(0.066,0.019,2.412),RUBBER)
     # Raised intake on the passenger A pillar.
-    pipe([Vector3(-0.971,0.561,1.525),Vector3(-1.013,0.681,1.357),Vector3(-0.964,0.899,1.072),Vector3(-0.908,1.364,0.762),Vector3(-0.901,1.499,0.759)],0.061,RUBBER)
-    soft(Vector3(-0.906,1.521,0.786),Vector3(0.155,0.16,0.221),0.036,INK)
     for j in 4: box(Vector3(-0.906,1.477+j*0.028,0.901),Vector3(0.131,0.011,0.012),EDGE)
 
 func belt(s:int,a:float,b:float) -> void:
@@ -290,6 +281,14 @@ func handle(s:int,z:float) -> void:
     soft(Vector3(s*0.993,0.591,z),Vector3(0.183,0.067,0.02),0.023,INK,0,Basis(Y,PI/2))
     box(Vector3(s*1.009,0.605,z),Vector3(0.019,0.024,0.142),EDGE,CHROME)
 
+func mirror_cap(center:Vector3,dims:Vector3,tint:Color,channel:int) -> void:
+    var cap=preload("res://scripts/vehicles/mirror_cap.gd")
+    for i in range(0,cap.INDEX.size(),3):
+        var a:Vector3=center+cap.POINTS[cap.INDEX[i]]*dims
+        var b:Vector3=center+cap.POINTS[cap.INDEX[i+1]]*dims
+        var c:Vector3=center+cap.POINTS[cap.INDEX[i+2]]*dims
+        face(a,b,c,a,(a+b+c)/3-center,tint,channel)
+
 func door(s:int) -> void:
     belt(s,-0.109,0.853)
     box(Vector3(s*0.932,0.096,0.372),Vector3(0.108,0.426,0.952),Color.WHITE,BODY)
@@ -297,10 +296,14 @@ func door(s:int) -> void:
     for z in [-0.114,0.857]:
         box(Vector3(s*0.974,0.301,z),Vector3(0.021,0.781,0.009),INK)
     handle(s,0.037)
+    # Inner door card, padded armrest and recessed chrome pull.
+    box(Vector3(s*0.866,0.389,0.37),Vector3(0.043,0.582,0.924),INK)
+    box(Vector3(s*0.828,0.439,0.36),Vector3(0.087,0.063,0.46),Color("#574b41"))
+    box(Vector3(s*0.836,0.589,0.59),Vector3(0.026,0.033,0.132),SILVER,CHROME)
     face(Vector3(s*0.943,0.748,-0.091),Vector3(s*0.852,1.348,-0.091),Vector3(s*0.851,1.348,0.73),Vector3(s*0.944,0.748,1.139),X*s,INK)
     face(Vector3(s*0.954,0.78,-0.048),Vector3(s*0.868,1.301,-0.048),Vector3(s*0.868,1.301,0.693),Vector3(s*0.954,0.78,1.046),X*s,INK,WINDOW)
     tube(Vector3(s*0.94,0.813,0.876),Vector3(s*1.134,0.894,0.853),0.037,INK)
-    soft(Vector3(s*1.142,0.966,0.851),Vector3(0.257,0.174,0.126),0.04,RUBBER)
+    mirror_cap(Vector3(s*1.142,0.966,0.851),Vector3(0.257,0.174,0.126),SILVER,CHROME)
     soft(Vector3(s*1.142,0.968,0.785),Vector3(0.23,0.144,0.012),0.034,SILVER,CHROME)
 
 func bonnet() -> void:
@@ -323,8 +326,6 @@ func nose() -> void:
     # Recessed grille, stacked glass optics and parking indicators.
     for s in [-1,1]:
         soft(Vector3(s*0.841,0.64,1.681),Vector3(0.292,0.166,1.034),0.066,Color.WHITE,BODY)
-        tube(Vector3(s*0.389,0.179,2.448),Vector3(s*0.389,0.512,2.437),0.022,STEEL)
-    tube(Vector3(-0.389,0.512,2.437),Vector3(0.389,0.512,2.437),0.022,STEEL)
     soft(Vector3(0,0.426,2.153),Vector3(1.948,0.537,0.161),0.086,Color.WHITE,BODY)
     soft(Vector3(0,0.491,2.243),Vector3(1.087,0.395,0.065),0.057,SILVER,CHROME)
     soft(Vector3(0,0.491,2.273),Vector3(1.038,0.35,0.058),0.038,INK)
@@ -338,7 +339,7 @@ func nose() -> void:
     oval(badge+Z*0.004,Z,0.026,0.062,0.006,SILVER,CHROME)
     oval(badge+Y*0.026+Z*0.006,Z,0.077,0.026,0.006,SILVER,CHROME)
     box(Vector3(0,0.441,1.572),Vector3(1.49,0.334,1.02),INK)
-    soft(Vector3(0,0.111,2.27),Vector3(2.092,0.291,0.252),0.057,RUBBER)
+    soft(Vector3(0,0.111,2.27),Vector3(2.092,0.291,0.252),0.057,EDGE)
     soft(Vector3(0,0.09,2.4),Vector3(0.937,0.246,0.053),0.034,INK)
     box(Vector3(0,-0.077,2.307),Vector3(1.13,0.122,0.106),STEEL)
     for i in 6: box(Vector3((i-2.5)*0.151,-0.076,2.367),Vector3(0.094,0.054,0.014),INK)
@@ -354,52 +355,10 @@ func nose() -> void:
         soft(p+Vector3(s*0.049,-0.187,0.038),Vector3(0.213,0.069,0.018),0.014,Color("#dd6819"),7 if s<0 else 8)
         box(p+Vector3(-s*0.105,-0.188,0.038),Vector3(0.092,0.062,0.019),SILVER,CHROME)
         box(Vector3(s*0.995,0.593,1.401),Vector3(0.02,0.048,0.118),Color.DARK_ORANGE)
-        # Steel bumper wings and two caged, warm round driving lights.
-        pipe([Vector3(s*0.395,0.258,2.423),Vector3(s*0.884,0.258,2.417),Vector3(s*1.043,0.258,2.29),Vector3(s*1.043,0.258,1.904)],0.032,STEEL)
-        pipe([Vector3(s*0.439,0.011,2.443),Vector3(s*0.453,0.315,2.44),Vector3(s*0.395,0.416,2.421),Vector3(0,0.416,2.421)],0.029,RUBBER)
-        var lamp:=Vector3(s*0.308,0.308,2.477)
-        tube(lamp-Z*0.09,lamp,0.136,INK,0,32)
-        tube(lamp,lamp+Z*0.016,0.116,Color("#ffbb55"),FOG,32)
-        oval(lamp+Z*0.025,Z,0.123,0.123,0.008,EDGE,0,32)
-        for k in range(-2,3):
-            var offset:=k*0.043
-            var span:=sqrt(0.118*0.118-offset*offset)
-            box(lamp+Vector3(offset,0,0.029),Vector3(0.009,span*2,0.011),INK)
-            if k%2==0: box(lamp+Vector3(0,offset,0.032),Vector3(span*2,0.009,0.01),INK)
-        for k in 3:
-            var q:=Vector3(s*(0.57+0.153*k),0.124,2.405)
-            tube(q,q+Z*0.009,0.016,SILVER,CHROME,6)
-    soft(Vector3(0,0.071,2.449),Vector3(0.388,0.094,0.042),0.023,EDGE)
-    box(Vector3(0,0.073,2.479),Vector3(0.276,0.035,0.024),INK)
-    oval(Vector3(0.104,0.046,2.505),Z,0.028,0.051,0.012,Color.FIREBRICK)
-
-func rack() -> void:
-    for s in [-1,1]:
-        for z in [-1.743,-0.791,0.386]:
-            box(Vector3(s*0.783,1.46,z),Vector3(0.087,0.158,0.11),INK)
-        for y in [1.526,1.694]:
-            pipe([Vector3(s*0.781,y,-1.926),Vector3(s*0.781,y,0.462),Vector3(s*0.713,y,0.539),Vector3(0,y,0.539)],0.022,INK)
-        for i in 9:
-            var z:float=-1.916+i*0.293
-            box(Vector3(s*0.781,1.61,z),Vector3(0.032,0.168,0.026),STEEL)
-        box(Vector3(s*0.795,1.496,0.228),Vector3(0.054,0.106,0.084),RUBBER)
-    for i in 11: box(Vector3(0,1.52,-1.913+0.239*i),Vector3(1.574,0.037,0.07),STEEL)
-    for y in [1.53,1.69]: tube(Vector3(-0.786,y,-1.925),Vector3(0.786,y,-1.925),0.022,INK)
-    for j in 5: box(Vector3((j-2)*0.3,1.611,0.537),Vector3(0.025,0.159,0.03),INK)
-    # Two cases, rolled tent, canvas duffel and webbing. Spare fits in the front bay.
-    for i in 2:
-        var p:=Vector3(0.408,1.703,0.055-i*0.865)
-        soft(p,Vector3(0.571,0.295,0.719),0.043,Color("#888679") if i==0 else Color("#69533b"))
-        soft(p+Y*0.143,Vector3(0.589,0.055,0.733),0.019,STEEL)
-        for side in [-1,1]:
-            box(p+X*side*0.194+Z*0.369,Vector3(0.043,0.086,0.016),INK)
-            box(p+X*side*0.21+Y*0.176,Vector3(0.028,0.013,0.727),RUBBER)
-    soft(Vector3(-0.319,1.726,-0.921),Vector3(0.798,0.355,0.907),0.151,Color("#52634f"))
-    tube(Vector3(-0.587,1.73,-1.728),Vector3(0.634,1.73,-1.728),0.172,Color("#8a6336"),0,20)
-    for z in [-0.696,-1.178]:
-        pipe([Vector3(-0.734,1.54,z),Vector3(-0.727,1.79,z),Vector3(-0.622,1.909,z),Vector3(-0.035,1.909,z),Vector3(0.092,1.781,z),Vector3(0.095,1.55,z)],0.023,Color("#cb7637"))
-        box(Vector3(-0.736,1.765,z),Vector3(0.035,0.072,0.064),INK)
-    for x in [-0.424,0.394]: oval(Vector3(x,1.73,-1.728),X,0.18,0.18,0.022,INK)
+        box(p+Z*0.084,Vector3(0.015,0.204,0.012),INK)
+        for n in [-1,1]:
+            oval(p+X*n*0.078+Z*0.083,Z,0.064,0.074,0.006,SILVER,CHROME)
+    soft(Vector3(0,0.113,2.435),Vector3(0.442,0.162,0.026),0.013,SILVER)
 
 func rear() -> void:
     soft(Vector3(0,0.041,-2.207),Vector3(2.055,0.208,0.235),0.05,RUBBER)
@@ -421,6 +380,11 @@ func hatch() -> void:
     box(Vector3(0,0.639,-2.273),Vector3(1.377,0.109,0.042),RUBBER)
     box(Vector3(0,0.697,-2.29),Vector3(1.351,0.01,0.025),SILVER,CHROME)
     box(Vector3(0,0.45,-2.269),Vector3(0.532,0.163,0.037),INK)
+    for side in [-1,1]:
+        var x:float=side*0.57
+        soft(Vector3(x,1.359,-2.173),Vector3(0.133,0.052,0.075),0.014,RUBBER)
+        tube(Vector3(x-0.055,1.347,-2.217),Vector3(x+0.055,1.347,-2.217),0.013,EDGE,CHROME,8)
+        box(Vector3(side*0.164,0.532,-2.306),Vector3(0.084,0.022,0.044),SILVER,CHROME)
     box(Vector3(0,1.327,-2.2),Vector3(0.449,0.049,0.061),Color.MAROON,BRAKE)
 
 func tire() -> void:

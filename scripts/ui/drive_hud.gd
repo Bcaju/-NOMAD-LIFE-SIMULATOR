@@ -37,14 +37,14 @@ var can_index:=0
 var testing := -1
 var last_open := false
 const TITLES := {
-    "Trail":"Бартаат зам","Winch":"Татлага","Windows":"Цонх","Dome light":"Салоны гэрэл","Lock":"Түгжээ","Pressure +":"Даралт +","Pressure -":"Даралт −","Tow":"Чирэх",
+    "Spare":"Запас дугуй","Trail":"Бартаат зам","Winch":"Татлага","Windows":"Цонх","Dome light":"Салоны гэрэл","Lock":"Түгжээ","Pressure +":"Даралт +","Pressure -":"Даралт −","Tow":"Чирэх",
 
     "Cover":"Хучлага","Jump start":"Цэнэглэх","Garage+":"Гарааш","Workshop":"Засах ₮500","Estate":"Эдлэн","Fence":"Хашаа","Solar":"Нарны хавтан","Barn":"Амбаар","Lamp":"Гэрэл","Bankhar":"Банхар","Name dog":"Нэр солих","Feed dog":"Хооллох",
     "Pack":"Үүргэвч","Key":"Түлхүүр","Ride":"Мориор явах","Context":"Үйлдэл",
     "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
     "hand":"Гартаа авах","load":"Машинд ачих","store":"Амбаарт тавих","fill":"Дүүргэх","pour":"Машинд юүлэх","buy":"Сав авах",
     "Phone":"Утас",
-    "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Panels":"Тоноглол","Suspension":"Амортизатор","Trailer":"Чиргүүл","Repair":"Засвар","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"Нэмэлт","Settings":"Тохиргоо","Recover":"Босгох",
+    "Deel":"Дээл","Boots":"Гутал","Hat":"Малгай","High":"Холын гэрэл","Passenger":"Баруун хаалга","Panels":"Тоноглол","Suspension":"Амортизатор","Trailer":"Чиргүүл","Repair":"Засвар","Door":"Хаалга","Hood":"Капот","Boot":"Тээш","Wash":"Угаах","View":"Харагдац","Outfit":"Хувцас","Drive":"Машин","Garage":"Гарааш","World":"Амьдрал","V7":"Нэмэлт","Settings":"Тохиргоо","Recover":"Босгох",
     "Jobs":"Ажил","Close":"Хаах","Back":"Буцах","Trial":"Турших","Buy":"Худалдан авах",
     "Enter":"Суух","Exit":"Буух","Camera":"Камер","Menu":"Цэс","Run":"Гүйх","Jump":"Үсрэх","Horse":"Морь","Ger":"Гэр",
     "More":"Бусад","Controls":"Удирдлага","Drive mode":"Хөтлөгч","Job":"Ажил","Rest":"Амрах","Buy sheep":"Хонь авах","Herd":"Мал туух","Map":"Газрын зураг",
@@ -238,11 +238,13 @@ func show_page(page:String) -> void:
     if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
     if page=="Trail":
         keys=["Winch","Tow","Drive mode","Lock","Pressure -","Pressure +","Windows","Dome light","Wash","Back","Close"]
+        if w.career.data.model!=5: keys.insert(1,"Spare")
         sheet_title.text="%s   /   %s   •   %.1f bar   •   %s"%[title(page),car.drive_modes[car.drive_mode],car.transmission.pressure,"LOCK" if car.transmission.locked else "OPEN"]
     if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Trail","Back"]
     if page=="Panels":
         w.household.sync_fittings()
         keys=["Door","Hood","Boot","Paint","Plate","Trailer","Suspension","Repair","Cover","Jump start","Back"]
+        if w.career.data.model in [1,3,4]: keys.insert(1,"Passenger")
         if w.household.in_workshop(): keys[keys.find("Repair")]="Workshop"
         var mn:bool = w.language=="mn"
         var ride := ("Хатуу" if mn else "Firm") if w.household.firm else ("Зөөлөн" if mn else "Soft")
@@ -314,6 +316,19 @@ func perform(action:String) -> void:
         show_page(action)
         return
     sheet.hide()
+    if action=="Spare":
+        var mn:bool=w.language=="mn"
+        if car.transmission.flat<0:
+            w.tell("Дугуй бүтэн байна" if mn else "No flat tyre")
+        elif not car.transmission.spare:
+            w.tell("Засварын газраас запас авна уу" if mn else "Service needed for a new spare")
+        elif car.transmission.change_tyre(car.linear_velocity.length(),car.parking_brake,car.motor.running):
+            w.career.data.flat=false
+            w.tell("Запас дугуй тавилаа" if mn else "Spare fitted")
+        else:
+            w.tell("Зогсоод гар тоормос татаж, мотороо унтраа" if mn else "Stop, set handbrake and switch off engine")
+        refresh()
+        return
     if action in ["Winch","Windows","Dome light","Tow","Lock","Pressure +","Pressure -"]:
         match action:
             "Winch": recovery_line.toggle()
@@ -370,7 +385,9 @@ func perform(action:String) -> void:
             w.tell(action+" • "+title("Trial"))
     else:
         match action:
-            "Exit": w.choose("Exit / Enter")
+            "Exit":
+                if w.rider.seated: w.online.team_action(3)
+                else: w.choose("Exit / Enter")
             "Camera":
                 if w.rider.walking: w.rider.set_view(not w.rider.first_person)
                 else: car.get_node("Camera").next_mode()
@@ -387,7 +404,7 @@ func perform(action:String) -> void:
                 if not w.rider.walking: w.get_node("VehicleRecovery").recover_vehicle()
             "Parcel": w.use("Parcel")
             "Garage+","Workshop","Cover","Jump start","Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog": w.choose(action)
-            "Door","Hood","Boot","Paint","Plate","Wash","Suspension","Trailer","Repair": w.choose(action)
+            "Door","Passenger","Hood","Boot","Paint","Plate","Wash","Suspension","Trailer","Repair": w.choose(action)
             "World": w.choose("Menu")
             "Map": w.choose("GPS")
             "Buy":
@@ -430,17 +447,17 @@ func refresh() -> void:
     w.map.visible = w.map.expanded or not last_open and not w.household.inside
     mobile.blocked = last_open or walking
     if mobile.blocked: mobile.clear_controls()
-    w.rider.locked = last_open or w.household.inside
+    w.rider.locked = last_open or w.household.inside or w.rider.seated
     w.rider.joystick.visible = walking and not w.rider.locked
     car.get_node("HUD").hide()
     car.actions.hide()
     car.get_node("Camera").camera_button.hide()
     w.layer.get_node("WalkActions").hide()
-    camera.visible = not w.household.inside
+    camera.visible = not w.household.inside and not w.rider.seated
     camera.text = ("3P" if w.rider.first_person else "1P") if walking else ""
-    enter.text = title("Enter" if walking else "Exit")
+    enter.text = title("Enter" if walking and not w.rider.seated else "Exit")
     var context:String=w.journey.context()
-    nearby.visible=context!="" and w.actor_speed()<0.55 and (walking or context=="Supplies") and not w.household.inside
+    nearby.visible=not w.rider.seated and context!="" and w.actor_speed()<0.55 and (walking or context=="Supplies") and not w.household.inside
     nearby.text=title(context)
     if context=="Ride": nearby.text="Сум руу • 2 цаг" if w.household.near("Plot",32) else "Гэр рүү • 2 цаг"
     if context=="Key": nearby.text="Түгжээ тайлах" if w.journey.locked() else "Машин түгжих"
@@ -469,10 +486,20 @@ func refresh() -> void:
     if w.journey.mode=="career" and not w.journey.owns_car() and w.notice_time<=0: route.text="₮%d   •   Цэс → Гарааш"%w.life.cash
     if w.journey.delivery and w.notice_time<=0: route.text="Сум → Цэс → Ажил → Сүү хүргэх"
     if w.journey.relief!="" and w.notice_time<=0: route.text="80 кг  •  Цэс → Ажил → Ачаа хүргэх"
-    if not walking and w.vehicle.water_depth>0.05 and w.notice_time<=0: route.text="Усны гүн  %.2f м"%w.vehicle.water_depth
     if w.journey.mode=="free" and w.notice_time<=0: route.text="Free Mode   •   ∞"
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
     if not walking and w.notice_time<=0:
+        if car.transmission.flat>=0 and w.career.data.model!=5:
+            var corner:String=["FL","FR","RL","RR"][car.transmission.flat]
+            route.text=corner+" · "+title("Trail")+" → "+title("Spare")
+            route.show()
+        var ford:String=car.condition.ford_status(car.water_depth)
+        if car.ice_support:
+            route.text="Мөс · Ачаалал %d%%"%roundi(car.ice_stress*100)
+            route.show()
+        elif ford!="":
+            route.text=ford
+            route.show()
         if recovery_line.remaining>0:
             route.text="%s   •   %.1f s"%[title("Winch"),recovery_line.remaining]
             route.show()

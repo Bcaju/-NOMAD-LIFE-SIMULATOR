@@ -47,6 +47,7 @@ func update_bog(dt:float, soft:bool, spinning:bool, assisted:bool) -> void:
 func _physics_process(dt:float) -> void:
     var state = world.household.s
     var speed:float = car.linear_velocity.length()
+    car.sinkage=0.0 if remaining>0 else (1.0 if state.stuck else bog)
     var soft:bool = car.surface_name=="MUD" or (car.road_snow>0.65 and car.surface_name in ["GRASS","SAND","ROCK"])
     if remaining <= 0:
         var slip:float = car.ground_slip(speed).y

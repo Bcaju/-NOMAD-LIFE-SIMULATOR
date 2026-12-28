@@ -106,4 +106,18 @@ func _ready() -> void:
     h.s.Solar=false
     h.tick(1)
     check(not h.s.lamp and h.s.power==0,"battery cutoff")
+    w.life.clock=13*240
+    w.life.stage=0
+    w.life.herd=3
+    check(not h.spring_lamb(),"unfed winter gives no bonus")
+    w.life.clock=10*240
+    v.position=w.ground(w.career.SITES.Ger)
+    h.s.hay=3
+    h.act("Feed")
+    w.life.clock=13*240
+    check(h.spring_lamb() and w.life.herd==4 and h.s.lamb==3,"winter feed earns one spring lamb")
+    h.save(snapshot)
+    h.restore(snapshot)
+    w.life.clock=14*240
+    check(not h.spring_lamb() and w.life.herd==4,"spring guard survives reload")
     get_tree().quit(failures)

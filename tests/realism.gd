@@ -18,6 +18,47 @@ func _ready() -> void:
     fx.mark_tyre(0,Vector3(1000,0,0),Vector3.UP)
     check(fx.next_mark==9,"no tire trail across teleport")
     var v = w.vehicle
+    fx.mark_tyre(0,Vector3(1001,0,0),Vector3.UP,true)
+    check(fx.next_mark==10 and fx.tracks.multimesh.use_colors,"snow strip in shared pool")
+    var river:=Vector2(-5446,-694)
+    v.road_ice=0.55
+    v.condition.select_model(4)
+    v.ice_step(5,river,true,0)
+    check(v.ice_support and v.ice_stress==0,"light vehicle supported on ice")
+    v.condition.select_model(1)
+    v.ice_step(1,river,true,0)
+    check(v.ice_support and v.ice_stress>0,"heavy vehicle stresses thin ice")
+    v.ice_step(3,river,true,0)
+    check(not v.ice_support and v.ice_hole==river,"fracture exposes water")
+    v.ice_step(1,river+Vector2.RIGHT*9,true,0)
+    check(v.ice_support,"fracture remains local")
+    v.ice_step(1,river,true,0)
+    check(not v.ice_support,"returning to hole exposes water")
+    v.road_ice=1
+    v.ice_step(46,river,true,0)
+    check(v.ice_support and not v.ice_hole.is_finite(),"hole refreezes")
+    v.road_ice=0
+    v.ice_step(1,river,true,0)
+    check(not v.ice_support,"thaw restores water")
+    v.condition.select_model(0)
+    var drive=v.transmission
+    drive.impact(6)
+    check(drive.damage==0 and drive.rack_response()==1,"small bump spares steering")
+    drive.impact(35)
+    check(drive.wear>0 and drive.rack_response()<1,"impact wears tyres and slows steering")
+    drive.impact(22,3)
+    check(drive.flat==3 and drive.tyre_factor(3)<drive.tyre_factor(2),"puncture only hit corner")
+    check(not drive.change_tyre(2,true,false) and not drive.change_tyre(0,false,false) and not drive.change_tyre(0,true,true),"spare requires stationary parked engine off")
+    var snapshot:=ConfigFile.new()
+    drive.save(snapshot)
+    drive.service()
+    drive.restore(snapshot)
+    check(drive.flat==3 and drive.change_tyre(0,true,false) and not drive.spare,"saved puncture accepts spare")
+    drive.impact(25,0)
+    check(not drive.change_tyre(0,true,false),"single spare consumed")
+    drive.service()
+    check(drive.flat==-1 and drive.spare,"service replaces spare")
+    check(drive.wear==0 and drive.rack_response()==1,"service restores steering")
     v.freeze = true
     v.linear_velocity = Vector3.ZERO
     w.terrain.vehicle = v

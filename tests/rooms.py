@@ -95,6 +95,21 @@ async def test():
     assert (await receive(a, "coins"))["coins"] == 165
     assert (await receive(b, "coins"))["coins"] == 65
     print("PASS room gift conserves coins")
+    ticket = again["pay_ticket"]
+    for who, amount in [(first["me"], 5), ("absent", 1), (second["me"], True),
+                        (second["me"], 0), (second["me"], -2), (second["me"], 2.5),
+                        (second["me"], 1001), (second["me"], 166)]:
+        await send(a, op="pay", to=who, amount=amount, ticket=ticket)
+        rejected = await receive(a, "error")
+        ticket = rejected["pay_ticket"]
+    order = dict(op="pay", to=second["me"], amount=17, ticket=ticket)
+    await send(a, **order)
+    await send(a, **order)
+    paid = await receive(a, "paid")
+    got = await receive(b, "received")
+    assert paid["coins"] == 148 and got["coins"] == 82 and got["sender"] == first["me"]
+    assert (await receive(a, "error"))["coins"] == 148
+    print("PASS room payment validation, receipts and duplicate prevention")
     print("PASS truck title sale, co-op and ranking")
     await send(a, op="feed")
     assert (await receive(b,"ranch"))["ranch"]["feed"] == 1
@@ -107,6 +122,8 @@ async def test():
     await asyncio.gather(*(w.close() for w in [a, b] + [x[0] for x in others]))
     await asyncio.sleep(0.2)
     a, saved = await join(room,first["token"])
+    await send(a, **order)
+    assert (await receive(a, "error"))["coins"] == saved["coins"] == 143
     assert saved["ranch"] == dict(herd=3,feed=0,revenue=15)
     await a.close()
     public, profile = await join("MONGOLIA")
@@ -129,6 +146,41 @@ async def test():
     print("PASS public lobby, single-use device transfer and token rotation")
     print("PASS team ranch persistence and movement rejection")
     print("PASS 32 clients, capacity, chat, poses, friends, trade, cloud conflict and reconnect")
+    driver, left = await join()
+    guest, right = await join(left["room"])
+    a_id, b_id = left["me"], right["me"]
+    await send(driver, op="pose", p=[0,0,0,0])
+    await receive(guest, "p")
+    await send(guest, op="pose", p=[2,0,0,0], foot=True)
+    await receive(driver, "p")
+    await send(guest, op="accept", **{"from":a_id, "kind":"ride"})
+    assert "expired" in (await receive(guest,"error"))["error"]
+    await send(driver, op="invite", to=b_id, kind="ride")
+    assert (await receive(guest,"invite"))["invite"] == a_id
+    await send(guest, op="accept", **{"from":a_id, "kind":"ride"})
+    assert (await receive(driver,"team"))["team"]["partner"] == b_id
+    assert (await receive(guest,"team"))["team"]["kind"] == "ride"
+    await send(driver, op="unpair")
+    for peer in (guest, driver):
+        assert (await receive(peer,"team"))["team"]["kind"] == ""
+    await send(guest, op="pose", p=[2,0,0,0])
+    await receive(driver, "p")
+    for kind in ("tow","herd"):
+        await send(driver, op="invite", to=b_id, kind=kind)
+        assert (await receive(guest,"invite"))["kind"] == kind
+        await send(guest, op="accept", **{"from":a_id, "kind":kind})
+        for peer in (guest,driver):
+            assert (await receive(peer,"team"))["team"]["kind"] == kind
+        if kind=="tow":
+            await send(guest, op="unpair")
+            for peer in (guest,driver): await receive(peer,"team")
+    await asyncio.sleep(.1)
+    await send(driver, op="pose", p=[0,0,0,0])
+    assert (await receive(guest,"team"))["team"]["flock"][1]>4
+    await driver.close()
+    assert (await receive(guest,"team"))["team"]["reason"] == "Partner disconnected"
+    await guest.close()
+    print("PASS paired ride consent, tow release, joint herding and disconnect")
 
 
 asyncio.run(test())

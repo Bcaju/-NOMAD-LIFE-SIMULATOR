@@ -87,20 +87,16 @@ func show_vehicle(index:int) -> void:
                 wheel.mesh = drum
                 wheel.rotation.z = PI/2
                 axle.add_child(wheel)
-    if index==0:
-        var body := Node3D.new()
-        body.name = "Body"
-        vehicle.add_child(body)
-        vehicle.add_child(preload("res://scripts/vehicles/uaz_visual.gd").new())
-    else:
-        var bodies = preload("res://scripts/vehicles/bodies.gd").new()
-        bodies.car = vehicle
-        bodies.world = self
-        vehicle.add_child(bodies)
-        bodies.add_child(bodies.details)
-        bodies.build_model(index)
-        bodies.models[index].process_mode = Node.PROCESS_MODE_DISABLED
-        bodies.models[index].show()
+    var bodies = preload("res://scripts/vehicles/bodies.gd").new()
+    bodies.car = vehicle
+    bodies.world = self
+    vehicle.add_child(bodies)
+    bodies.add_child(bodies.details)
+    bodies.build_model(index)
+    bodies.models[index].process_mode = Node.PROCESS_MODE_DISABLED
+    if index in [0,1,2,6]:
+        bodies.models[index].shader.set_shader_parameter("paint",Color.hex(bodies.COLORS[index]))
+    bodies.models[index].show()
     var shadow := MeshInstance3D.new()
     var plane := PlaneMesh.new()
     plane.size = Vector2(2.95,5.36)

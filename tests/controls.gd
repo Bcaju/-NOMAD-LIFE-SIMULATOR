@@ -58,6 +58,8 @@ func _ready() -> void:
         await get_tree().process_frame
         check(home.showroom.vehicle.is_visible_in_tree() and home.model==model,"display vehicle "+str(model))
     home.free()
+    # Range taps below assume the exterior camera, even after a previous test saved cockpit mode.
+    Settings.values.camera_mode=0
     w = preload("res://scenes/world/open_world_v7.tscn").instantiate()
     add_child(w)
     if gallery:
@@ -100,7 +102,7 @@ func _ready() -> void:
     await capture("00-menu")
     ui.perform("Drive")
     ui.perform("Trail")
-    check(ui.grid.get_child_count()==11 and ui.sheet_title.text.contains("bar"),"trail panel")
+    check(ui.grid.get_child_count()==12 and ui.sheet_title.text.contains("bar"),"trail panel")
     var line=ui.recovery_line
     line.update_bog(4,true,true,true)
     check(line.bog>0 and line.bog<0.5,"low gear limits bogging")
@@ -131,7 +133,7 @@ func _ready() -> void:
     await capture("19-starlink")
     ui.handset.close()
     check(not pad.blocked and ui.compact.visible,"phone restores driving controls")
-    check(ui.models.models.is_empty(),"defer unselected bodies")
+    check(ui.models.models.keys()==[0],"defer unselected bodies")
     for title in ["Сургууль","Эмнэлэг","Банк"]:
         var site=w.get_node("District/"+title)
         check(site.get_child_count()==3 and site.get_child(0) is CollisionShape3D and site.get_child(1).mesh.get_surface_count()==1,"batched building "+title)
@@ -248,6 +250,13 @@ func _ready() -> void:
     ui._process(1)
     check(ui.panes.position.y>1.4 and not ui.dome.visible,"raise cabin windows")
     check(ui.prius.gloves.visible,"gloves on Prius wheel")
+    var arm=ui.prius.forearms[0]
+    var elbow=arm.position-arm.basis.y*0.5
+    var fixed=arm.get_parent().to_global(elbow)
+    ui.prius.wheel.rotation.z=0.65
+    ui.prius.update_hands(0.01)
+    check(arm.get_parent().to_global(arm.position-arm.basis.y*0.5).distance_to(fixed)<0.06,"elbow stays near driver while turning")
+    ui.prius.wheel.rotation.z=0
     Settings.values.performance_mode=true
     mirror._process(0.2)
     check(not mirror.visible and mirror.feed==null,"release secondary render target")
@@ -377,11 +386,24 @@ func _ready() -> void:
     var nav = w.map
     for idx in [0,1,2,3,4,6]:
         ui.perform(w.career.FLEET[idx])
+        if idx in [0,2,6]:
+            var shell=ui.models.models[idx].get_node("Coachwork").mesh
+            check(shell.get_surface_count()==1 and shell.get_aabb().size.z>4.3,"batched coachwork "+str(idx))
         if idx==1:
             var lc=ui.models.models[1]
             check(lc.wheels.size()==4 and lc.wheels.all(func(wheel):return wheel.visible and wheel.mesh==lc.wheels[0].mesh),"LC80 linked axle meshes")
-            check(lc.get_node("Shell").mesh.get_aabb().size.y>2.1 and lc.get_node("Shell").mesh.get_surface_count()==1,"LC80 batched body and rack")
-            check(lc.panels.size()==3,"LC80 three panel pivots")
+            check(lc.get_node("Shell").mesh.get_aabb().size.y>1.5 and lc.get_node("Shell").mesh.get_aabb().end.y<1.6 and lc.get_node("Shell").mesh.get_surface_count()==1,"LC80 batched body and factory roof")
+            check(lc.panels.size()==4,"LC80 four panel pivots")
+            ui.perform("Passenger")
+            w.garage.update(0.5,w.household.s)
+            lc._process(0.01)
+            check(lc.panels.Passenger.rotation.y>1 and lc.panels.Door.rotation.is_zero_approx(),"independent passenger hinge")
+            var prior_speed:Vector3=v.linear_velocity
+            v.linear_velocity=Vector3.FORWARD
+            w.garage.update(0.5,w.household.s)
+            lc._process(0.01)
+            check(lc.panels.Passenger.rotation.is_zero_approx(),"moving closes passenger door")
+            v.linear_velocity=prior_speed
             ui.perform("Light")
             lc._process(0.01)
             check(lc.shader.get_shader_parameter("lamps")>0.5,"LC80 illuminated lamps")
@@ -395,17 +417,53 @@ func _ready() -> void:
         v.brake=0
         ui.models.update()
         check(not ui.models.mud_marks[0].visible,"clean finish "+str(idx))
+        if idx in [3,4]:
+            var body=ui.models.models[idx]
+            var snow_before:float=v.road_snow
+            v.road_snow=0.7
+            w.career.data.dirt=40
+            ui.models.update()
+            var paint=body.panels.Hood.get_surface_override_material(0)
+            check(paint.next_pass==body.film and is_equal_approx(body.film.get_shader_parameter("dirt"),0.4) and is_equal_approx(body.film.get_shader_parameter("snow"),0.7),"Prius road deposits "+str(idx))
+            v.road_snow=0
+            w.career.data.dirt=0
+            ui.models.update()
+            check(paint.next_pass==null,"clean Prius skips overlay "+str(idx))
+            v.road_snow=snow_before
+            for panel_name in ["Door","Passenger","Hood"]:
+                ui.perform(panel_name)
+                w.garage.update(0.5,w.household.s)
+                ui.models.update()
+                var moving=body.panels[panel_name]
+                var hinge=body.hinges[panel_name]
+                check(moving.rotation.length()>1 and (moving.transform*hinge).distance_to(hinge)<0.001,"Prius pivot "+panel_name+str(idx))
+                check(not moving.mesh.get_aabb().size.is_zero_approx() and moving.mesh.get_surface_count()>0,"Prius geometry "+panel_name+str(idx))
+                ui.perform(panel_name)
+                w.garage.update(0.5,w.household.s)
+                ui.models.update()
+                check(moving.transform.is_equal_approx(Transform3D.IDENTITY),"Prius closed "+panel_name+str(idx))
         for key in ["Door","Hood","Boot"]:
             ui.perform(key)
             w.garage.update(0.5,w.household.s)
             if idx==1:
                 ui.models.models[1]._process(0.01)
                 check(ui.models.models[1].panels[key].rotation.length()>1,"LC80 animated "+key)
+            if idx in [3,4] and key=="Boot":
+                ui.models.update()
+                var hybrid=ui.models.models[idx]
+                check(hybrid.hatch.rotation.x>1 and (hybrid.hatch.transform*hybrid.pivot).distance_to(hybrid.pivot)<0.001,"Prius liftgate pivot "+str(idx))
+                check(not w.garage.panels.Boot.get_child(0).visible,"no second Prius hatch "+str(idx))
+            if (idx in [0,2] and key=="Hood") or (idx==6 and key=="Boot"):
+                var coach=ui.models.models[idx]
+                coach._process(0.01)
+                var pivot=coach.panels[key]
+                check(pivot.rotation.x < -1 and pivot.get_node("Panel").mesh.get_aabb().size.x>1.4,"integrated hinge "+str(idx))
+                check(not w.garage.panels[key].get_child(0).visible,"no duplicate panel "+str(idx))
             check(w.garage.panels[key].visible and w.garage.panels[key].rotation.length()>1,"panel "+key+" "+str(idx))
             ui.perform(key)
             w.garage.update(0.5,w.household.s)
         await capture("12-fleet"+str(idx))
-        if gallery and idx in [1,2,3,6]:
+        if gallery and idx in [0,1,2,3,4,6]:
             var lens := Camera3D.new()
             v.add_child(lens)
             lens.position=Vector3(5.5,2.58,7.6)
@@ -442,6 +500,22 @@ func _ready() -> void:
     var mesh: ArrayMesh = pearl.get_child(0).mesh
     check(mesh.get_surface_count()>=6 and mesh.get_aabb().size.z>4.5,"Prius pearl body and glazing")
     check(pearl.rims.size()==4 and pearl.rims.all(func(r):return r.visible),"four mounted Prius alloys")
+    var saved_motion:Vector3=v.linear_velocity
+    var saved_brake:float=v.brake
+    v.linear_velocity=Vector3.ZERO
+    check(ui.prius.drive_readout()=="STOP","Prius stopped display")
+    v.linear_velocity=Vector3.FORWARD*4
+    v.brake=2
+    check(ui.prius.drive_readout()=="BRAKE","Prius braking display")
+    v.linear_velocity=saved_motion
+    v.brake=saved_brake
+    var hood_mesh=pearl.panels.Hood.mesh
+    pearl.set_crush(70)
+    check(pearl.panels.Hood.mesh.get_aabb().end.z<hood_mesh.get_aabb().end.z,"hood follows impact")
+    check(pearl.get_child(0).mesh.get_aabb().end.z<mesh.get_aabb().end.z,"hybrid nose compresses after impact")
+    pearl.set_crush(0)
+    check(pearl.panels.Hood.mesh==hood_mesh,"hood restored after repair")
+    check(pearl.get_child(0).mesh==mesh,"service restores original shell")
     if gallery:
         for frame in 30: await get_tree().physics_frame
         check(v.global_transform.is_finite() and v.angular_velocity.is_finite() and is_finite(v.rear_left.get_rpm()),"stable chassis after fleet preview")
@@ -497,6 +571,35 @@ func _ready() -> void:
     click(Vector2(84,65))
     check(nav.expanded and pad.blocked,"tap mini map")
     await capture("08-navigation")
+    nav.browse.pressed.emit()
+    var atlas=nav.atlas
+    var total:=0
+    for i in atlas.province.item_count:
+        atlas.change_region(i)
+        total+=atlas.district.item_count
+    var geo=preload("res://scripts/world/geography.gd")
+    check(geo.layer(-5594,-694)==127 and w.terrain.surface_at(-5594,-694)==0,"western highway raster and physics agree")
+    check(geo.layer(-5446,-694)==255 and v.SurfaceProfile.water_depth(Vector3(-5446,0,-694))>0,"river ford physics")
+    check(geo.height(12,-95,10)==10 and geo.height(-5594,-694,0)!=0,"DEM outside protected yard")
+    var indexed:=0
+    for group in w.terrain.sites_by_chunk.values(): indexed+=group.size()
+    check(indexed==339,"stream all atlas points")
+    var demo=StaticBody3D.new()
+    var demo_key=w.terrain.sites_by_chunk.keys()[0]
+    demo.position=Vector3(demo_key.x*100-10000,0,demo_key.y*100-10000)
+    w.terrain.add_wayposts(demo,demo_key)
+    check(demo.get_child_count()>5 and demo.get_child(0) is Label3D,"settlement construction")
+    demo.free()
+    v.road_ice=1.0
+    check(v.ice_factor(0)<v.ice_factor(1) and v.ice_factor(0)>0,"ice reduces grip")
+    v.road_ice=0.0
+    check(atlas.visible and atlas.province.item_count==22 and total==339,"atlas coverage")
+    atlas.change_region(0)
+    check(atlas.maps_url().begins_with("https://www.google.com/maps/search/?api=1"),"external Maps action")
+    await capture("atlas-mn")
+    atlas.navigate()
+    check(w.gps and nav.destination==atlas.locate(atlas.selected) and not nav.expanded,"atlas GPS")
+    nav.open_map(true)
     if nav.expanded:
         var z:float = nav.zoom
         click(Vector2(nav.size.x-46,107))
@@ -650,6 +753,15 @@ func _ready() -> void:
     v.motor.stop_engine()
     line._physics_process(0.02)
     check(not line.cable.visible and line.remaining==0,"winch stops with engine")
+    v.linear_velocity=Vector3.ZERO
+    v.dry_bank=v.global_position+Vector3.RIGHT*8
+    v.water_depth=1.0
+    v.condition.tick_ford(2,1,0,true)
+    check(v.condition.water_stall,"deep water blocks restart")
+    w.get_node("VehicleRecovery").recover_vehicle()
+    check(is_equal_approx(v.global_position.x,v.dry_bank.x),"recover flooded car on last dry bank")
+    v.condition.tick_ford(4,0,0,false)
+    check(not v.condition.water_stall,"engine dries on bank")
     w.queue_free()
     for frame in 5: await get_tree().process_frame
     if gallery:

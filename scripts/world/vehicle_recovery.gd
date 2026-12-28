@@ -67,6 +67,11 @@ func recover_vehicle() -> void:
         return
 
     var pos := vehicle.global_position
+    if vehicle.condition.water_stall and vehicle.water_depth>0.05:
+        if not vehicle.dry_bank.is_finite() or pos.distance_to(vehicle.dry_bank)>100:
+            respawn_vehicle()
+            return
+        pos=vehicle.dry_bank
 
     var forward := vehicle.global_transform.basis.z
     var yaw := atan2(forward.x, forward.z)

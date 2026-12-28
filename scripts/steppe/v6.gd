@@ -324,6 +324,9 @@ func update_flock(dt: float) -> void:
 func _process(delta: float) -> void:
     super(delta)
     household.tick(delta)
+    for i in sheep.size():
+        var target:=0.58 if i==household.s.lamb else 1.0
+        if not is_equal_approx(sheep[i].scale.x,target): sheep[i].scale=Vector3.ONE*target
     if tow_target >= 0:
         if not traffic[tow_target].visible or household.s.trailer or career.data.model==5: tow_target = -1
         else:

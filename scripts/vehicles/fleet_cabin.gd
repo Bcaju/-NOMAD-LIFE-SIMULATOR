@@ -213,6 +213,15 @@ func draw_panel() -> void:
         var limit:float = readings[i][1]
         var unit:String = readings[i][2]
         var count := 8 if small else 20
+        if model==1:
+            overlay.draw_circle(center,r,Color("#141719"))
+            overlay.draw_arc(center,r,0,TAU,56,Color("#766957"),2,true)
+            overlay.draw_arc(center,r,-2.85,-.42,28,Color("#cabb9f"),1.5,true)
+            overlay.draw_arc(center,r*.89,2.36,7.072,48,Color("#473a2a"),4,true)
+            if unit=="rpm":
+                overlay.draw_arc(center,r*.89,6.13,7.072,12,Color("#993523"),4,true)
+            if i==0:
+                overlay.draw_rect(Rect2(-31,r*.76-7,62,14),Color("#060907"))
         if model==2: overlay.draw_arc(center,r*0.93,2.36,7.07,40,Color("#7fb4ec"),3,true)
         for tick in count+1:
             var dir := Vector2.RIGHT.rotated(2.36+tick*4.712/count)
@@ -222,6 +231,9 @@ func draw_panel() -> void:
                 draw_text(center+dir*r*0.55,str(roundi(tick*limit/(20 if unit!="rpm" else 20000))),36,10,light)
         var needle := Vector2.RIGHT.rotated(2.36+4.712*clampf(value/limit,0,1))
         overlay.draw_line(center,center+needle*r*0.76,Color("#ff902c") if model==1 else Color.CORAL,3,true)
+        if model==1:
+            overlay.draw_line(center-needle*9,center+needle*5,Color("#ff902c"),3,true)
+            overlay.draw_circle(center,5,Color("#373433"))
         overlay.draw_circle(center,3,SILVER)
         if i==0 and not small and r>=30:
             draw_text(center+Vector2.DOWN*r*0.76,car.condition.trip_display(),68,10,CHROME)

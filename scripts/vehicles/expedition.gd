@@ -202,6 +202,31 @@ func _process(_delta:float) -> void:
         shader.set_shader_parameter("braking",float(braking))
         last_brake=braking
 
+# Cross sections from tailgate to windshield. The gutter stays below the
+# crown so the aperture and door pivots retain their factory positions.
+func roof_crown() -> void:
+    var previous:Array[Vector3]=[]
+    for station in [Vector3(-2.165,.747,1.362),Vector3(-2.125,.822,1.402),Vector3(-2.04,.858,1.426),Vector3(-1.52,.864,1.444),Vector3(-.64,.866,1.452),Vector3(.32,.862,1.441),Vector3(.63,.846,1.419),Vector3(.727,.802,1.38),Vector3(.761,.754,1.346)]:
+        var row:Array[Vector3]=[]
+        for u in [-1.,-.987,-.951,-.88,-.67,-.36,0.,.36,.67,.88,.951,.987,1.]:
+            var edge:=pow(absf(u),24.)
+            var height:=lerpf(station.z-.036*u*u,1.318,edge)
+            row.append(Vector3(station.y*u,height,station.x))
+        if not previous.is_empty():
+            for k in row.size()-1:
+                face(previous[k],row[k],row[k+1],previous[k+1],Y,Color.WHITE,BODY)
+        else:
+            roof_end(row,-Z)
+        previous=row
+    roof_end(previous,Z)
+    face(previous.front(),previous.back(),Vector3(.747,1.318,-2.165),Vector3(-.747,1.318,-2.165),-Y,INK)
+
+func roof_end(row:Array[Vector3],direction:Vector3) -> void:
+    for k in row.size()-1:
+        var a:=row[k]
+        var b:=row[k+1]
+        face(a,b,Vector3(b.x,1.314,b.z),Vector3(a.x,1.314,a.z),direction,Color.WHITE,BODY)
+
 func chassis() -> void:
     box(Vector3(0,0.07,0),Vector3(1.54,0.48,4.34),INK)
     box(Vector3(0,0.35,0),Vector3(1.76,0.27,4.35),RUBBER)
@@ -209,8 +234,7 @@ func chassis() -> void:
     # Sloping windshield, rain gutter and roof crown.
     soft(Vector3(0,1.052,0.937),Vector3(1.746,0.726,0.057),0.074,INK,0,Basis(X,-0.586))
     soft(Vector3(0,1.056,0.967),Vector3(1.651,0.649,0.042),0.055,INK,WINDOW,Basis(X,-0.586))
-    soft(Vector3(0,1.373,-0.702),Vector3(1.732,2.926,0.121),0.147,Color.WHITE,BODY,Basis(X,PI/2))
-    soft(Vector3(0,1.418,-0.682),Vector3(1.575,2.642,0.064),0.21,Color.WHITE,BODY,Basis(X,PI/2))
+    roof_crown()
     for i in [-1,1]:
         var s:=float(i)
         var side:=X*s

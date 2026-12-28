@@ -402,6 +402,14 @@ func _ready() -> void:
             var lc=ui.models.models[1]
             check(lc.wheels.size()==4 and lc.wheels.all(func(wheel):return wheel.visible and wheel.mesh==lc.wheels[0].mesh),"LC80 linked axle meshes")
             check(lc.get_node("Shell").mesh.get_aabb().size.y>1.5 and lc.get_node("Shell").mesh.get_aabb().end.y<1.6 and lc.get_node("Shell").mesh.get_surface_count()==1,"LC80 batched body and factory roof")
+            var roof:PackedVector3Array=lc.get_node("Shell").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+            var crest:=0.0
+            var shoulder:=0.0
+            for point in roof:
+                if absf(point.z+.64)>.005: continue
+                if absf(point.x)<.01: crest=maxf(crest,point.y)
+                if absf(absf(point.x)-.762)<.01: shoulder=maxf(shoulder,point.y)
+            check(shoulder>1.38 and crest>shoulder+.02,"LC80 roof slopes from spine to gutter")
             check(lc.panels.size()==4,"LC80 four panel pivots")
             ui.perform("Passenger")
             w.garage.update(0.5,w.household.s)

@@ -12,7 +12,10 @@ uniform vec2 ice_hole = vec2(30000.0);
 uniform float ice = 0.0;
 uniform float snow = 0.0;
 
+varying float steepness;
+
 void vertex() {
+    steepness = 1.0 - abs(normalize(MODEL_NORMAL_MATRIX * NORMAL).y);
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -78,6 +81,12 @@ void fragment() {
     float detail=texture(grain_map,world_pos.xz*.16).r*2.-1.;
     ground*=.74+.52*patchiness;
     ground=mix(ground,ground*vec3(1.22,1.07,.73),smoothstep(.53,.8,patchiness));
+    // Expose rock on steeper faces, leaving road and river masks intact.
+    vec2 strata_uv = vec2(dot(world_pos.xz,vec2(.024,.017)),world_pos.y*.13);
+    float strata = texture(grain_map,strata_uv+patchiness*.16).r;
+    float exposure = smoothstep(.029,.145,steepness+.046*(patchiness-.5)+.025*(strata-.5));
+    vec3 stone = mix(vec3(.21,.204,.195),vec3(.49,.435,.36),strata);
+    ground = mix(ground,stone*(.94+.12*detail),exposure);
     float fade = 1.0 - smoothstep(35.0, 100.0, length(VERTEX));
     ALBEDO = mix(ground, road_color, road) * (1.0 + detail * 0.31 * fade);
     if (world_pos.x>=-26.0 && world_pos.x<=1.0 && abs(world_pos.z+76.0)<3.0){

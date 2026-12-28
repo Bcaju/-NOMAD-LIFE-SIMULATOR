@@ -40,6 +40,7 @@ adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.L
 for attempt in {1..90}; do
     adb logcat -d -s godot Godot AndroidRuntime >"$tmp/log"
     if grep -q NOMAD_ANDROID_ROOM_PASS "$tmp/log"; then
+        if grep -q "Program linking failed" "$tmp/log"; then tail -100 "$tmp/log"; exit 1; fi
         grep 'Godot cloud round trip' "$tmp/log"
         adb uninstall "$pkg"
         exit 0

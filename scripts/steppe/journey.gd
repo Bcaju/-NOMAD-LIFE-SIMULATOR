@@ -15,6 +15,10 @@ var base_mass:=0.0
 var can_save:=true
 var lift_time:=0.0
 var locks:=0
+var cargo:=false
+var cargo_day:=-1
+const Atlas=preload("res://scripts/frontier/atlas.gd")
+const STOPS:=["Батцэнгэл","Их тамир"]
 var delivery:=false
 var relief := ""
 var relief_day := -1
@@ -155,6 +159,8 @@ func save(cfg:ConfigFile) -> void:
     cfg.set_value("supplies","place",place.duplicate())
     cfg.set_value("supplies","litres",litres.duplicate())
     if mode=="": return
+    cfg.set_value("journey","cargo",cargo)
+    cfg.set_value("journey","cargo_day",cargo_day)
     cfg.set_value("journey","relief",relief)
     cfg.set_value("journey","relief_day",relief_day)
     cfg.set_value("journey","delivery",delivery)
@@ -185,6 +191,10 @@ func restore(cfg:ConfigFile) -> void:
     if mode=="": return
     can_save=cfg.get_value("journey","mode","")==mode
     if not can_save: return
+    var stamp=cfg.get_value("journey","cargo_day",-1)
+    cargo_day=stamp if stamp is int else -1
+    cargo=mode=="career" and cfg.get_value("journey","cargo",false)==true
+    if cargo: cargo_target()
     delivery=cfg.get_value("journey","delivery",false)==true
     var paid=cfg.get_value("journey","paid_day",-1)
     paid_day=paid if paid is int else -1
@@ -272,7 +282,7 @@ func use(i:int,action:String) -> String:
 
 func update() -> void:
     lift_time=maxf(0,lift_time-w.get_process_delta_time())
-    var payload:=80.0 if relief!="" else 0.0
+    var payload:=(80.0 if relief!="" else 0.0)+(120.0 if cargo else 0.0)
     for i in 2:
         var node:=crates[i]
         var slot:int=place[i]
@@ -307,6 +317,7 @@ func ride_route() -> String:
     return "Сумын төв • 2 цаг" if to_town else "Гэр • 2 цаг"
 
 func context() -> String:
+    if w.ikhtamir and w.ikhtamir.at_pump(): return "DemoFuel"
     if w.household.inside: return "Horse"
     if w.rider.mounted and (w.household.near("Plot",32) or w.household.near("Town",55)): return "Ride"
     if w.household.near("Fuel",10) or near_barn(): return "Supplies"
@@ -323,3 +334,28 @@ func switch_lock() -> String:
 
 func locked() -> bool:
     return bool(locks & (1<<w.career.data.model))
+
+func cargo_target() -> String:
+    var name_:String=STOPS[int(cargo)]
+    var key:="Архангай · "+name_
+    for site in Atlas.DATA["Архангай"][1]:
+        if site[0]==name_:
+            w.career.SITES[key]=Atlas.locate(site)
+            w.household.at(key)
+            return key
+    return ""
+
+func freight() -> String:
+    if mode!="career" or cargo_day==w.household.day(): return "Өнөөдрийн тээвэр дууссан"
+    if not owns_car() or w.career.data.model==5 or w.rider.walking or w.actor_speed()>0.5:
+        return "Ачаа авах, өгөхдөө машинаа зогсооно уу"
+    var key:=cargo_target()
+    if key=="" or not w.household.near(key): return "GPS • "+key
+    if not cargo:
+        cargo=true
+        return "120 кг өвс → "+cargo_target()
+    cargo=false
+    cargo_day=w.household.day()
+    completed_runs+=1
+    w.life.cash+=4500
+    return "Өвс хүргэлээ • +₮4500"

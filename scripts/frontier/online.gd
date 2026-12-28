@@ -340,7 +340,7 @@ func _process(delta: float) -> void:
     if voice.mic.playing:
         if not talk.button_pressed or not is_visible_in_tree(): voice.stop()
         var packet:String = voice.packet()
-        if packet!="": send({"op":"voice","pcm":packet})
+        if packet!="": send({"op":"call_voice" if team.get("kind")=="call" else "voice","pcm":packet})
     while socket.get_available_packet_count() > 0:
         var msg = JSON.parse_string(socket.get_packet().get_string_from_utf8())
         if msg is Dictionary: receive(msg)
@@ -451,8 +451,8 @@ func receive(msg: Dictionary) -> void:
         remote[id].position = Vector3(msg.p[0],msg.p[1],msg.p[2])
         remote[id].rotation.y = msg.p[3]
 
-const TEAM_MODES:=["ride","tow","herd"]
-const TEAM_NAMES:=["Зорчигч суулгах","Машин чирэх","Мал туух"]
+const TEAM_MODES:=["ride","tow","herd","call"]
+const TEAM_NAMES:=["Зорчигч суулгах","Машин чирэх","Мал туух","Хувийн дуудлага"]
 var previous_view:=false
 var team:Dictionary={}
 var offer:Dictionary={}
@@ -483,9 +483,12 @@ func setup_teams() -> void:
     props=Node3D.new()
     world.add_child(props)
 
+func leave_team() -> void:
+    send({"op":"unpair"})
+
 func team_action(i:int) -> void:
-    if i==3:
-        send({"op":"unpair"})
+    if i==TEAM_MODES.size():
+        leave_team()
         return
     if players.selected<0 or account.is_empty(): return
     var peer:=players.get_item_text(players.selected)
@@ -493,6 +496,10 @@ func team_action(i:int) -> void:
     log_line.text="Урилга → "+peer
 
 func end_team() -> void:
+    if team.get("kind")=="call":
+        voice.stop()
+        voice.prune([])
+        talk.text="Дарж ярих"
     if passenger:
         var rider=world.rider
         rider.seated=false
@@ -527,6 +534,10 @@ func team_event(event:Dictionary) -> void:
     if starting:
         world.notice=TEAM_NAMES[TEAM_MODES.find(kind)]
         world.notice_time=3
+        if kind=="call":
+            voice.stop()
+            voice.prune([])
+            talk.text="Дуудлага • Дарж ярих"
         if kind=="ride" and account==partner:
             var rider=world.rider
             if not rider.walking or rider.mounted:

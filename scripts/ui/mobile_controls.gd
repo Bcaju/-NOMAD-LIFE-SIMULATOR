@@ -63,7 +63,7 @@ func layout_controls() -> void:
     var unit := minf(w / 960.0, h / 540.0)
 
     wheel_area = Rect2(
-        Vector2(20, h - 200 * unit),
+        Vector2(38, h - 200 * unit - 48),
         Vector2(180, 180) * unit
     )
 
@@ -286,36 +286,37 @@ func label(area: Rect2, title: String, color: Color, px := 18) -> void:
 func draw_controls() -> void:
     var c := wheel_area.get_center()
     var r := wheel_area.size.x*0.43
-    var rim:=BASE if Settings.values.dark_buttons else Color("#ffffff6a")
     if mode==0:
         var a := -steering_input*ROTATION
-        surface.draw_circle(c,r,Color("#111a2148"))
-        surface.draw_arc(c,r,0,TAU,72,rim,16,true)
-        surface.draw_arc(c,r+10,0,TAU,72,EDGE,2,true)
+        var active:=fingers.values().has("wheel")
+        var glass:=Color("#ffffff77") if active else Color("#ffffff42")
+        surface.draw_circle(c,r,Color("#08101b77" if Settings.values.dark_buttons else "#080c1119"))
+        surface.draw_arc(c,r,0,TAU,80,Color("#00000037"),15,true)
+        surface.draw_arc(c,r,0,TAU,80,glass,12,true)
         for offset in [0.0,PI,PI/2]:
-            var tip := c+Vector2.from_angle(a+offset)*r
-            surface.draw_line(c,tip,rim,11,true)
-            surface.draw_line(c,tip,EDGE,2,true)
-        surface.draw_arc(c,r,a-PI/2-0.1,a-PI/2+0.1,8,ACCENT,16,true)
-        surface.draw_circle(c,28,BASE)
-        surface.draw_arc(c,28,0,TAU,40,EDGE,2,true)
-        surface.draw_arc(c,17,0,TAU,40,ACCENT,2,true)
-        surface.draw_circle(c,5,ACCENT)
+            var dir:=Vector2.from_angle(a+offset)
+            surface.draw_line(c+dir*r*0.33,c+dir*(r-6),glass,10,true)
+        surface.draw_arc(c,r,a-PI/2-0.064,a-PI/2+0.064,8,Color("#ffffffca"),12,true)
+        surface.draw_arc(c,r*0.32,0,TAU,48,Color("#ffffffa0"),6,true)
     elif mode==1 or tilt_unavailable:
         for side in [-1,1]:
             var area := Rect2(c+Vector2(side*r*0.61-48,0),Vector2(96,86))
-            plate(area,BASE,ACCENT if side*steering_input<0 else EDGE)
-            label(area,"◀" if side<0 else "▶",Color.WHITE,29)
+            var tip:=area.get_center()+Vector2(14*side,0)
+            var arrow:=PackedVector2Array([tip+Vector2(-28*side,-24),tip,tip+Vector2(-28*side,24)])
+            surface.draw_polyline(arrow,Color("#00000077"),9,true)
+            surface.draw_polyline(arrow,ACCENT if side*steering_input<0 else Color.WHITE,5,true)
         if mode==2: label(Rect2(c-Vector2(100,50),Vector2(200,36)),"Tilt unavailable",Color.WHITE)
     else:
         label(wheel_area,"TILT",Color.WHITE)
         surface.draw_line(c+Vector2(-r,35),c+Vector2(r,35),EDGE,4)
         surface.draw_circle(c+Vector2(-steering_input*r,35),10,ACCENT)
-    plate(hand_area,Color("#944632") if hand_held() else BASE,EDGE)
-    label(hand_area,"(P)",Color.WHITE,21)
+    var park:=Color("#ff705b") if hand_held() or vehicle.parking_brake else Color("#ffffffd9")
+    surface.draw_arc(hand_area.get_center(),24,0,TAU,42,Color("#00000066"),5,true)
+    surface.draw_arc(hand_area.get_center(),24,0,TAU,42,park,2.6,true)
+    label(hand_area,"P",park,23)
     draw_pedal(brake_area,"STOP",braking,Color("#ff907a"))
     draw_pedal(gas_area,"GAS",gas,ACCENT)
-    plate(gear_area,BASE,EDGE)
+    plate(gear_area,BASE if Settings.values.dark_buttons else Color("#080b1029"),Color("#ffffff55"),22)
     if vehicle.transmission.automatic:
         var options: Array = vehicle.transmission.ranges()
         var axis := 1 if vertical_gate else 0
@@ -325,7 +326,7 @@ func draw_controls() -> void:
             cell.position[axis] += i*cell.size[axis]
             var name_: String = options[i]
             var selected: bool = name_==vehicle.transmission.selector
-            if selected: plate(cell.grow(-5),ACCENT,ACCENT,10)
+            if selected: plate(cell.grow(-5),Color("#ffffffde"),Color.WHITE,18)
             label(cell,name_,Color("#101a23") if selected else Color.WHITE,21)
         return
     draw_pedal(clutch_area,"CLUTCH",clutch,Color.SKY_BLUE)
@@ -336,18 +337,36 @@ func draw_controls() -> void:
     for gear in gear_positions:
         var p: Vector2 = gear_positions[gear]
         var selected: bool = vehicle.motor.gear==gear
-        surface.draw_circle(p,21,ACCENT if selected else Color("#243846"))
+        surface.draw_circle(p,21,Color.WHITE if selected else Color("#131a205e"))
         label(Rect2(p-Vector2.ONE*21,Vector2.ONE*42),"N" if gear==0 else ("R" if gear==-1 else str(gear)),Color("#101a23") if selected else Color.WHITE)
     if fingers.values().has("gear"): surface.draw_circle(gear_cursor,14,Color("#70baffaa"))
 
 func draw_pedal(area: Rect2,title: String,value: float,tint: Color) -> void:
     if not Settings.values.dark_buttons:
-        var inset:=area.grow(-3)
-        plate(inset,Color(tint,0.10+value*0.34),Color("#ffffffbf"),19)
-        for j in 5:
-            var start:=inset.position+Vector2(14,18+j*(inset.size.y-56)/4.0)
-            surface.draw_line(start,start+Vector2(inset.size.x-28,0),tint if value*5>4-j else Color("#ffffff70"),3,true)
-        label(Rect2(inset.position+Vector2(0,inset.size.y-34),Vector2(inset.size.x,28)),title,Color.WHITE,14)
+        var inset:=area.grow(-7)
+        if title=="GAS":
+            inset=inset.grow_individual(-10,0,-6,0)
+        else:
+            inset.position.y+=inset.size.y*0.4
+            inset.size.y*=0.6
+        # Only the drawing shrinks. Keep the full pedal touch zones.
+        var edge:=Color.WHITE if value>0.02 else Color("#ffffffaf")
+        plate(inset,Color("#080f162e"),Color("#00000055"),16)
+        var shape:StyleBoxFlat=plates.get("pedal")
+        if shape==null:
+            shape=StyleBoxFlat.new()
+            shape.draw_center=false
+            shape.set_border_width_all(4)
+            shape.set_corner_radius_all(16)
+            plates["pedal"]=shape
+        shape.border_color=edge
+        surface.draw_style_box(shape,inset)
+        if value>0.02:
+            var bar:=inset.grow(-8)
+            bar.position.y+=bar.size.y*(1.0-value)
+            bar.size.y*=value
+            surface.draw_rect(bar,Color(tint,0.42))
+        if title=="CLUTCH": label(inset,"C",edge,18)
         return
     plate(area,BASE,tint if value>0.03 else EDGE)
     surface.draw_line(area.position+Vector2(15,10),area.position+Vector2(area.size.x-15,10),tint,3,true)

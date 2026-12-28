@@ -88,6 +88,7 @@ func _integrate_forces(state:PhysicsDirectBodyState3D) -> void:
         state.sleeping=true
 
 var high_beam := false
+var cold_output:=1.0
 var headlights := false
 var indicator := 0
 var signal_lamps: Array[MeshInstance3D] = []
@@ -103,7 +104,10 @@ func _ready() -> void:
     for x in [-0.7, 0.7]:
         var lamp := SpotLight3D.new()
         lamp.position = Vector3(x, 0.55, 2.25)
-        lamp.rotation_degrees.y = 180.0
+        lamp.rotation_degrees = Vector3(-6,180,0)
+        lamp.light_color=Color("#fff4db")
+        lamp.spot_attenuation=0.55
+        lamp.light_energy=7.0
         lamp.spot_range = 35.0
         lamp.spot_angle = 35.0
         lamp.shadow_enabled = false
@@ -169,7 +173,8 @@ func vehicle_action(action: String) -> void:
                 lamp.visible = headlights
                 lamp.spot_range=35
                 lamp.spot_angle=35
-                lamp.light_energy=1
+                lamp.light_energy=7.0
+                lamp.rotation_degrees.x=-6.0
         "HIGH":
             high_beam=not high_beam
             headlights=true
@@ -177,7 +182,8 @@ func vehicle_action(action: String) -> void:
                 lamp.visible=true
                 lamp.spot_range=82 if high_beam else 35
                 lamp.spot_angle=21 if high_beam else 35
-                lamp.light_energy=3 if high_beam else 1
+                lamp.light_energy=15.0 if high_beam else 7.0
+                lamp.rotation_degrees.x=-2.5 if high_beam else -6.0
         "HORN":
             horn.play()
         "SIGNAL":
@@ -196,6 +202,7 @@ func vehicle_action(action: String) -> void:
 
 var profile_path:="user://vehicle_save.cfg"
 var allow_save:=true
+var allow_load:=true
 
 func save_vehicle(path := "") -> void:
     if not allow_save: return
@@ -210,6 +217,7 @@ func save_vehicle(path := "") -> void:
         push_warning("Vehicle save failed")
 
 func load_vehicle(path := "") -> void:
+    if not allow_load: return
     if path=="": path=profile_path
     if linear_velocity.length() > 0.5 or motor.running:
         return
@@ -314,7 +322,7 @@ func _physics_process(delta: float) -> void:
     var driven_wheels := 2.0 if drive_mode == 0 else 4.0
 
     engine_force = (
-        motor.wheel_torque * range_ratio * condition.power_factor() * drive_power * (1.0-0.72*smoothstep(0.35,1.0,water_depth)) * (1.0 - transmission.damage * 0.004)
+        motor.wheel_torque * cold_output * range_ratio * condition.power_factor() * drive_power * (1.0-0.72*smoothstep(0.35,1.0,water_depth)) * (1.0 - transmission.damage * 0.004)
         / 0.38 / driven_wheels
     )
 

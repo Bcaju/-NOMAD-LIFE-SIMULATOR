@@ -4,12 +4,12 @@ const FINISHES := [Color.WHITE,Color.FIREBRICK,Color.STEEL_BLUE,Color.BLACK,Colo
 const AUTO := "user://steppe_auto.cfg"
 var auto_path:=AUTO
 const EVENTS := ["Tsagaan Sar","Flood","Clear","Naadam","Drought","Fire","Clear","Flood","Clear","Dzud","Blizzard","Clear"]
-const COST := {"Fence":600,"Barn":1200,"House":3000,"Garage+":2500,"Solar":1600,"Chair":300,"Bankhar":800,"Deel":500,"Boots":300,"Hat":200}
+const COST := {"Winter pen":1800,"Fence":600,"Barn":1200,"House":3000,"Garage+":2500,"Solar":1600,"Chair":300,"Bankhar":800,"Deel":500,"Boots":300,"Hat":200}
 const SAT_DEFAULTS:={"kit":false,"mount":0,"sat_model":-1,"until":0,"switched":false,"auto_power":100.0}
 const DOG_NAMES := ["Банхар","Асар","Хүдэр","Галтар","Шарик"]
 const ESTATE := {"winter_feed":-1,"spring":-1,"lamb":-1,"station_day":-1,"freight_day":-1,"covered":false,"dog_name":0,"dog_meal":-1,"lamp":false}
 var s := {"hunger":100.0,"water":100.0,"warmth":100.0,"wood":2,"hay":2,
-    "milk":0,"wool":0,"female":false,"plate":2026,"paint":0,"trailer":false,
+    "milk":0,"wool":0,"female":false,"plate":2026,"lc_grade":0,"lc_cabin":0,"paint":0,"trailer":false,
     "heat":0.0,"milk_day":-1,"wool_day":-1,"work_day":-1,"daily":-1,"badge":0,
     "employed":false,"fine":-1,"rescue":-1,"festival":-1,"harvest":-1,
     "power":0.0,"wear":0.0,"stuck":false,"fed":-1,"race":-1,"caught":false}
@@ -21,6 +21,8 @@ var fittings := {}
 var firm := false
 var race_end := 0.0
 var inside := false
+var warmup:=0.0
+var warm_model:=-1
 
 func _init(scene) -> void:
     world = scene
@@ -82,6 +84,8 @@ func save(config: ConfigFile) -> void:
     config.set_value("household","v1",s.duplicate())
 
 func restore(config: ConfigFile) -> void:
+    s.lc_grade=0
+    s.lc_cabin=0
     s.merge(SAT_DEFAULTS,true)
     s.merge(ESTATE,true)
     var incoming = config.get_value("household","v1",{})
@@ -97,6 +101,8 @@ func restore(config: ConfigFile) -> void:
         s.mount=0
     s.until=clampi(s.until,0,ceili(life.clock)+7200)
     s.dog_name = clampi(s.dog_name,0,DOG_NAMES.size()-1)
+    if s.lc_cabin not in [0,1,2]: s.lc_cabin=0
+    if s.lc_grade not in [0,1,2]: s.lc_grade=0
     s.paint = clampi(s.paint,0,FINISHES.size())
     s.plate = clampi(s.plate,0,9999)
     s.trailer = s.trailer and career.data.model != 5
@@ -137,6 +143,15 @@ func tick(dt: float) -> void:
         s.lamb=-1
     var rider = world.rider
     var v = world.vehicle
+    if warm_model!=career.data.model:
+        warm_model=career.data.model
+        warmup=0.0
+    var winter:bool=life.season()==3
+    warmup=clampf(warmup+dt*(1.0 if v.motor.running else -0.18),0,30)
+    v.cold_output=lerpf(0.72,1.0,warmup/30.0) if winter else 1.0
+    if not v.motor.running and v.headlights:
+        s.auto_power=maxf(0,s.auto_power-dt*0.22)
+        if s.auto_power<=0: v.vehicle_action("LIGHT")
     var cold := event() in ["Dzud","Blizzard"]
     if v.motor.running:
         s.covered=false
@@ -155,7 +170,7 @@ func tick(dt: float) -> void:
     if s.lamp:
         s.power = maxf(0,s.power-dt*0.15)
         if s.power<=0: s.lamp=false
-    if cold and s.fed != day() and not s.Barn:
+    if cold and s.fed != day() and not s.Barn and not s["Winter pen"]:
         life.energy = maxf(0,life.energy-dt*0.1)
     var speed: float = v.linear_velocity.length()
     if not rider.walking:
@@ -274,7 +289,7 @@ func act(key: String) -> String:
         return DOG_NAMES[s.dog_name]+" • Хооллосон"
     if key in COST:
         if s[key]: return "Owned"
-        if key in ["Fence","Barn","House","Garage+","Solar","Chair"]:
+        if key in ["Winter pen","Fence","Barn","House","Garage+","Solar","Chair"]:
             if not at("Plot") or not career.data.land: return "Buy plot • GPS"
         elif not at("Town"): return "Town • GPS"
         if not career.pay(COST[key]): return "Need ₮%d" % COST[key]

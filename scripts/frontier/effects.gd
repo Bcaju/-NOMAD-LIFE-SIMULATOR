@@ -1,6 +1,9 @@
 extends Node3D
 
 var stars := MultiMeshInstance3D.new()
+var bow_wave:Array[CPUParticles3D]=[]
+var water_drop:SphereMesh
+var dry_drop:BoxMesh
 var spray := CPUParticles3D.new()
 var mud := StandardMaterial3D.new()
 var water := StandardMaterial3D.new()
@@ -18,6 +21,16 @@ func setup_tracks() -> void:
     var earth := StandardMaterial3D.new()
     earth.vertex_color_use_as_albedo = true
     earth.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    # Shared tread texture for the entire fixed-size track pool.
+    var tread:=Image.create(32,64,true,Image.FORMAT_RGBA8)
+    for x in 32:
+        var edge:=absf(x-15.5)
+        for y in 64:
+            var groove:=posmod(y-roundi(edge*.62),16)<4 or absf(edge-6.)<1.
+            var alpha:float=(.37 if groove else 1.)*(1.-smoothstep(13.,16.,edge))
+            tread.set_pixel(x,y,Color(1,1,1,alpha))
+    tread.generate_mipmaps()
+    earth.albedo_texture=ImageTexture.create_from_image(tread)
     strip.material = earth
     tracks.multimesh = MultiMesh.new()
     tracks.multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -83,7 +96,29 @@ func setup(world) -> void:
     spray.local_coords=false
     spray.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     mud.albedo_color = Color.SADDLE_BROWN
-    water.albedo_color = Color.LIGHT_BLUE
+    water.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+    water.albedo_color=Color(.71,.87,.96,.68)
+    water.roughness=.19
+    var droplet:=SphereMesh.new()
+    droplet.radius=.041
+    droplet.height=.115
+    droplet.radial_segments=5
+    droplet.rings=2
+    droplet.material=water
+    water_drop=droplet
+    dry_drop=drop
+    if world.terrain.trip_road:
+        for side in 2:
+            var foam:=spray.duplicate() as CPUParticles3D
+            foam.mesh=water_drop
+            foam.mesh.material=water
+            foam.amount=18
+            foam.spread=32
+            foam.lifetime=0.36
+            foam.scale_amount_min=0.26
+            foam.scale_amount_max=0.84
+            add_child(foam)
+            bow_wave.append(foam)
     world.vehicle.add_child(bike)
     world.block(bike,Vector3.UP * 0.54,Vector3(0.4,0.5,1.5),Color.FIREBRICK)
     world.block(bike,Vector3(0,0.9,-0.36),Vector3(0.46,0.18,1.18),Color.BLACK)
@@ -115,11 +150,23 @@ func update(world, detailed: bool) -> void:
     var speed:float=car.linear_velocity.length()
     var wake:float=smoothstep(0.0,0.45,car.water_depth)*smoothstep(0.0,12.0,speed)
     var travel:float=signf(car.linear_velocity.dot(car.basis.z))
+    for i in bow_wave.size():
+        var foam:=bow_wave[i]
+        var wheel:VehicleWheel3D=car.front_left if i==0 else car.front_right
+        if travel<0: wheel=car.rear_left if i==0 else car.rear_right
+        foam.emitting=detailed and wet and speed>2 and wheel.is_in_contact()
+        if foam.emitting:
+            var outward:Vector3=car.basis.x*signf(wheel.position.x)
+            foam.global_position=wheel.global_position+outward*0.16
+            foam.direction=(Vector3.UP+outward-car.basis.z*travel*0.6).normalized()
+            foam.initial_velocity_max=3.0+5.0*wake
     spray.position = p - car.basis.z * (1.5*travel if wet else 1.5)
     spray.initial_velocity_max=4.0+3.0*wake
     spray.direction=(Vector3.UP-car.basis.z*travel*wake).normalized()
     var loose:bool=snow or not wet and car.surface_name in ["DIRT","SAND"] and not preload("res://scripts/world/surfaces/surface_profile.gd").paved(p.x,p.z) and world.life.weather()==0
-    spray.mesh.material=water if wet else (dust if loose else mud)
+    var target:Mesh=water_drop if wet else dry_drop
+    if spray.mesh!=target: spray.mesh=target
+    if not wet: dry_drop.material=dust if loose else mud
     spray.scale_amount_min=1.6 if loose else 0.5
     spray.scale_amount_max=3.2 if loose else 1.2
     spray.gravity=Vector3(0.52,0.15,0.08) if loose else Vector3.DOWN*9.8
@@ -129,7 +176,7 @@ func update(world, detailed: bool) -> void:
     tracks.visible = detailed
     for i in 2:
         var hub: VehicleWheel3D = car.rear_left if i==0 else car.rear_right
-        if detailed and not motorcycle and not wet and hub.is_in_contact() and car.surface_name in ["MUD","DIRT","SAND","GRASS"]:
+        if detailed and not motorcycle and not wet and hub.is_in_contact() and (snow or car.surface_name in ["MUD","DIRT","SAND","GRASS"]):
             mark_tyre(i,hub.get_contact_point(),hub.get_contact_normal(),snow,car.sinkage)
         else:
             previous[i] = Vector3.INF

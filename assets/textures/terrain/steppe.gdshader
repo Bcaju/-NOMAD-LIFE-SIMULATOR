@@ -2,13 +2,20 @@ shader_type spatial;
 render_mode diffuse_lambert;
 
 varying vec3 world_pos;
+uniform sampler2D soum_links : filter_nearest, repeat_disable;
+uniform int link_stride;
+uniform sampler2D grain_map : filter_linear_mipmap, repeat_enable;
+uniform bool autumn_trip = false;
 uniform float rain = 0.0;
 uniform sampler2D waterways : filter_nearest, repeat_disable;
 uniform vec2 ice_hole = vec2(30000.0);
 uniform float ice = 0.0;
 uniform float snow = 0.0;
 
+varying float steepness;
+
 void vertex() {
+    steepness = 1.0 - abs(normalize(MODEL_NORMAL_MATRIX * NORMAL).y);
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -70,9 +77,18 @@ void fragment() {
         road_color = vec3(0.16,0.17,0.18);
         if (distance < 0.09 && mod(world_pos.z,8.0) < 4.0) road_color = vec3(0.93,0.84,0.38);
     }
-    float detail = sin(world_pos.x * 4.7 + world_pos.z * 2.1) * cos(world_pos.z * 5.3);
+    float patchiness=texture(grain_map,world_pos.xz*.0031).r;
+    float detail=texture(grain_map,world_pos.xz*.16).r*2.-1.;
+    ground*=.74+.52*patchiness;
+    ground=mix(ground,ground*vec3(1.22,1.07,.73),smoothstep(.53,.8,patchiness));
+    // Expose rock on steeper faces, leaving road and river masks intact.
+    vec2 strata_uv = vec2(dot(world_pos.xz,vec2(.024,.017)),world_pos.y*.13);
+    float strata = texture(grain_map,strata_uv+patchiness*.16).r;
+    float exposure = smoothstep(.029,.145,steepness+.046*(patchiness-.5)+.025*(strata-.5));
+    vec3 stone = mix(vec3(.21,.204,.195),vec3(.49,.435,.36),strata);
+    ground = mix(ground,stone*(.94+.12*detail),exposure);
     float fade = 1.0 - smoothstep(35.0, 100.0, length(VERTEX));
-    ALBEDO = mix(ground, road_color, road) * (1.0 + detail * 0.08 * fade);
+    ALBEDO = mix(ground, road_color, road) * (1.0 + detail * 0.31 * fade);
     if (world_pos.x>=-26.0 && world_pos.x<=1.0 && abs(world_pos.z+76.0)<3.0){
         ALBEDO=vec3(0.18,0.19,0.21);
         if(abs(world_pos.z+76.0)<0.09 && mod(world_pos.x,4.0)<2.0) ALBEDO=vec3(0.99,0.83,0.44);
@@ -94,8 +110,49 @@ void fragment() {
         ALBEDO=vec3(.19,.18,.17)+detail*.035;
         road=1.;
     }
+    // Use the same world-space segments as the tyre contact test.
+    ivec2 tile=ivec2(floor(coord/100.0))+ivec2(80,40);
+    if(tile.x>=0 && tile.y>=0 && tile.x<160 && tile.y<80 && link_stride>0){
+        tile.x*=link_stride;
+        int count=int(texelFetch(soum_links,tile,0).r);
+        float nearest=6.0;
+        float along=0.0;
+        for(int i=1;i<=count;i++){
+            vec4 segment=texelFetch(soum_links,tile+ivec2(i,0),0);
+            vec2 line=segment.zw-segment.xy;
+            float t=clamp(dot(coord-segment.xy,line)/max(dot(line,line),0.001),0.,1.);
+            float gap=length(coord-segment.xy-line*t);
+            if(gap<nearest){nearest=gap; along=length(line)*t;}
+        }
+        if(nearest<=3.8){
+            road=1.0;
+            layer=0.0;
+            ALBEDO=vec3(.145,.158,.17)+detail*.014;
+            if(abs(nearest-3.42)<.095) ALBEDO=vec3(.91);
+            if(nearest<.1 && mod(along,9.)<4.) ALBEDO=vec3(.99,.76,.18);
+        }
+    }
+    float puddle=0.;
+    if(autumn_trip && coord.x < -26. && coord.x > -510.) {
+        float center=90.+max(0.,-coord.x-348.)*.18-max(0.,coord.x+336.)*.45;
+        if(coord.x > -240.){
+            float t=clamp((-coord.x-26.)/214.,0.,1.);
+            center=-76.+122.8*smoothstep(0.,1.,t)+96.3*t*t*(t-1.)+5.*sin(TAU*t)*sin(PI*t);
+        }
+        float offset=abs(coord.y-center);
+        float blend=(1.-smoothstep(46.,78.,offset))*smoothstep(-510.,-464.,coord.x)*(1.-road);
+        ALBEDO=mix(ALBEDO,ALBEDO*vec3(1.37,1.02,.71),blend);
+        float drift=texture(grain_map,coord*.029).r-.5;
+        float rut=abs(offset-.81+.19*drift+.048*detail);
+        float worn=1.-smoothstep(.08,.44,rut);
+        vec3 soil=mix(vec3(.36,.255,.154),vec3(.162,.105,.063),worn);
+        float trail=1.-smoothstep(1.17,1.9,offset+drift*.46+detail*.14);
+        ALBEDO=mix(ALBEDO,soil*(1.+.32*detail+drift*.48),blend*trail*(.25+.75*worn));
+        puddle=blend*worn*rain*(1.-snow)*smoothstep(.07,.31,drift+.08*detail);
+        ALBEDO=mix(ALBEDO,vec3(.115,.125,.129),puddle);
+    }
     ALBEDO = mix(ALBEDO, vec3(0.85,0.9,0.95),snow*(0.83-road*0.45));
-    float wet = rain * (1.0 - snow) * road;
+    float wet = max(puddle,rain * (1.0 - snow) * road);
     ALBEDO *= 1.0 - 0.26 * wet;
     ROUGHNESS = 1.0 - 0.71 * wet;
     float glaze=ice*road*clamp(.8+detail*.2,0.,1.);

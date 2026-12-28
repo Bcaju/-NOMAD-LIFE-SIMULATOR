@@ -3,6 +3,8 @@ extends Node3D
 const SurfaceProfile = preload("res://scripts/world/surfaces/surface_profile.gd")
 
 func surface_at(x: float, z: float) -> int:
+    if trip_road and x >= -457 and x <= -26 and absf(z-trip_center(x)) <= 1.65:
+        return 0
     return SurfaceProfile.classify(x, z)
 
 const MAP_SIZE := 20000.0
@@ -24,7 +26,14 @@ var grass_material := ShaderMaterial.new()
 var shared_rock := SphereMesh.new()
 var shared_blade := PrismMesh.new()
 
+var ford_water:ShaderMaterial
+var trip_road:=false
 func _ready() -> void:
+    trip_road=get_tree().get_meta("showroom_launch",{}).get("kind","")=="ikhtamir"
+    SurfaceProfile.Roads.build()
+    # Cache the grade at both ends. A shared junction has one elevation.
+    for edge in SurfaceProfile.Roads.links:
+        grades.append(Vector2(base_height(edge.x,edge.y),base_height(edge.z,edge.w)))
     build_atlas_index()
     var sway := Shader.new()
     sway.code = """shader_type spatial;
@@ -59,6 +68,22 @@ func _ready() -> void:
         "res://assets/textures/terrain/steppe.gdshader"
     )
 
+    # One mipmapped tile shared by the ground and all visible river chunks.
+    var grain:=FastNoiseLite.new()
+    grain.seed=1180
+    grain.frequency=0.069
+    grain.fractal_octaves=4
+    var tile:=grain.get_seamless_image(256,256)
+    tile.generate_mipmaps()
+    var grain_map:=ImageTexture.create_from_image(tile)
+    material.set_shader_parameter("grain_map",grain_map)
+    if trip_road:
+        ford_water=ShaderMaterial.new()
+        ford_water.shader=preload("res://assets/textures/terrain/ford.gdshader")
+        ford_water.set_shader_parameter("grain_map",grain_map)
+    material.set_shader_parameter("autumn_trip",trip_road)
+    material.set_shader_parameter("soum_links",SurfaceProfile.Roads.texture)
+    material.set_shader_parameter("link_stride",SurfaceProfile.Roads.stride)
     material.set_shader_parameter("waterways",ImageTexture.create_from_image(SurfaceProfile.Geo.paths))
     update_chunks(Vector3(
         road_center(-40.0), 0.0, -40.0
@@ -74,14 +99,44 @@ func road_center(z: float) -> float:
     )
 
 func natural_height(x: float, z: float) -> float:
-    return (
-        mountains.get_noise_2d(x, z) * 35.0
-        + hills.get_noise_2d(x, z) * 8.0
-        + details.get_noise_2d(x, z) * 0.6
-        + smoothstep(85.0,230.0,absf(x))*smoothstep(0.1,0.62,mountains.get_noise_2d(x,z))*16.0
-    )
+    var mass:=mountains.get_noise_2d(x,z)
+    var fold:=hills.get_noise_2d(x,z)
+    var relief:=smoothstep(85.,230.,absf(x))*smoothstep(.1,.62,mass)
+    var height:=mass*35.+fold*8.+details.get_noise_2d(x,z)*.6+relief*16.
+    if relief>0.:
+        # Broad ridges with secondary spurs. Same field drives collision and visuals.
+        var ridge:=1.-absf(hills.get_noise_2d(x*1.9+fold*46.,z*1.35))
+        var spur:=1.-absf(hills.get_noise_2d(z*3.1,x*2.6))
+        height+=relief*(ridge*ridge*(10.+spur*6.)-3.)
+    return height
 
-func terrain_height(x: float, z: float) -> float:
+var grades:=PackedVector2Array()
+
+func terrain_height(x:float,z:float) -> float:
+    var base:=base_height(x,z)
+    var blend:=smoothstep(460,620,maxf(absf(x),absf(z)))
+    if blend==0 or grades.is_empty(): return base
+    var p:=Vector2(x,z)
+    var key:=SurfaceProfile.Roads.tile(p)
+    if not SurfaceProfile.Roads.tiles.has(key): return base
+    var weight:=0.0
+    var total:=0.0
+    var nearest:=24.0
+    for id in SurfaceProfile.Roads.tiles[key]:
+        var edge:Vector4=SurfaceProfile.Roads.links[id]
+        var a:=Vector2(edge.x,edge.y)
+        var ab:=Vector2(edge.z,edge.w)-a
+        var t:=clampf((p-a).dot(ab)/ab.length_squared(),0,1)
+        var gap:=p.distance_to(a+ab*t)
+        if gap>=24: continue
+        var factor:=1.0-smoothstep(5,24,gap)
+        weight+=factor
+        total+=lerpf(grades[id].x,grades[id].y,t)*factor
+        nearest=minf(nearest,gap)
+    if weight<=0: return base
+    return lerpf(base,total/weight,blend*(1.0-smoothstep(6,24,nearest)))
+
+func base_height(x: float, z: float) -> float:
     var center := road_center(z)
     var distance := SurfaceProfile.road_distance(x, z)
     if z >= -120.0 and z <= 230.0:
@@ -130,6 +185,15 @@ func terrain_height(x: float, z: float) -> float:
         height=lerpf(grade,height,smoothstep(31,86,valley))
     if z>10000:
         height+=smoothstep(10000,10500,z)*smoothstep(85,350,absf(x))*maxf(0.0,0.52+mountains.get_noise_2d(x,z))*110
+    # Grade both approaches only in the isolated trip. Keep the wet riverbed.
+    if trip_road and x < 0 and x > -520:
+        var track:=trip_center(x)
+        var blend:=smoothstep(0,8,-x)*(1-smoothstep(480,520,-x))
+        var grade:=-4.15+minf(7.0,maxf(0,absf(x+348)-5)*0.115)
+        if x > -240:
+            var start:=mountains.get_noise_2d(20,-80)*35.+hills.get_noise_2d(20,-80)*4.
+            grade=lerpf(start,grade,smoothstep(26,240,-x))
+        height=lerpf(height,grade,blend*(1-smoothstep(10,32,absf(z-track))))
     return SurfaceProfile.Geo.height(x,z,height)
 
 func _process(_delta: float) -> void:
@@ -242,6 +306,7 @@ func create_chunk(key: Vector2i, resolution: int) -> StaticBody3D:
 
     add_child(body)
     add_wayposts(body,key)
+    if trip_road or not Settings.values.performance_mode: add_river(body,key-Vector2i(95,95))
     if not Settings.values.performance_mode: decorate_chunk(body, key)
 
     return body
@@ -320,6 +385,7 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
         var z := rng.randf_range(5.0, 95.0)
         var wx := origin.x + x
         var wz := origin.z + z
+        if trip_road and -465<wx and wx< -26 and absf(wz-trip_center(wx))<4: continue
         if SurfaceProfile.road_distance(wx, wz) < 8.0 or SurfaceProfile.paved(wx,wz):
             continue
         var size := rng.randf_range(0.3, 1.1)
@@ -350,22 +416,6 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     vegetation.visibility_range_end = 70.0
     vegetation.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     body.add_child(vegetation)
-    if key.x == 1 and key.y >= 1 and key.y <= 8:
-        var strip := SurfaceTool.new()
-        strip.begin(Mesh.PRIMITIVE_TRIANGLES)
-        for i in range(10):
-            var z0 := float(i) * 10.0
-            var z1 := z0 + 10.0
-            var x0 := -360.0 + 12.0 * sin((origin.z + z0) * 0.015) - origin.x
-            var x1 := -360.0 + 12.0 * sin((origin.z + z1) * 0.015) - origin.x
-            var a := Vector3(x0 - 4.0, -3.8, z0)
-            var b := Vector3(x0 + 4.0, -3.8, z0)
-            var c := Vector3(x1 - 4.0, -3.8, z1)
-            var d := Vector3(x1 + 4.0, -3.8, z1)
-            for point in [a, b, c, b, d, c]:
-                strip.set_normal(Vector3.UP)
-                strip.add_vertex(point)
-        add_landmark(body, strip.commit(), Vector3.ZERO, Color(0.19, 0.40, 0.48))
     if key == Vector2i(3, 7):
         var lake := CylinderMesh.new()
         lake.top_radius = 23.0
@@ -410,6 +460,7 @@ func add_landmark(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color) -> voi
     parent.add_child(visual)
 
 const Atlas=preload("res://scripts/frontier/atlas.gd")
+var window_glass:=StandardMaterial3D.new()
 var sites_by_chunk:={}
 
 func build_atlas_index() -> void:
@@ -419,6 +470,12 @@ func build_atlas_index() -> void:
             var key:=get_chunk_position(Vector3(p.x,0,p.y))
             if not sites_by_chunk.has(key): sites_by_chunk[key]=[]
             sites_by_chunk[key].append([region,place[0],p])
+
+func trip_center(x:float) -> float:
+    if x > -240:
+        var t:=clampf((-x-26.)/214.,0.,1.)
+        return -76.+122.8*smoothstep(0.,1.,t)+96.3*t*t*(t-1.)+5.*sin(TAU*t)*sin(PI*t)
+    return 90.0 + maxf(0,-x-348)*0.18 - maxf(0,x+336)*0.45
 
 func add_wayposts(body:StaticBody3D,key:Vector2i) -> void:
     if not sites_by_chunk.has(key): return
@@ -439,6 +496,8 @@ func add_wayposts(body:StaticBody3D,key:Vector2i) -> void:
         var count:=4 if Settings.values.performance_mode else (8 if town else 4+seed_value%3)
         for i in count:
             var q:=p+Vector2(17 if i%2 else -17,13*(floori(i/2.0)-1)+seed_value%5)
+            if trip_road and -475<q.x and q.x< -25 and absf(q.y-trip_center(q.x))<13: continue
+            if SurfaceProfile.Roads.near(q,10): continue
             if SurfaceProfile.road_distance(q.x,q.y)<12 or SurfaceProfile.paved(q.x,q.y): continue
             var floor_y:=terrain_height(q.x,q.y)
             if SurfaceProfile.water_depth(Vector3(q.x,floor_y,q.y))>0: continue
@@ -472,3 +531,26 @@ func add_wayposts(body:StaticBody3D,key:Vector2i) -> void:
                     var window:=BoxMesh.new()
                     window.size=Vector3(1.5,1.2,0.14)
                     add_landmark(body,window,house+Vector3(side,1.9+level*3,3),Color("#416078"))
+                    body.get_child(-1).material_override=window_glass
+
+func add_river(body:StaticBody3D,key:Vector2i) -> void:
+    var origin:=body.position
+    if key.x == 1 and key.y >= 1 and key.y <= 8:
+        var strip := SurfaceTool.new()
+        strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+        for i in range(10):
+            var z0 := float(i) * 10.0
+            var z1 := z0 + 10.0
+            var x0 := -360.0 + 12.0 * sin((origin.z + z0) * 0.015) - origin.x
+            var x1 := -360.0 + 12.0 * sin((origin.z + z1) * 0.015) - origin.x
+            var a := Vector3(x0 - 4.0, -3.8, z0)
+            var b := Vector3(x0 + 4.0, -3.8, z0)
+            var c := Vector3(x1 - 4.0, -3.8, z1)
+            var d := Vector3(x1 + 4.0, -3.8, z1)
+            for point in [a, b, c, b, d, c]:
+                strip.set_normal(Vector3.UP)
+                strip.add_vertex(point)
+        add_landmark(body, strip.commit(), Vector3.ZERO, Color(0.19, 0.40, 0.48))
+        body.get_child(-1).name="RiverSurface"
+        if trip_road:
+            body.get_child(-1).material_override=ford_water

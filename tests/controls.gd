@@ -53,6 +53,22 @@ func _ready() -> void:
         check(get_viewport().get_visible_rect().encloses(home.column.get_global_rect()),"layout "+page)
         await capture("showroom-"+page)
     home.navigate("garage")
+    home.select_car(1)
+    check(home.page=="lc80","LC80 opens trim selector")
+    for grade in [1,2,0]:
+        home.column.get_child(3+grade).pressed.emit()
+        check(home.showroom.preview_grade==grade and home.lc_grade==grade,"showroom preview "+str(grade))
+    home.column.get_child(6).pressed.emit()
+    for style in [1,2,0]:
+        home.column.get_child(3+style).pressed.emit()
+        check(home.lc_cabin==style and home.showroom.interior.style==style and home.lc_grade==0,"independent showroom interior "+str(style))
+        await get_tree().create_timer(.25).timeout
+        var cabin=home.showroom.interior
+        var finish=cabin.material([Color("#806047"),Color("#211f22"),Color("#363c40")][style])
+        check(finish.albedo_texture!=null and finish.uv1_triplanar and is_equal_approx(finish.roughness,[.68,.46,.84][style]),"LC80 textured dash "+str(style))
+        await capture("v17-preview-"+str(style))
+    home.navigate("garage")
+    check(home.showroom.pivot.visible and home.showroom.interior==null,"restore showroom exterior")
     for model in home.CARS:
         home.select_car(model)
         await get_tree().process_frame
@@ -90,6 +106,13 @@ func _ready() -> void:
         check(v.indicator==icons.FLASH[k],"direct signal "+k)
         icons.buttons[k].pressed.emit()
     check(v.indicator==0,"cancel indicator")
+    check(not icons.buttons["Trailer"].visible and icons.buttons["Hazard"].visible,"collapsed shortcuts")
+    icons.more.pressed.emit()
+    check(icons.buttons.values().all(func(b):return b.visible),"all shortcuts accessible")
+    check(icons.buttons["Left"].position.y>=pad.wheel_area.end.y,"signals below wheel")
+    await capture("01-shortcuts")
+    icons.more.pressed.emit()
+    check(not icons.buttons["Trailer"].visible,"collapse secondary icons")
     var clean:=true
     for key in icons.buttons:
         var rect:Rect2=icons.buttons[key].get_global_rect()
@@ -119,7 +142,7 @@ func _ready() -> void:
     await capture("equipment-59")
     ui.perform("Pack")
     ui.perform("Estate")
-    check(ui.grid.get_child_count()==10 and ui.sheet.visible and ui.grid.get_child(2).text.begins_with(ui.title("Garage+")),"estate controls include workshop")
+    check(ui.grid.get_child_count()==11 and ui.grid.get_child(3).text.begins_with(ui.title("Winter pen")) and ui.sheet.visible and ui.grid.get_child(2).text.begins_with(ui.title("Garage+")),"estate controls include workshop")
     await capture("estate-59")
     ui.perform("Close")
     ui.perform("Phone")
@@ -157,8 +180,10 @@ func _ready() -> void:
     touch(13,pad.hand_area.get_center(),false)
     check(not pad.hand_held(),"release handbrake")
     ui.perform("High")
+    var high_power:float=v.lamps[0].light_energy
     check(v.high_beam and v.lamps[0].spot_range>70 and v.lamps[0].visible,"high beam")
     ui.perform("High")
+    check(v.lamps[0].light_energy>1 and high_power>v.lamps[0].light_energy and (-v.lamps[0].basis.z).y<0,"bright downward dipped lights")
     check(not v.high_beam and v.lamps[0].spot_range==35,"dipped beam")
     ui.perform("Light")
     check(not v.headlights,"headlights off")
@@ -384,15 +409,90 @@ func _ready() -> void:
     v.parking_brake=true
     v.linear_velocity=Vector3.ZERO
     var nav = w.map
+    ui.perform("Porter")
+    ui.perform("Garage")
+    ui.grid.get_child(4).pressed.emit()
+    check(w.career.data.model==6 and ui.grid.get_child_count()==4,"trim menu before vehicle switch")
+    ui.grid.get_child(2).pressed.emit()
+    check(w.career.data.model==1 and w.household.s.lc_grade==2,"direct LC80 Premium selection from Porter")
+    ui.perform(ui.LC_GRADES[0])
     for idx in [0,1,2,3,4,6]:
         ui.perform(w.career.FLEET[idx])
         if idx in [0,2,6]:
             var shell=ui.models.models[idx].get_node("Coachwork").mesh
+            var glass=ui.models.models[idx].get_node("Glazing")
+            check(glass.material_override.albedo_color.a<1 and glass.mesh.get_surface_count()==1,"batched transparent panes "+str(idx))
             check(shell.get_surface_count()==1 and shell.get_aabb().size.z>4.3,"batched coachwork "+str(idx))
         if idx==1:
             var lc=ui.models.models[1]
+            var grade_save:=ConfigFile.new()
+            ui.perform("Garage")
+            ui.grid.get_child(5).pressed.emit()
+            ui.grid.get_child(1).pressed.emit()
+            check(w.household.s.lc_cabin==1,"Luxury from garage")
+            ui.perform("Garage")
+            check(ui.grid.get_child(4).text.contains("A / B / C"),"LC80 trims accessible from garage")
+            ui.grid.get_child(4).pressed.emit()
+            check(ui.grid.get_child_count()==4,"three grades plus garage")
+            var hub_count:int=v.front_left.get_child_count()
+            var colors:=[]
+            for option in [1,2,0]:
+                ui.perform(ui.LC_GRADES[option])
+                check(lc.get_node("Shell").mesh.get_aabb().position.z < -2.35,"rear retained on grade switch "+str(option))
+                colors.append(lc.shader.get_shader_parameter("paint"))
+                check(lc.grade==option and lc.wheels[0].mesh==lc.wheels[3].mesh and v.front_left.get_child_count()==hub_count,"shared LC80 rims "+str(option))
+                if option==2: w.household.save(grade_save)
+            check(colors[0]!=colors[1] and colors[1]!=colors[2] and colors[0]!=colors[2],"distinct factory paints")
+            ui.perform(ui.LC_STYLES[2])
+            w.household.restore(grade_save)
+            check(w.household.s.lc_cabin==1,"saved luxury independent of premium exterior")
+            ui.perform(ui.LC_STYLES[0])
+            ui.models.update()
+            check(lc.grade==2,"premium survives house save")
+            ui.perform(ui.LC_GRADES[0])
+            v.linear_velocity=Vector3.FORWARD*3
+            ui.perform(ui.LC_GRADES[1])
+            check(lc.grade==0,"moving blocks trim change")
+            ui.perform(ui.LC_STYLES[2])
+            check(w.household.s.lc_cabin==0,"moving blocks interior change")
+            v.linear_velocity=Vector3.ZERO
             check(lc.wheels.size()==4 and lc.wheels.all(func(wheel):return wheel.visible and wheel.mesh==lc.wheels[0].mesh),"LC80 linked axle meshes")
             check(lc.get_node("Shell").mesh.get_aabb().size.y>1.5 and lc.get_node("Shell").mesh.get_aabb().end.y<1.6 and lc.get_node("Shell").mesh.get_surface_count()==1,"LC80 batched body and factory roof")
+            var roof:PackedVector3Array=lc.get_node("Shell").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+            var wrapped:=[false,false]
+            var flares:=[false,false]
+            var crest:=0.0
+            var shoulder:=0.0
+            for point in roof:
+                var wing:=int(point.x>0)
+                if absf(point.x)>1.02 and absf(point.z-1.943)<.002 and point.y>.21:
+                    wrapped[wing]=true
+                if absf(point.x)>1.08 and absf(point.z-1.35)<.002 and point.y>.335:
+                    flares[wing]=true
+                if absf(point.z+.64)>.005: continue
+                if absf(point.x)<.01: crest=maxf(crest,point.y)
+                if absf(absf(point.x)-.762)<.01: shoulder=maxf(shoulder,point.y)
+            check(wrapped==[true,true] and flares==[true,true],"LC80 bumper returns and flared arches on both wings")
+            check(shoulder>1.38 and crest>shoulder+.02,"LC80 roof slopes from spine to gutter")
+            check(lc.get_node("Glazing").material_override.albedo_color.a<1.0 and lc.panels.Door.has_node("Glazing") and lc.panels.Passenger.has_node("Glazing") and lc.panels.Boot.has_node("Glazing"),"LC80 glass follows panel hinges")
+            check(lc.axles.size()==2 and lc.shocks.size()==4 and lc.shocks[0].mesh==lc.shocks[3].mesh,"LC80 front and rear axle assemblies")
+            lc.update_suspension()
+            for axle_index in 2:
+                var beam=lc.axles[axle_index]
+                var expected_z:=1.35 if axle_index==0 else -1.35
+                check(absf(beam.position.x)<.01 and absf(beam.position.z-expected_z)<.01,"LC80 axle centered on wheel pair "+str(axle_index))
+                for side in [-1,1]:
+                    var hub=v.get_node(("Front" if axle_index==0 else "Rear")+("Left" if side>0 else "Right"))
+                    check(beam.to_global(Vector3.RIGHT*side*.98).distance_to(hub.global_position)<.04,"axle reaches "+str(hub.name))
+            var pivot_hub=lc.wheels[0].get_parent()
+            var saved_hub:Vector3=pivot_hub.position
+            var travel:float=lc.shocks[0].scale.y
+            pivot_hub.position.y+=.09
+            lc.update_suspension()
+            check(lc.shocks[0].scale.y<travel and lc.axles[0].rotation.z>0,"LC80 damper shortens on wheel compression")
+            pivot_hub.position=saved_hub
+            lc.update_suspension()
+            check(lc.panels.Hood.get_node("Panel").mesh.get_aabb().size.x>1.9,"LC80 Blender hood reaches both wings")
             check(lc.panels.size()==4,"LC80 four panel pivots")
             ui.perform("Passenger")
             w.garage.update(0.5,w.household.s)
@@ -419,6 +519,12 @@ func _ready() -> void:
         check(not ui.models.mud_marks[0].visible,"clean finish "+str(idx))
         if idx in [3,4]:
             var body=ui.models.models[idx]
+            for window_panel in [body.panels.Door,body.panels.Passenger,body.hatch]:
+                var found_glass:=false
+                for slot in window_panel.mesh.get_surface_count():
+                    var pane=window_panel.mesh.surface_get_material(slot)
+                    if pane.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA and pane.albedo_color.a<1: found_glass=true
+                check(found_glass,"Prius hinged glass "+str(idx)+window_panel.name)
             var snow_before:float=v.road_snow
             v.road_snow=0.7
             w.career.data.dirt=40
@@ -483,8 +589,22 @@ func _ready() -> void:
                         w.career.data.dirt=80
                         ui.models.update()
                     await capture("15-lc80-"+str(n))
+                    if n==0:
+                        for option in [1,2,0]:
+                            ui.perform(ui.LC_GRADES[option])
+                            await capture("v16-"+str(option))
+                            check(ui.models.models[1].grade==option,"gallery grade "+str(option))
                 w.career.data.dirt=0
                 ui.models.update()
+                lens.position=Vector3(-3.45,3.2,5.32)
+                lens.fov=34
+                lens.look_at(v.to_global(Vector3.UP*.62))
+                ui.perform("Hood")
+                w.garage.update(.5,w.household.s)
+                await capture("v14-engine")
+                check(ui.models.models[1].panels.Hood.rotation.x < -1,"hood open throughout engine capture")
+                ui.perform("Hood")
+                w.garage.update(.5,w.household.s)
             if idx==6:
                 lens.position=Vector3(35,22,35)
                 lens.fov=58
@@ -568,11 +688,21 @@ func _ready() -> void:
         v.linear_velocity=Vector3.ZERO
     ui.perform("Porter")
     check(pearl.rims.all(func(r):return not r.visible),"remove Prius alloys on vehicle switch")
+    ui.perform("Map")
+    check(nav.expanded and nav.atlas.visible and pad.blocked,"HUD map opens national atlas")
+    nav.open_map(false)
     click(Vector2(84,65))
-    check(nav.expanded and pad.blocked,"tap mini map")
+    check(nav.expanded and nav.atlas.visible and pad.blocked,"tap mini map opens Mongolia")
     await capture("08-navigation")
     nav.browse.pressed.emit()
     var atlas=nav.atlas
+    atlas.prepare_border()
+    check(Geometry2D.triangulate_polygon(atlas.border).size()==3*(atlas.border.size()-2) and atlas.relief_uv.size()==atlas.border.size(),"national relief uses triangulated country border")
+    var inside_count:=0
+    for province_key in atlas.DATA:
+        for settlement in atlas.DATA[province_key][1]:
+            if Geometry2D.is_point_in_polygon(atlas.locate(settlement),atlas.border): inside_count+=1
+    check(inside_count==339 and not Geometry2D.is_point_in_polygon(Vector2(-8000,-3900),atlas.border),"country outline includes all settlements and excludes texture corners")
     var total:=0
     for i in atlas.province.item_count:
         atlas.change_region(i)
@@ -596,10 +726,68 @@ func _ready() -> void:
     check(atlas.visible and atlas.province.item_count==22 and total==339,"atlas coverage")
     atlas.change_region(0)
     check(atlas.maps_url().begins_with("https://www.google.com/maps/search/?api=1"),"external Maps action")
+    atlas.search.text=atlas.district.text.to_upper()
+    atlas.list_places("Хайх")
+    check(atlas.results.item_count>1 and atlas.results.get_item_metadata(0) is Array,"district search ignores case")
+    atlas.choose_place(0)
+    check(atlas.route.points.size()>=3 and atlas.route.points[-1]==atlas.locate(atlas.selected),"route ends at selected district")
+    check(atlas.route.distance>=nav.actor_pos().distance_to(atlas.route.goal)-0.01,"network distance includes approach")
+    var road_pos:Vector2=atlas.route.points[-2].lerp(atlas.route.goal,0.5)
+    atlas.route.update(road_pos,atlas.route.goal)
+    check(absf(atlas.route.distance-road_pos.distance_to(atlas.route.goal))<0.1,"recalculate from road midpoint")
+    atlas.route.update(atlas.route.goal,atlas.route.goal)
+    check(atlas.route.summary()=="Хүрлээ","district arrival")
+    atlas.toggle_star()
+    atlas.list_places("Хадгалсан")
+    check(atlas.results.get_item_text(0)==atlas.key_name(),"favorite place")
+    atlas.toggle_star()
+    atlas.list_places("Сүүлд")
+    check(atlas.results.get_item_text(0)==atlas.key_name(),"recent district")
+    atlas.list_places("Ойр")
+    check(atlas.results.get_item_metadata(0) is String,"nearby service list")
+    atlas.panel.hide()
+    atlas.search.clear()
+    check("destination=" in atlas.external_url(1) and "pano" in atlas.external_url(2) and "satellite" in atlas.external_url(3) and "traffic" in atlas.external_url(4),"external map actions")
+    atlas.overview()
     await capture("atlas-mn")
+    await get_tree().process_frame
+    var middle:Vector2=atlas.chart.size/2
+    var anchor:=middle+Vector2(61,-28)
+    var fixed_map:Vector2=atlas.center+(anchor-middle)/atlas.scale_factor()
+    var map_wheel:=InputEventMouseButton.new()
+    map_wheel.position=anchor
+    map_wheel.pressed=true
+    map_wheel.button_index=MOUSE_BUTTON_WHEEL_UP
+    atlas.pick(map_wheel)
+    check(atlas.magnification>1 and fixed_map.distance_to(atlas.center+(anchor-middle)/atlas.scale_factor())<0.01,"wheel zoom retains map anchor")
+    atlas.overview()
+    var origin:Vector2=atlas.chart.global_position+middle
+    touch(0,origin-Vector2(60,0),true)
+    touch(1,origin+Vector2(60,0),true)
+    var pinch:=InputEventScreenDrag.new()
+    pinch.index=1
+    pinch.position=origin+Vector2(180,0)
+    get_viewport().push_input(pinch,true)
+    check(is_equal_approx(atlas.magnification,2),"two-finger atlas zoom")
+    touch(1,pinch.position,false)
+    var old_center:Vector2=atlas.center
+    pinch.index=0
+    pinch.position=origin-Vector2(120,0)
+    get_viewport().push_input(pinch,true)
+    touch(0,pinch.position,false)
+    check(atlas.center.x>old_center.x and atlas.fingers.is_empty(),"pan after pinch")
+    atlas.recenter()
+    check(atlas.following and atlas.center==nav.actor_pos() and atlas.magnification>=16,"center on player")
+    atlas.center+=Vector2.ONE
+    atlas._process(0.1)
+    check(atlas.center==nav.actor_pos(),"track player on atlas")
+    await capture("atlas-player")
+    atlas.overview()
+    check(not atlas.following and atlas.center==Vector2.ZERO and atlas.magnification==1,"return to national view")
     atlas.navigate()
     check(w.gps and nav.destination==atlas.locate(atlas.selected) and not nav.expanded,"atlas GPS")
     nav.open_map(true)
+    nav.atlas.hide()
     if nav.expanded:
         var z:float = nav.zoom
         click(Vector2(nav.size.x-46,107))
@@ -666,6 +854,11 @@ func _ready() -> void:
             if surround:
                 var bounds:AABB=surround.mesh.get_aabb()
                 check(bounds.has_point(Vector3.ZERO) and bounds.end.z>0.5 and bounds.position.y< -0.9,"eye inside complete cabin "+str(idx))
+            cam.yaw=0.45
+            cam.place_camera(0.0,false)
+            var point:Vector3=cabin.screen_pos
+            var dash_frame:Transform2D=cabin.panel_frame(point,0.002)
+            check(dash_frame.origin.distance_to(cam.unproject_position(cabin.to_global(point)))<0.01 and (dash_frame*Vector2.RIGHT).distance_to(cabin.project(point+Vector3.RIGHT*0.002))<0.01,"dash axes anchored "+str(idx))
             for look in [-1.57,1.57,PI]:
                 cam.yaw=look
                 cam.place_camera(0.0,false)
@@ -725,6 +918,7 @@ func _ready() -> void:
     add_child(w)
     v=w.vehicle
     tx=v.transmission
+    ui=w.drive_hud
     line=w.drive_hud.recovery_line
     for frame in 10: await get_tree().physics_frame
     v.global_transform=Transform3D(Basis.IDENTITY,Vector3(12,garage_height+0.75,-95))
@@ -758,6 +952,9 @@ func _ready() -> void:
     v.water_depth=1.0
     v.condition.tick_ford(2,1,0,true)
     check(v.condition.water_stall,"deep water blocks restart")
+    w.tell("test")
+    ui.refresh()
+    check(ui.warning.visible and ui.warning.text.contains("Мотор ус авлаа") and not ui.warning.get_global_rect().intersects(w.map.get_global_rect()),"water warning overrides notices clear of map")
     w.get_node("VehicleRecovery").recover_vehicle()
     check(is_equal_approx(v.global_position.x,v.dry_bank.x),"recover flooded car on last dry bank")
     v.condition.tick_ford(4,0,0,false)
@@ -783,6 +980,7 @@ func _ready() -> void:
         await capture("21-supplies")
         career_world.queue_free()
         for frame in 5: await get_tree().process_frame
+        await ford_gallery()
     get_tree().quit(failures)
 
 func click(p:Vector2) -> void:
@@ -792,3 +990,63 @@ func click(p:Vector2) -> void:
         event.position = p
         event.pressed = state
         get_viewport().push_input(event,true)
+
+func ford_gallery() -> void:
+    get_tree().set_meta("showroom_launch",{"kind":"ikhtamir","model":1,"place":"Town"})
+    var trip=preload("res://scenes/world/open_world_v7.tscn").instantiate()
+    add_child(trip)
+    var suv=trip.vehicle
+    trip.terrain.vehicle=suv
+    suv.freeze=true
+    suv.position=Vector3(-348.3,-3.65,90)
+    suv.rotation.y=atan2(-109,20)
+    trip.terrain.update_chunks(suv.position)
+    if not suv.headlights: trip.drive_hud.perform("Light")
+    trip.career.data.dirt=34
+    trip.notice_time=0
+    trip.drive_hud.models.update()
+    Settings.set_value("camera_mode",1)
+    var view=suv.get_node("Camera")
+    view.make_current()
+    view.sync_mode()
+    view.reset_view()
+    view.place_camera(0.0,false)
+    for frame in 4: await get_tree().process_frame
+    check(trip.drive_hud.fleet.visible and not trip.drive_hud.models.visible,"LC80 at ford in cabin")
+    await capture("v9-ford-interior")
+    for style in [1,2,0]:
+        trip.household.s.lc_cabin=style
+        for frame in 3: await get_tree().process_frame
+        check(trip.drive_hud.fleet.style==style and trip.drive_hud.fleet.dials.size()==2,"live cabin rebuild "+str(style))
+        await capture("v17-driving-"+str(style))
+    Settings.set_value("camera_mode",0)
+    view.sync_mode()
+    var lens:=Camera3D.new()
+    trip.add_child(lens)
+    lens.fov=48
+    lens.make_current()
+    var mask:=get_viewport().canvas_cull_mask
+    get_viewport().canvas_cull_mask=0
+    lens.position=suv.position+Vector3(-5,1.35,-5)
+    lens.look_at(suv.position+Vector3.UP*0.5)
+    await capture("v9-ford-exterior")
+    lens.position=suv.position+Vector3(6,2.2,-2)
+    lens.look_at(suv.position+Vector3.UP*0.66)
+    await capture("v9-ford-bank")
+    var junction:Vector3=trip.ground(Vector2(-26,-76))
+    # Keep streaming centered on the camera during the capture frames.
+    suv.position=junction+Vector3.UP*.65
+    suv.rotation.y=-PI/2
+    trip.terrain.update_chunks(junction)
+    lens.position=junction+Vector3(12,28,-17)
+    lens.look_at(trip.ground(Vector2(-40,trip.terrain.trip_center(-40))))
+    await capture("ikhtamir-turnoff")
+    trip.life.clock=147
+    var camp_point:Vector3=trip.camp.global_position
+    trip.terrain.update_chunks(camp_point)
+    lens.position=camp_point+Vector3(8,3.7,12)
+    lens.look_at(camp_point+Vector3.UP*1.8)
+    await capture("v10-night-camp")
+    get_viewport().canvas_cull_mask=mask
+    trip.queue_free()
+    for frame in 5: await get_tree().process_frame

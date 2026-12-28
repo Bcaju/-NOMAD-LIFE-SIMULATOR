@@ -31,6 +31,8 @@ func _ready() -> void:
     map.mouse_filter = Control.MOUSE_FILTER_IGNORE
     career.priced_start=get_tree().get_meta("nomad_slot","")=="career"
     career.place_homestead()
+    if get_tree().get_meta("showroom_launch",{}).get("kind","")=="ikhtamir":
+        career.SITES.Plot=preload("res://scripts/steppe/ikhtamir.gd").CAMP
     build_town()
     add_child(effects)
     effects.setup(self)
@@ -185,7 +187,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func choose(action: String) -> void:
     if rider.seated and action in ["Exit / Enter","Horse"]:
-        online.team_action(3)
+        online.leave_team()
         return
     if action == "GPS":
         menu.get_child(0).get_child(1).current_tab = 0
@@ -296,11 +298,21 @@ func climate() -> void:
         sky.sky_cover=clouds
     sky.sky_cover_modulate=Color(1,0.54,0.33).lerp(Color.WHITE,brightness)*Color(brightness,brightness,brightness,0 if Settings.values.performance_mode else 0.83)
     var twilight := 1.0-smoothstep(0.0,0.095,absf(minf(sun_time,1.0-sun_time)-0.25))
+    if terrain.ford_water:
+        terrain.ford_water.set_shader_parameter("daylight",brightness)
+        terrain.ford_water.set_shader_parameter("vehicle_xz",Vector2(vehicle.position.x,vehicle.position.z))
+    var glass:StandardMaterial3D=terrain.window_glass
+    glass.albedo_color=Color("#ffc574").lerp(Color("#416078"),brightness)
+    glass.emission_enabled=brightness<0.96
+    if glass.emission_enabled: glass.emission=Color("#ffbc65")*(1.0-brightness)
     if life.weather()==0:
         $World/Sun.light_color = $World/Sun.light_color.lerp(Color("#ff965e"),twilight*0.8)
     sky.sky_top_color = Color("#050a19").lerp(Color("#3075bf"), brightness)
     sky.sky_horizon_color = Color("#10142a").lerp(Color("#e98860"),brightness).lerp(Color("#c5daf0"),brightness * brightness)
     sky.sky_horizon_color = sky.sky_horizon_color.lerp(Color("#ff9666"),twilight*0.56)
+    if terrain.trip_road and life.weather()==0:
+        sky.sky_horizon_color=sky.sky_horizon_color.lerp(Color("#ffc48c"),brightness*0.64)
+        $World/Sun.light_color=$World/Sun.light_color.lerp(Color("#ffcf93"),brightness*0.55)
     $World/Sun.rotation_degrees.x = -360.0 * fmod(life.clock / 240.0 + 0.1, 1)
 
 func build_service(site:String, p:Vector3) -> void:

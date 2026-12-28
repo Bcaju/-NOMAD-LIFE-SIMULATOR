@@ -18,6 +18,9 @@ var sheet_title := Label.new()
 var grid := GridContainer.new()
 var gauge := Label.new()
 var route := Label.new()
+var warning := Label.new()
+var warning_style:=UI.card(Color("#971e19f5"),Color("#ffad73"))
+var notice_style:=UI.card(Color("#102536f2"),Color("#80dace"))
 var engine: Button
 var mode: Button
 var enter: Button
@@ -39,7 +42,7 @@ var last_open := false
 const TITLES := {
     "Spare":"Запас дугуй","Trail":"Бартаат зам","Winch":"Татлага","Windows":"Цонх","Dome light":"Салоны гэрэл","Lock":"Түгжээ","Pressure +":"Даралт +","Pressure -":"Даралт −","Tow":"Чирэх",
 
-    "Cover":"Хучлага","Jump start":"Цэнэглэх","Garage+":"Гарааш","Workshop":"Засах ₮500","Estate":"Эдлэн","Fence":"Хашаа","Solar":"Нарны хавтан","Barn":"Амбаар","Lamp":"Гэрэл","Bankhar":"Банхар","Name dog":"Нэр солих","Feed dog":"Хооллох",
+    "Winter pen":"Өвөлжөө","Cover":"Хучлага","Jump start":"Цэнэглэх","Garage+":"Гарааш","Workshop":"Засах ₮500","Estate":"Эдлэн","Fence":"Хашаа","Solar":"Нарны хавтан","Barn":"Амбаар","Lamp":"Гэрэл","Bankhar":"Банхар","Name dog":"Нэр солих","Feed dog":"Хооллох",
     "Pack":"Үүргэвч","Key":"Түлхүүр","Ride":"Мориор явах","Context":"Үйлдэл",
     "Supplies":"Түлшний сав","Mount":"Морь","Pump GPS":"ШТС • GPS","Barn GPS":"Амбаар • GPS",
     "hand":"Гартаа авах","load":"Машинд ачих","store":"Амбаарт тавих","fill":"Дүүргэх","pour":"Машинд юүлэх","buy":"Сав авах",
@@ -51,11 +54,39 @@ const TITLES := {
     "Start":"Асаах","Stop":"Унтраах","Park":"Гар тоормос","Light":"Гэрэл","Horn":"Дохио","Signal":"Эргэх","Service":"Засвар","Save":"Хадгалах","Load":"Сэргээх"}
 
 func title(key:String) -> String:
+    if w.language=="mn" and key in ["Trip","Replay","Main menu","Continue","Route"]:
+        return {"Trip":"Аялал","Replay":"Дахин тоглох","Main menu":"Үндсэн цэс","Continue":"Үргэлжлүүлэх","Route":"Зам заах"}[key]
     if w.language=="mn": return TITLES.get(key,key)
     return "More" if key=="V7" else key
 
 func style(tint: Color, border: Color) -> StyleBoxFlat:
     return UI.card(tint,border)
+
+func clear_skin(b:Button) -> void:
+    for state in ["normal","hover","focus","disabled"]:
+        b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+    b.add_theme_stylebox_override("pressed",UI.card(Color("#ffffff29"),Color.TRANSPARENT,24))
+    b.add_theme_color_override("font_outline_color",Color("#000000aa"))
+    b.add_theme_constant_override("outline_size",4)
+
+func draw_power() -> void:
+    var c:=engine.size/2
+    var ink:=ACCENT if car.motor.running else Color.WHITE
+    for width in [5,2.5]:
+        var tint:=Color("#00000077") if width==5 else ink
+        engine.draw_arc(c,14,-1.05,PI+1.05,36,tint,width,true)
+        engine.draw_line(c+Vector2.UP*18,c+Vector2.UP*2,tint,width,true)
+
+func draw_exit() -> void:
+    var c:=enter.size/2
+    var d:=1 if w.rider.walking else -1
+    var path:=PackedVector2Array([c+Vector2(-4,-12),c+Vector2(11,-12),c+Vector2(11,12),c+Vector2(-4,12)])
+    for width in [5,2.4]:
+        var ink:=Color("#00000077") if width==5 else Color.WHITE
+        enter.draw_polyline(path,ink,width,true)
+        enter.draw_line(c+Vector2(-15,0),c+Vector2(4,0),ink,width,true)
+        var tip:=c+Vector2(4 if d==1 else -15,0)
+        for side in [-1,1]: enter.draw_line(tip,tip+Vector2(-6*d,6*side),ink,width,true)
 
 func button(parent: Node, key:String, action:String, width:=84) -> Button:
     var b := Button.new()
@@ -146,13 +177,25 @@ func setup(world) -> void:
     camera = button(right,"Camera","Camera",54)
     camera.tooltip_text=title("Camera")
     camera.draw.connect(draw_camera)
-    enter = button(right,"Exit","Exit")
+    enter = button(right,"Exit","Exit",54)
+    enter.draw.connect(draw_exit)
     button(right,"Menu","Menu")
     for shortcut in right.get_children():
-        shortcut.add_theme_stylebox_override("normal",UI.card(Color("#07142164"),Color("#ffffff58"),24))
+        clear_skin(shortcut)
+    compact.add_child(warning)
+    anchor(warning,Control.PRESET_CENTER_TOP,-242,150,484,56)
+    warning.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    warning.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    warning.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+    warning.add_theme_font_size_override("font_size",23)
+    warning.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    warning.add_theme_stylebox_override("normal",warning_style)
+    warning.hide()
     compact.add_child(route)
     anchor(route,Control.PRESET_TOP_LEFT,187,20,355,48)
-    route.add_theme_stylebox_override("normal",style(INK,Color.TRANSPARENT))
+    route.add_theme_stylebox_override("normal",UI.card(Color("#0b101739"),Color.TRANSPARENT,20))
+    route.add_theme_constant_override("outline_size",4)
+    route.add_theme_color_override("font_outline_color",Color("#000000aa"))
     route.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     route.clip_text = true
     route.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -162,14 +205,18 @@ func setup(world) -> void:
     anchor(cluster,Control.PRESET_CENTER_BOTTOM,-195,-79,390,58)
     cluster.alignment = BoxContainer.ALIGNMENT_CENTER
     engine = button(cluster,"Start","Start",94)
+    clear_skin(engine)
+    engine.draw.connect(draw_power)
     cluster.add_child(gauge)
     gauge.draw.connect(draw_rev_strip)
     gauge.custom_minimum_size = Vector2(184,58)
     gauge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     gauge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    gauge.add_theme_stylebox_override("normal",style(INK,Color("#456181")))
-    gauge.modulate = Color("#b6f0ff")
+    gauge.add_theme_constant_override("outline_size",4)
+    gauge.add_theme_font_size_override("font_size",16)
+    gauge.add_theme_color_override("font_outline_color",Color("#000000bb"))
     mode = button(cluster,"AT","Mode",78)
+    clear_skin(mode)
     compact.add_child(walk)
     anchor(walk,Control.PRESET_BOTTOM_RIGHT,-326,-88,304,62)
     walk.alignment = BoxContainer.ALIGNMENT_END
@@ -213,6 +260,9 @@ func save_profile(cfg: ConfigFile) -> void:
         saved.model = testing
         cfg.set_value("frontier","career",saved)
 
+const LC_STYLES:=preload("res://scripts/vehicles/fleet_cabin.gd").STYLES
+const LC_GRADES:=["A · VX Classic","B · Standard","C · VX Premium"]
+
 func show_page(page:String) -> void:
     for child in grid.get_children():
         grid.remove_child(child)
@@ -234,7 +284,7 @@ func show_page(page:String) -> void:
         var animal:String = home.DOG_NAMES[state.dog_name] if state.Bankhar else "—"
         if state.dog_meal==home.day(): animal+=" ✓"
         sheet_title.text = "%s   •   ₮%d   •   %d%%   •   %s" % [title("Estate"),w.life.cash,state.power,animal]
-        keys=["Fence","Barn","Garage+","Solar","Lamp","Bankhar","Name dog","Feed dog","Pack","Close"]
+        keys=["Fence","Barn","Garage+","Winter pen","Solar","Lamp","Bankhar","Name dog","Feed dog","Pack","Close"]
     if page=="Outfit": keys=["Deel","Hat","Boots","Back"]
     if page=="Trail":
         keys=["Winch","Tow","Drive mode","Lock","Pressure -","Pressure +","Windows","Dome light","Wash","Back","Close"]
@@ -256,6 +306,7 @@ func show_page(page:String) -> void:
     if page=="Jobs" and w.journey.mode=="career":
         keys.push_front("Milk run")
         keys.push_front("Relief")
+        keys.push_front("Freight")
         sheet_title.text = w.journey.job_summary()
     if page=="Garage":
         keys = ["Porter","Prius 20","Prius 30","UAZ-469","LC 80","LC 100","Steppe 150","Buy","Back"]
@@ -263,12 +314,41 @@ func show_page(page:String) -> void:
         if w.journey.mode=="career":
             keys.erase("Buy")
             sheet_title.text="Сумын гарааш   /   Машин сонгох"
+        if w.career.data.model==1: keys.insert(5,"Interior")
+    if page=="Interior":
+        keys=["A · Classic","B · Luxury","C · Expedition","Garage"]
+        sheet_title.text="LC80 / "+("Салон" if w.language=="mn" else "Interior")
+    if page=="LC80 trim":
+        keys=["A · VX Classic","B · Standard","C · VX Premium","Garage"]
+        sheet_title.text="LC80  /  Үйлдвэрийн өнгө, тоноглол" if w.language=="mn" else "LC80  /  Factory paint and trim"
     if page=="Supplies":
         keys=["20 L","40 L","Pump GPS","hand","load","store","fill","pour","Barn GPS","Back","Close"]
         if w.journey.place[can_index]==w.journey.NONE: keys=["20 L","40 L","Pump GPS","buy","Back","Close"]
         sheet_title.text=w.journey.describe(can_index)+"   /   ₮%d"%w.life.cash
+    if w.ikhtamir:
+        keys.erase("Save")
+        keys.erase("Load")
+        if page=="Menu": keys.insert(0,"Trip")
+        if page=="Trip":
+            var trip=w.ikhtamir
+            if trip.stage==trip.Stage.DONE:
+                sheet_title.text=trip.summary
+                keys=["Continue","Replay","Main menu"]
+            else:
+                sheet_title.text="LC80   /   "+trip.hint()+"   •   ₮%d"%w.life.cash
+                keys=["Route","Replay","Main menu","Close"]
     for key in keys:
-        var b := button(grid,key,key,184)
+        var b := button(grid,key,"LC80 trim" if key=="LC 80" else key,184)
+        if key=="LC 80": b.text="LC80 · A / B / C"
+        if key=="Interior" and w.language=="mn": b.text="Салон"
+        if key in LC_STYLES:
+            b.disabled=not can_select_lc80()
+            if LC_STYLES.find(key)==w.household.s.lc_cabin: UI.apply(b,true)
+        if key in LC_GRADES:
+            if w.journey.mode=="career" and not (w.career.data.fleet & 2):
+                sheet_title.text="LC80  •  ₮%d  /  "%w.career.cost(1)+("Худалдаж авах" if w.language=="mn" else "Purchase")
+            b.disabled=not can_select_lc80()
+            if LC_GRADES.find(key)==w.household.s.lc_grade: UI.apply(b,true)
         if page=="Menu" and key in ICONS:
             b.alignment = HORIZONTAL_ALIGNMENT_LEFT
             for state in ["normal","pressed","hover","disabled","focus"]:
@@ -283,6 +363,9 @@ func show_page(page:String) -> void:
         if key=="Parcel":
             b.text = "Зах руу хүргэх" if w.progress.d.parcel else "Илгээмж • ₮1800"
             b.disabled = w.progress.d.parcel_day==w.household.day()
+        if key=="Freight":
+            b.text="Их тамир • 120 кг" if w.journey.cargo else "Сум хооронд ₮4500"
+            b.disabled=w.journey.cargo_day==w.household.day()
         if key=="Relief":
             b.text="Ачаа хүргэх" if w.journey.relief!="" else "Тусламж ₮%d"%w.journey.RELIEF_PAY[w.journey.relief_site()]
             b.disabled=w.journey.relief_day==w.household.day()
@@ -301,13 +384,56 @@ func show_page(page:String) -> void:
     sheet.show()
     refresh()
 
+func can_select_lc80() -> bool:
+    if w.actor_speed()>.45: return false
+    if w.rider.walking: return w.journey.mode=="career" and w.household.near("Garage")
+    return true
+
 func perform(action:String) -> void:
+    if action=="Interior" or action in LC_STYLES:
+        if w.career.data.model!=1: return
+        if action=="Interior":
+            show_page(action)
+        elif can_select_lc80():
+            w.household.s.lc_cabin=LC_STYLES.find(action)
+            perform("Close")
+        return
+    if action=="LC80 trim" or action in LC_GRADES:
+        if action=="LC80 trim":
+            show_page(action)
+            return
+        if not can_select_lc80(): return
+        if w.career.data.model!=1 or w.rider.walking or (w.journey.mode=="career" and not w.journey.owns_car()):
+            perform("LC 80")
+            if w.journey.mode=="career" and not w.journey.owns_car(): return
+            if w.career.data.model!=1: return
+        w.household.sync_fittings()
+        if w.household.s.lc_grade!=LC_GRADES.find(action): w.household.s.paint=0
+        w.household.s.lc_grade=LC_GRADES.find(action)
+        w.household.remember_fittings()
+        models.update()
+        perform("Close")
+        return
+    if w.ikhtamir:
+        if action=="Trip":
+            show_page("Trip")
+            return
+        if action in ["Replay","Main menu"]:
+            w.ikhtamir.leave(action=="Replay")
+            return
+        if action=="Route":
+            w.ikhtamir.guide()
+            action="Close"
+        if action=="Continue": action="Close"
     if action=="Menu" or action=="Back":
         show_page("Menu")
         return
     if action=="Context":
         action=w.journey.context()
         if action=="": return
+    if action=="DemoFuel" and w.ikhtamir:
+        w.ikhtamir.buy()
+        return
     if action in ["20 L","40 L"]:
         can_index=int(action=="40 L")
         show_page("Supplies")
@@ -350,6 +476,10 @@ func perform(action:String) -> void:
         w.tell(w.journey.switch_lock() if action=="Key" else w.journey.ride_route())
         refresh()
         return
+    if action=="Freight":
+        w.tell(w.journey.freight())
+        refresh()
+        return
     if action=="Relief":
         w.tell(w.journey.relief_run())
         refresh()
@@ -386,7 +516,7 @@ func perform(action:String) -> void:
     else:
         match action:
             "Exit":
-                if w.rider.seated: w.online.team_action(3)
+                if w.rider.seated: w.online.leave_team()
                 else: w.choose("Exit / Enter")
             "Camera":
                 if w.rider.walking: w.rider.set_view(not w.rider.first_person)
@@ -403,10 +533,10 @@ func perform(action:String) -> void:
             "Recover":
                 if not w.rider.walking: w.get_node("VehicleRecovery").recover_vehicle()
             "Parcel": w.use("Parcel")
-            "Garage+","Workshop","Cover","Jump start","Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog": w.choose(action)
+            "Garage+","Workshop","Cover","Jump start","Winter pen","Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog": w.choose(action)
             "Door","Passenger","Hood","Boot","Paint","Plate","Wash","Suspension","Trailer","Repair": w.choose(action)
             "World": w.choose("Menu")
-            "Map": w.choose("GPS")
+            "Map": w.map.open_map(true)
             "Buy":
                 w.choose("Menu")
                 w.menu.get_child(0).get_child(1).current_tab = 1
@@ -455,18 +585,22 @@ func refresh() -> void:
     w.layer.get_node("WalkActions").hide()
     camera.visible = not w.household.inside and not w.rider.seated
     camera.text = ("3P" if w.rider.first_person else "1P") if walking else ""
-    enter.text = title("Enter" if walking and not w.rider.seated else "Exit")
+    enter.text=""
+    enter.tooltip_text=title("Enter" if walking and not w.rider.seated else "Exit")
+    enter.queue_redraw()
     var context:String=w.journey.context()
-    nearby.visible=not w.rider.seated and context!="" and w.actor_speed()<0.55 and (walking or context=="Supplies") and not w.household.inside
+    nearby.visible=not w.rider.seated and context!="" and w.actor_speed()<0.55 and (walking or context in ["Supplies","DemoFuel"]) and not w.household.inside
     nearby.text=title(context)
+    if context=="DemoFuel": nearby.text="20 L • ₮%d"%w.household.fuel_price()
     if context=="Ride": nearby.text="Сум руу • 2 цаг" if w.household.near("Plot",32) else "Гэр рүү • 2 цаг"
     if context=="Key": nearby.text="Түгжээ тайлах" if w.journey.locked() else "Машин түгжих"
     if context=="Milk run": nearby.text="Сүү хүргэх" if w.journey.delivery else "Сүү авах  •  ₮2500"
     walk.visible = walking
     cabin.text = title("Ger" if w.household.inside or (w.career.data.camp and w.household.near("Plot") and not w.rider.mounted) else "Horse")
     cluster.visible = not walking
-    engine.text = title("Stop" if car.motor.running else "Start")
-    if w.career.data.model==4: engine.text = "POWER"
+    engine.text=""
+    engine.tooltip_text=title("Stop" if car.motor.running else "Start")
+    engine.queue_redraw()
     mode.text = "AT" if car.transmission.automatic else "MT"
     var gear := str(car.motor.gear)
     if car.motor.gear==0: gear="N"
@@ -481,23 +615,43 @@ func refresh() -> void:
     gauge.queue_redraw()
     gauge.custom_minimum_size.x=116 if Settings.values.small_hud else 184
     if Settings.values.small_hud: gauge.text="%d %s  %s"%[speed,unit,gear]
-    route.visible=not Settings.values.small_hud or w.notice_time>0 or w.progress.d.mode==1
+    route.visible=walking or w.journey.mode=="career" or w.notice_time>0 or w.progress.d.mode==1 or w.journey.delivery or w.journey.relief!=""
     route.text = w.notice if w.notice_time>0 else "%s   •   ₮%d" % [w.career.FLEET[w.career.data.model] if not walking else title("World"),w.life.cash]
     if w.journey.mode=="career" and not w.journey.owns_car() and w.notice_time<=0: route.text="₮%d   •   Цэс → Гарааш"%w.life.cash
     if w.journey.delivery and w.notice_time<=0: route.text="Сум → Цэс → Ажил → Сүү хүргэх"
     if w.journey.relief!="" and w.notice_time<=0: route.text="80 кг  •  Цэс → Ажил → Ачаа хүргэх"
     if w.journey.mode=="free" and w.notice_time<=0: route.text="Free Mode   •   ∞"
     if w.progress.d.mode==1 and w.notice_time<=0: route.text = w.progress.task()
+    if w.ikhtamir and w.notice_time<=0:
+        route.show()
+        route.text=w.ikhtamir.hint()
+    if not walking and w.notice_time<=0 and car.cold_output<1 and car.motor.running:
+        route.show()
+        route.text="Халаалт %d%% • ACC %d%%"%[roundi(w.household.warmup*100/30),w.household.s.auto_power]
+    if w.gps and w.map.title.contains(" · ") and w.notice_time<=0 and w.map.atlas.route.goal==w.map.destination and not w.map.atlas.route.points.is_empty():
+        route.show()
+        route.text=w.map.atlas.route.summary()
+    var ford:String=car.condition.ford_status(car.water_depth)
+    warning.visible=not walking and not car.ice_support and ford!="" and (car.condition.water_stall or car.condition.ingress>0)
+    if warning.visible:
+        warning.add_theme_stylebox_override("normal",warning_style)
+        warning.text=ford
+    elif not walking and w.notice_time>0 and w.notice!="":
+        warning.add_theme_stylebox_override("normal",notice_style)
+        warning.text=w.notice
+        warning.show()
+        route.hide()
+    else:
+        warning.text=""
     if not walking and w.notice_time<=0:
         if car.transmission.flat>=0 and w.career.data.model!=5:
             var corner:String=["FL","FR","RL","RR"][car.transmission.flat]
             route.text=corner+" · "+title("Trail")+" → "+title("Spare")
             route.show()
-        var ford:String=car.condition.ford_status(car.water_depth)
         if car.ice_support:
             route.text="Мөс · Ачаалал %d%%"%roundi(car.ice_stress*100)
             route.show()
-        elif ford!="":
+        elif ford!="" and not warning.visible:
             route.text=ford
             route.show()
         if recovery_line.remaining>0:
@@ -557,8 +711,12 @@ func draw_symbol(b:Button,key:String,centered:=false) -> void:
 
 func draw_rev_strip() -> void:
     if Settings.values.small_hud: return
-    var pitch:float=(gauge.size.x-24)/18.0
-    var lit:int=roundi(18*car.motor.rpm/car.motor.MAX_RPM)
-    for i in 18:
-        var tint:=Color("#ff785e") if i>=15 else ACCENT
-        gauge.draw_rect(Rect2(12+i*pitch,gauge.size.y-7,pitch-2,3),tint if i<lit else Color("#374655"))
+    var center:=Vector2(gauge.size.x/2,54)
+    var lit:=clampf(car.motor.rpm/float(car.motor.MAX_RPM),0,1)
+    for i in 49:
+        var dir:=Vector2.from_angle(PI+PI*i/48.0)
+        var tint:=Color("#ff765e") if i>=41 else Color.WHITE
+        var outer:=center+dir*Vector2(88,67)
+        var inner:=outer-dir*(10 if i%6==0 else 5)
+        gauge.draw_line(inner,outer,Color("#00000088"),3.5,true)
+        gauge.draw_line(inner,outer,Color(tint,1.0 if i/48.0<=lit else 0.54),1.8,true)

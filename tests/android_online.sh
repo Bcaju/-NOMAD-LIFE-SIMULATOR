@@ -24,16 +24,30 @@ timeout 90 adb wait-for-device
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 # The launcher may enforce portrait independently of the game activity.
+adb shell wm set-ignore-orientation-request true
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
+adb shell wm user-rotation lock 1
+# Rotate the native display instead of resizing it during activity startup.
+adb shell wm fixed-to-user-rotation enabled
+adb shell am get-config
+timeout 20 bash -c 'until adb shell am get-config | grep -q -- "-land-"; do sleep 1; done'
 adb shell am get-config
 adb reverse tcp:18765 tcp:18765
 adb install -g "$tmp/roomtest.apk"
+# Let first-boot configuration changes finish before creating the Godot activity.
+# The emulator is disposable and starts without a snapshot on each CI run.
+boot_seconds=$(adb shell cat /proc/uptime | cut -d. -f1)
+if (( boot_seconds < 140 )); then sleep "$((140-boot_seconds))"; fi
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell am get-config | grep -- "-land-"
 adb logcat -c
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg"
 for attempt in {1..90}; do
     adb logcat -d -s godot Godot AndroidRuntime >"$tmp/log"
     if grep -q NOMAD_ANDROID_ROOM_PASS "$tmp/log"; then
+        if grep -q "Program linking failed" "$tmp/log"; then tail -100 "$tmp/log"; exit 1; fi
         grep 'Godot cloud round trip' "$tmp/log"
         adb uninstall "$pkg"
         exit 0

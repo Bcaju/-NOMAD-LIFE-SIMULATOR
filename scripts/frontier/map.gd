@@ -7,6 +7,8 @@ var expanded := false
 var atlas:Control
 var browse:Button
 var hud
+var narrator:=""
+var last_prompt:=""
 var zoom := 1.2
 var focus := Vector2.ZERO
 var dragging := false
@@ -70,7 +72,7 @@ func open_map(value:bool) -> void:
     expanded = value
     if not browse: return
     browse.visible=value
-    atlas.hide()
+    atlas.visible=value
     material=null if expanded else circle
     dragging = false
     focus = actor_pos()
@@ -125,35 +127,25 @@ func _draw() -> void:
     var area := Rect2(Vector2.ZERO,size)
     if expanded: draw_rect(area,LAND)
     else: draw_circle(center,77,Color("#192633e6"))
-    var a := maxf(-9995,-origin.y/k-25)
-    var b := minf(15995,(size.y-origin.y)/k+25 if expanded else (154-origin.y)/k)
-    draw_circle(origin+Vector2(-120,220)*k,34*k,WATER)
-    draw_circle(origin+Vector2(-460,20)*k,78*k,Color("#aed5a6"))
-    draw_rect(Rect2(origin+Vector2(1,-114)*k,Vector2(38,56)*k),Color("#ccd0ce"))
-    draw_line(origin+Vector2(world.terrain.road_center(-76),-76)*k,origin+Vector2(2,-76)*k,Color.WHITE,maxf(4,k*6))
-    for key in ["Garage","Town"]:
-        draw_rect(Rect2(origin+(world.career.SITES[key]-Vector2(5,17))*k,Vector2(10,6)*k),Color("#98a6ad"))
-    for line in 3:
-        var path := PackedVector2Array()
-        var lo := maxf(a,[-9995,-120,-400][line])
-        var hi := minf(b,[15995,230,400][line])
-        for i in range(ceili((hi-lo)/8)+1):
-            var z := minf(hi,lo+i*8)
-            var x:float = world.terrain.road_center(z)
-            if line==1: x+=65*sin((z+120)*0.009)
-            if line==2: x=-360+12*sin(z*0.015)
-            path.append(origin+Vector2(x,z)*k)
-        if path.size()<2: continue
-        if line==2:
-            draw_polyline(path,WATER,maxf(3,k*11),true)
-        else:
-            var width := maxf(4,k*6)
-            draw_polyline(path,Color("#b2bfb9"),width+2,true)
-            draw_polyline(path,Color.WHITE if expanded else Color("#859aba"),width,true)
+    draw_local(self,origin,k)
+    preload("res://scripts/world/soum_roads.gd").draw(self,origin,k,Color("#fff2ca"),maxf(2.5,k*7.6))
     var me := origin+pos*k
     var pin := origin+destination*k
     if not expanded: pin=center+(pin-center).limit_length(64)
-    if world.gps and absf(pos.y-destination.y)>320 and title in ["Garage","Town","Plot","Fuel"]:
+    var routed:bool=world.gps and title.contains(" · ") and atlas!=null
+    if routed:
+        atlas.route.update(pos,destination)
+        routed=not atlas.route.points.is_empty()
+    if routed:
+        atlas.route.draw(self,origin,k)
+        if not narrator.is_empty() and not expanded:
+            var instruction:String=atlas.route.summary().get_slice("  •  ",0)
+            if instruction=="Хүрлээ" or instruction.contains("Зүүн") or instruction.contains("Баруун"):
+                var side:=instruction.get_slice(" • ",1)
+                if instruction=="Хүрлээ": announce(title+"done","Зорьсон газраа хүрлээ")
+                elif instruction.to_int()<=90:
+                    announce(title+side+str(atlas.route.points.size()),"%d метрийн дараа %s эргэнэ үү"%[instruction.to_int(),side])
+    elif world.gps and absf(pos.y-destination.y)>320 and title in ["Garage","Town","Plot","Fuel"]:
         var path:=PackedVector2Array([me])
         var end:=destination.y if expanded else move_toward(pos.y,destination.y,212)
         var steps:=clampi(ceili(absf(end-pos.y)/16),1,1100)
@@ -185,7 +177,7 @@ func _draw() -> void:
     var dir := Vector2(f.x,f.z).normalized()*(-1 if world.rider.walking else 1)
     draw_circle(me,15,Color.WHITE)
     draw_colored_polygon([me+dir*15,me-dir*10+dir.orthogonal()*10,me-dir*6,me-dir*10-dir.orthogonal()*10],BLUE)
-    var dist := pos.distance_to(destination)
+    var dist:float = atlas.route.distance if routed else pos.distance_to(destination)
     var info := "%s • %dm" % [place_label(title),dist] if dist<1000 else "%s • %.1f km" % [place_label(title),dist/1000]
     if expanded:
         for i in 4:
@@ -206,3 +198,35 @@ func _draw() -> void:
         draw_style_box(badge,Rect2(3,160,178,35))
         draw_string(ThemeDB.fallback_font,Vector2(6,184),info,HORIZONTAL_ALIGNMENT_CENTER,172,16,Color.WHITE)
     if expanded: label_at(Vector2(size.x-110,40),"N",INK)
+
+func draw_local(canvas:Control,origin:Vector2,k:float) -> void:
+    var a := maxf(-9995,-origin.y/k-25)
+    var b := minf(15995,(canvas.size.y-origin.y)/k+25 if expanded else (154-origin.y)/k)
+    canvas.draw_circle(origin+Vector2(-120,220)*k,34*k,WATER)
+    canvas.draw_circle(origin+Vector2(-460,20)*k,78*k,Color("#aed5a6"))
+    canvas.draw_rect(Rect2(origin+Vector2(1,-114)*k,Vector2(38,56)*k),Color("#ccd0ce"))
+    canvas.draw_line(origin+Vector2(world.terrain.road_center(-76),-76)*k,origin+Vector2(2,-76)*k,Color.WHITE,maxf(4,k*6))
+    for key in ["Garage","Town"]:
+        canvas.draw_rect(Rect2(origin+(world.career.SITES[key]-Vector2(5,17))*k,Vector2(10,6)*k),Color("#98a6ad"))
+    for line in 3:
+        var path := PackedVector2Array()
+        var lo := maxf(a,[-9995,-120,-400][line])
+        var hi := minf(b,[15995,230,400][line])
+        for i in range(ceili((hi-lo)/8)+1):
+            var z := minf(hi,lo+i*8)
+            var x:float = world.terrain.road_center(z)
+            if line==1: x+=65*sin((z+120)*0.009)
+            if line==2: x=-360+12*sin(z*0.015)
+            path.append(origin+Vector2(x,z)*k)
+        if path.size()<2: continue
+        if line==2:
+            canvas.draw_polyline(path,WATER,maxf(3,k*11),true)
+        else:
+            var width := maxf(4,k*6)
+            canvas.draw_polyline(path,Color("#b2bfb9"),width+2,true)
+            canvas.draw_polyline(path,Color.WHITE if expanded else Color("#859aba"),width,true)
+
+func announce(token:String,words:String) -> void:
+    if narrator.is_empty() or token==last_prompt: return
+    last_prompt=token
+    DisplayServer.tts_speak(words,narrator,85,1,1,10,true)

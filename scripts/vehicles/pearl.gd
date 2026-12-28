@@ -3,6 +3,7 @@ extends Node3D
 # Cross sections along +Z, in metres. Wheel physics stays on the shared chassis.
 const WHITE := Color("#e3e5e6")
 const BLACK := Color("#14181d")
+const PANE := Color("#162736")
 const GLASS := Color("#263343")
 const METAL := Color("#aeb6bf")
 const LENS := Color("#cedfeb")
@@ -42,6 +43,21 @@ func cabin_and_motor() -> void:
         block(Vector3(x,-0.12,0.21),Vector3(0.59,0.16,0.55),GLASS)
         block(Vector3(x,0.19,-0.054),Vector3(0.56,0.63,0.126),BLACK)
         block(Vector3(x,0.61,-0.054),Vector3(0.31,0.18,0.13),BLACK)
+    var trim:=Color("#757676") if second_gen else Color("#42494e")
+    block(Vector3(0,.386,.934),Vector3(.45,.078,.18),trim)
+    block(Vector3(0,.386,.833),Vector3(.395,.052,.024),BLACK)
+    block(Vector3(0,.329,-.94),Vector3(1.59,.52,.169),trim)
+    for side in [-1,1]:
+        block(Vector3(.526*side,.645,-.94),Vector3(.292,.16,.144),trim)
+    var hub:=Vector3(.48,.442,.607)
+    for i in 24:
+        var a:=TAU*i/24
+        var b:=TAU*(i+1)/24
+        var u:=Vector3(cos(a),sin(a),0)
+        var v:=Vector3(cos(b),sin(b),0)
+        quad(BLACK,hub+u*.158,hub+v*.158,hub+v*.194,hub+u*.194,Vector3.BACK)
+    block(hub,Vector3(.348,.052,.046),BLACK)
+    block(hub,Vector3(.141,.107,.055),trim)
     block(Vector3(0,0.008,1.75),Vector3(1.51,0.09,0.94),BLACK)
     block(Vector3(0.24,0.15,1.74),Vector3(0.63,0.19,0.59),BLACK)
     block(Vector3(-0.36,0.14,1.78),Vector3(0.4,0.18,0.45),METAL)
@@ -97,7 +113,13 @@ func finish(parent:Node3D,two_sided:=false) -> void:
             mat.rim_enabled=true
             mat.rim=0.28
             mat.rim_tint=0.33
-        mat.emission_enabled=true
+        if col==PANE:
+            mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+            mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+            mat.albedo_color=Color(PANE,.49 if second_gen else .54)
+            mat.roughness=.14
+            mat.metallic=.21
+        mat.emission_enabled=col!=PANE
         mat.emission=mat.albedo_color
         mat.emission_energy_multiplier=0.63 if col in [RED,LENS] else 0.17
         st.set_material(mat)
@@ -171,8 +193,8 @@ func skin(s:float) -> void:
         var b := roof_row(i,s)
         for j in 6:
             var color := WHITE
-            if j==1 and i>=3 and i<=11: color=GLASS
-            if j>=4 and (i in [2,3,4,9,10,11]): color=GLASS
+            if j==1 and i>=3 and i<=11: color=PANE
+            if j>=4 and (i in [2,3,4,9,10,11]): color=PANE
             if j==0 and i in range(3,12): color=BLACK
             var fixed:=surfaces
             if i<=4 and j>=4: surfaces=hatch_surfaces

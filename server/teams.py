@@ -14,6 +14,8 @@ def nearby(a, b, limit):
 
 
 def allowed(a, b, kind):
+    if kind == "call":
+        return True
     if not nearby(a, b, 9):
         return False
     if kind == "herd":
@@ -43,7 +45,7 @@ def accept(uid, room, msg):
     if (leader not in room or expires < time.monotonic() or leader in pairs
             or uid in pairs or not allowed(leader, uid, kind)):
         return None
-    p = poses[leader][0]
+    p = [0, 0, 0] if kind == "call" else poses[leader][0]
     pair = dict(leader=leader, partner=uid, kind=kind, flock=[p[0], p[2]+4],
                 goal=[p[0], p[2]+34], tick=time.monotonic())
     pairs[leader] = pairs[uid] = pair
@@ -74,6 +76,8 @@ def move(uid, p, mode, speed, now):
         if mode != "car":
             return leave(uid, "Driver left")
         poses[b] = (p, now, "foot", 0)
+        return None
+    if kind == "call":
         return None
     if not nearby(a, b, 16 if kind == "tow" else 35):
         return leave(uid, "Too far apart")

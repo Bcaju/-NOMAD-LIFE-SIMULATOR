@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec3 paint : source_color = vec3(0.82,0.74,0.61);
+uniform float daylight=1.;
 uniform float impact = 0.0;
 uniform float compression = 0.0;
 uniform float snow = 0.0;
@@ -38,6 +39,8 @@ void fragment(){
     float edge=pow(1.0-clamp(dot(NORMAL,VIEW),0.,1.),3.);
     vec3 sky=mix(vec3(.071,.075,.068),vec3(.47,.62,.78),smoothstep(-.04,.12,r.y));
     sky+=vec3(.34,.31,.23)*pow(max(0.,1.-abs(r.y-.14)),12.);
+    float ridge=.052*sin(4.*r.x+2.*r.z)+.018*sin(19.*r.z+5.*r.x);
+    sky=mix(vec3(.12,.103,.075),sky,smoothstep(ridge-.035,ridge+.04,r.y));
     vec3 base=COLOR.rgb;
     if (!OUTPUT_IS_SRGB) {base=pow(base,vec3(2.2));}
     float rough=.63;
@@ -45,7 +48,10 @@ void fragment(){
     if (id==1){
         base=paint*(.88+.12*smoothstep(.04,.72,local.y));
         glow=sky*(.095+edge*.32) + vec3(.095)*pow(max(0.,1.-abs(r.y-.31)),24.);
-        rough=.21;
+        float belt=smoothstep(.23,.56,local.y);
+        base*=.86+.14*belt;
+        glow+=vec3(.24,.21,.17)*smoothstep(.86,1.,1.-abs(r.y-ridge-.046))*edge;
+        rough=.19+.09*(1.-belt);
         METALLIC=.22;
     } else if (id==2){
         base=vec3(.012,.022,.032);
@@ -73,12 +79,15 @@ void fragment(){
         }
         rough=.19;
     }
+    if(id<4) glow*=.09+.91*daylight;
     if(dirt>.001 && id<4){
         vec2 uv=vec2(local.x+local.z,local.y);
         float splatter=grain(floor(uv*110.));
         float band=grain(floor(uv*vec2(18.,24.)));
         float coverage=clamp(.67-local.y*.86+band*.21,0.,1.)*dirt;
-        float mud=coverage*.29+smoothstep(.71,1.,splatter)*coverage;
+        float wheel=1.-smoothstep(.36,1.07,abs(abs(local.z)-1.43));
+        float mud=coverage*(.27+smoothstep(.71,1.,splatter))*(.88+.72*wheel);
+        rough=mix(rough,.86,clamp(mud,0.,1.));
         mud+=smoothstep(.92,1.,band)*dirt*max(.0,.75-local.y);
         base=mix(base,vec3(.215,.129,.066),clamp(mud,0.,1.));
         glow*=1.-coverage*.6;
@@ -91,5 +100,5 @@ void fragment(){
     ALBEDO=base;
     ROUGHNESS=rough;
     SPECULAR=.36;
-    EMISSION=glow+base*.12;
+    EMISSION=glow+base*(.018+.102*daylight);
 }

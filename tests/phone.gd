@@ -21,6 +21,10 @@ func _ready() -> void:
     v.motor.stop_engine()
     v.linear_velocity=Vector3.ZERO
     w.life.cash=30000
+    w.online.team_event({"kind":"call","leader":"other","partner":w.online.account})
+    check(w.online.team.kind=="call" and w.online.talk.text.contains("Дуудлага"),"call state and push to talk")
+    w.online.end_team()
+    check(w.online.team.is_empty() and not w.online.voice.mic.playing,"hang up stops microphone")
     check(n.cell(sites.Town)==4 and n.cell(sites.Town+Vector2(75,0))==1,"approach town from fringe")
     check(n.cell(sites.Aimag)==4 and n.cell(sites.Capital)==4,"aimag and city coverage")
     check(n.cell(sites.Pass)>0,"mountain pass service")
@@ -32,7 +36,7 @@ func _ready() -> void:
     phone.act("loan")
     check(w.life.cash==30000 and w.career.data.debt==0,"bank blocked offline")
     phone.act("Газрын зураг")
-    check(w.map.expanded and not phone.visible,"map available offline")
+    check(w.map.expanded and w.map.atlas.visible and not phone.visible,"map available offline")
     w.map.open_map(false)
     n.link("buy")
     check(not s.kit and w.life.cash==30000,"no remote purchase")
@@ -136,6 +140,17 @@ func _ready() -> void:
     phone.act("Fuel station")
     phone.act("Fuel station")
     check(w.life.cash==7800,"net after payroll paid only once")
+    if not v.headlights: v.vehicle_action("LIGHT")
+    var charge:float=s.auto_power
+    w.household.tick(1)
+    check(s.auto_power<charge and v.cold_output<1,"headlights drain parked car and cold engine limits output")
+    v.motor.start_engine()
+    w.household.tick(30)
+    check(is_equal_approx(v.cold_output,1.0),"winter idle warms engine")
+    phone.act("collar")
+    var lead:Vector3=w.sheep[0].position
+    check(w.find_sheep and w.map.expanded and w.map.atlas.center==Vector2(lead.x,lead.z),"collar maps flock leader")
+    w.map.open_map(false)
     w.queue_free()
     for i in 4: await get_tree().process_frame
     get_tree().quit(failures)

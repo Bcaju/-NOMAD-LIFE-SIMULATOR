@@ -118,12 +118,20 @@ func build_region() -> void:
         lamp.omni_range = 8
         lamp.hide()
     var base: Vector2 = career.SITES.Plot
-    for key in ["Fence","House","Garage+","Barn","Solar"]:
+    for key in ["Fence","House","Garage+","Barn","Solar","Winter pen"]:
         var structure := Node3D.new()
         buildings[key] = structure
         add_child(structure)
         structure.position = ground(base+Vector2(buildings.size()*9-27,-12))
-        if key == "Fence":
+        if key=="Winter pen":
+            structure.position=ground(base+Vector2(9,6))
+            block(structure,Vector3(0,1.25,-3),Vector3(9,2.5,0.2),Color.SADDLE_BROWN)
+            block(structure,Vector3(0,2.55,-1.6),Vector3(9.5,0.2,3.5),Color.DARK_SLATE_GRAY)
+            for side in [-1,1]:
+                block(structure,Vector3(side*4.4,0.95,0),Vector3(0.2,1.9,6),Color.SIENNA)
+                for h in [0.55,1.2]:
+                    block(structure,Vector3(side*2.8,h,3),Vector3(3.4,0.16,0.16),Color.BURLYWOOD)
+        elif key == "Fence":
             for i in range(12): block(structure,Vector3(i*1.2,0.8,0),Vector3(0.25,1.6,0.25),Color.SADDLE_BROWN)
             block(structure,Vector3(6.6,1,0),Vector3(14,0.2,0.15),Color.SADDLE_BROWN)
         elif key == "Garage+":
@@ -307,7 +315,7 @@ func update_flock(dt: float) -> void:
             var motion:=Vector2(sin(time*0.3+i),cos(time*0.3+i))*0.32
             if i>0:
                 var shelter:Vector2=career.SITES.Plot+Vector2(9,6)
-                if storm and pos.distance_to(shelter)<150:
+                if (storm or (state["Winter pen"] and life.season()==3)) and pos.distance_to(shelter)<150:
                     var spot:=shelter+Vector2.from_angle(i*2.4)*sqrt(float(i))*1.2
                     motion=(spot-pos).limit_length(1.7)
                 elif pos.distance_to(center)>9:

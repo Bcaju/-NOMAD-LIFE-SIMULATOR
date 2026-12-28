@@ -16,6 +16,14 @@ func _ready() -> void:
     var v=w.vehicle
     check(w.career.data.model==1 and not v.allow_save and r.position().distance_to(w.career.SITES.Town)<1,"isolated LC80 start")
     check(w.career.target=="Fuel" and w.career.SITES.Plot==r.CAMP,"demo homestead and GPS")
+    var low:bool=Settings.values.performance_mode
+    Settings.values.performance_mode=true
+    var pos:=Vector3(r.FORD.x,-3.8,r.FORD.y)
+    w.terrain.update_chunks(pos)
+    var tile=w.terrain.chunks[w.terrain.get_chunk_position(pos)]
+    check(tile.has_node("RiverSurface") and tile.get_node("RiverSurface").material_override==w.terrain.ford_water,"ford visible in low detail")
+    Settings.values.performance_mode=low
+    w.terrain.update_chunks(v.position)
     r.buy()
     check(w.life.cash==10000,"no remote purchase")
     v.position=w.ground(w.career.SITES.Fuel)

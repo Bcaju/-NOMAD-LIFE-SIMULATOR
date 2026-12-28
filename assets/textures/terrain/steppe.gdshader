@@ -4,6 +4,7 @@ render_mode diffuse_lambert;
 varying vec3 world_pos;
 uniform sampler2D soum_links : filter_nearest, repeat_disable;
 uniform int link_stride;
+uniform sampler2D grain_map : filter_linear_mipmap, repeat_enable;
 uniform bool autumn_trip = false;
 uniform float rain = 0.0;
 uniform sampler2D waterways : filter_nearest, repeat_disable;
@@ -73,9 +74,12 @@ void fragment() {
         road_color = vec3(0.16,0.17,0.18);
         if (distance < 0.09 && mod(world_pos.z,8.0) < 4.0) road_color = vec3(0.93,0.84,0.38);
     }
-    float detail = sin(world_pos.x * 4.7 + world_pos.z * 2.1) * cos(world_pos.z * 5.3);
+    float patchiness=texture(grain_map,world_pos.xz*.0031).r;
+    float detail=texture(grain_map,world_pos.xz*.16).r*2.-1.;
+    ground*=.74+.52*patchiness;
+    ground=mix(ground,ground*vec3(1.22,1.07,.73),smoothstep(.53,.8,patchiness));
     float fade = 1.0 - smoothstep(35.0, 100.0, length(VERTEX));
-    ALBEDO = mix(ground, road_color, road) * (1.0 + detail * 0.08 * fade);
+    ALBEDO = mix(ground, road_color, road) * (1.0 + detail * 0.31 * fade);
     if (world_pos.x>=-26.0 && world_pos.x<=1.0 && abs(world_pos.z+76.0)<3.0){
         ALBEDO=vec3(0.18,0.19,0.21);
         if(abs(world_pos.z+76.0)<0.09 && mod(world_pos.x,4.0)<2.0) ALBEDO=vec3(0.99,0.83,0.44);
@@ -123,9 +127,13 @@ void fragment() {
         float center=90.+max(0.,-coord.x-348.)*.18-max(0.,coord.x+336.)*.45;
         float offset=abs(coord.y-center);
         float blend=(1.-smoothstep(46.,78.,offset))*smoothstep(-510.,-464.,coord.x)*(1.-smoothstep(-310.,-226.,coord.x))*(1.-road);
-        ALBEDO=mix(ALBEDO,ALBEDO*vec3(1.68,1.04,.62),blend);
-        float rut=abs(offset-.81+.045*sin(coord.x*1.6));
-        ALBEDO=mix(ALBEDO,vec3(.125,.065,.031)*(1.+.21*detail),blend*(1.-smoothstep(.14,.32,rut)));
+        ALBEDO=mix(ALBEDO,ALBEDO*vec3(1.37,1.02,.71),blend);
+        float drift=texture(grain_map,coord*.029).r-.5;
+        float rut=abs(offset-.81+.19*drift+.048*detail);
+        float worn=1.-smoothstep(.08,.44,rut);
+        vec3 soil=mix(vec3(.36,.255,.154),vec3(.162,.105,.063),worn);
+        float trail=1.-smoothstep(1.17,1.9,offset+drift*.46+detail*.14);
+        ALBEDO=mix(ALBEDO,soil*(1.+.32*detail+drift*.48),blend*trail*(.54+.46*worn));
     }
     ALBEDO = mix(ALBEDO, vec3(0.85,0.9,0.95),snow*(0.83-road*0.45));
     float wet = rain * (1.0 - snow) * road;

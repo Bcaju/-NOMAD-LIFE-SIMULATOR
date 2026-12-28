@@ -24,6 +24,7 @@ var grass_material := ShaderMaterial.new()
 var shared_rock := SphereMesh.new()
 var shared_blade := PrismMesh.new()
 
+var ford_water:ShaderMaterial
 var trip_road:=false
 func _ready() -> void:
     trip_road=get_tree().get_meta("showroom_launch",{}).get("kind","")=="ikhtamir"
@@ -65,6 +66,19 @@ func _ready() -> void:
         "res://assets/textures/terrain/steppe.gdshader"
     )
 
+    # One mipmapped tile shared by the ground and all visible river chunks.
+    var grain:=FastNoiseLite.new()
+    grain.seed=1180
+    grain.frequency=0.069
+    grain.fractal_octaves=4
+    var tile:=grain.get_seamless_image(256,256)
+    tile.generate_mipmaps()
+    var grain_map:=ImageTexture.create_from_image(tile)
+    material.set_shader_parameter("grain_map",grain_map)
+    if trip_road:
+        ford_water=ShaderMaterial.new()
+        ford_water.shader=preload("res://assets/textures/terrain/ford.gdshader")
+        ford_water.set_shader_parameter("grain_map",grain_map)
     material.set_shader_parameter("autumn_trip",trip_road)
     material.set_shader_parameter("soum_links",SurfaceProfile.Roads.texture)
     material.set_shader_parameter("link_stride",SurfaceProfile.Roads.stride)
@@ -283,6 +297,7 @@ func create_chunk(key: Vector2i, resolution: int) -> StaticBody3D:
 
     add_child(body)
     add_wayposts(body,key)
+    if trip_road or not Settings.values.performance_mode: add_river(body,key-Vector2i(95,95))
     if not Settings.values.performance_mode: decorate_chunk(body, key)
 
     return body
@@ -391,26 +406,6 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     vegetation.visibility_range_end = 70.0
     vegetation.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     body.add_child(vegetation)
-    if key.x == 1 and key.y >= 1 and key.y <= 8:
-        var strip := SurfaceTool.new()
-        strip.begin(Mesh.PRIMITIVE_TRIANGLES)
-        for i in range(10):
-            var z0 := float(i) * 10.0
-            var z1 := z0 + 10.0
-            var x0 := -360.0 + 12.0 * sin((origin.z + z0) * 0.015) - origin.x
-            var x1 := -360.0 + 12.0 * sin((origin.z + z1) * 0.015) - origin.x
-            var a := Vector3(x0 - 4.0, -3.8, z0)
-            var b := Vector3(x0 + 4.0, -3.8, z0)
-            var c := Vector3(x1 - 4.0, -3.8, z1)
-            var d := Vector3(x1 + 4.0, -3.8, z1)
-            for point in [a, b, c, b, d, c]:
-                strip.set_normal(Vector3.UP)
-                strip.add_vertex(point)
-        add_landmark(body, strip.commit(), Vector3.ZERO, Color(0.19, 0.40, 0.48))
-        if trip_road:
-            var water:=ShaderMaterial.new()
-            water.shader=preload("res://assets/textures/terrain/ford.gdshader")
-            body.get_child(-1).material_override=water
     if key == Vector2i(3, 7):
         var lake := CylinderMesh.new()
         lake.top_radius = 23.0
@@ -524,3 +519,25 @@ func add_wayposts(body:StaticBody3D,key:Vector2i) -> void:
                     window.size=Vector3(1.5,1.2,0.14)
                     add_landmark(body,window,house+Vector3(side,1.9+level*3,3),Color("#416078"))
                     body.get_child(-1).material_override=window_glass
+
+func add_river(body:StaticBody3D,key:Vector2i) -> void:
+    var origin:=body.position
+    if key.x == 1 and key.y >= 1 and key.y <= 8:
+        var strip := SurfaceTool.new()
+        strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+        for i in range(10):
+            var z0 := float(i) * 10.0
+            var z1 := z0 + 10.0
+            var x0 := -360.0 + 12.0 * sin((origin.z + z0) * 0.015) - origin.x
+            var x1 := -360.0 + 12.0 * sin((origin.z + z1) * 0.015) - origin.x
+            var a := Vector3(x0 - 4.0, -3.8, z0)
+            var b := Vector3(x0 + 4.0, -3.8, z0)
+            var c := Vector3(x1 - 4.0, -3.8, z1)
+            var d := Vector3(x1 + 4.0, -3.8, z1)
+            for point in [a, b, c, b, d, c]:
+                strip.set_normal(Vector3.UP)
+                strip.add_vertex(point)
+        add_landmark(body, strip.commit(), Vector3.ZERO, Color(0.19, 0.40, 0.48))
+        body.get_child(-1).name="RiverSurface"
+        if trip_road:
+            body.get_child(-1).material_override=ford_water

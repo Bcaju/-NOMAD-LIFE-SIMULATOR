@@ -167,6 +167,9 @@ func sync_wheels() -> void:
 
 func _process(_delta:float) -> void:
     if not is_visible_in_tree(): return
+    var daylight:=smoothstep(0.18,0.32,minf(home.sun_time,1.0-home.sun_time))
+    shader.set_shader_parameter("daylight",daylight)
+    tires.set_shader_parameter("daylight",daylight)
     shader.set_shader_parameter("impact",car.transmission.damage*0.01)
     var ground:=0.0
     var count:=0

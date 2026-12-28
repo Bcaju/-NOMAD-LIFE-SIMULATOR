@@ -45,6 +45,7 @@ func _process(_delta:float) -> void:
     if not is_visible_in_tree(): return
     if van: panels.Boot.rotation.x=-home.garage.panels.Boot.rotation.x*1.25
     else: panels.Hood.rotation.x=home.garage.panels.Hood.rotation.x
+    shader.set_shader_parameter("daylight",smoothstep(0.18,0.32,minf(home.sun_time,1.0-home.sun_time)))
     shader.set_shader_parameter("impact",car.transmission.damage*0.01)
     shader.set_shader_parameter("lamps",float(car.headlights)+0.5*float(car.high_beam))
     shader.set_shader_parameter("braking",float(car.brake>0.5))

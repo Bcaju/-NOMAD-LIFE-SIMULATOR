@@ -389,10 +389,40 @@ func ford() -> void:
         var h:=rng.randf_range(4,10)
         f.box(base+Vector3.UP*h*0.31,Vector3(0.23,h*0.68,0.23),WOOD)
         var tint:Color=[Color("#b77821"),Color("#566330"),GOLD][i%3]
-        for j in 3:
-            var d:=h*(0.43-j*0.09)
-            f.part("cone",base+Vector3.UP*h*(0.45+j*0.17),Vector3(d,h*0.42,d),tint.lightened(j*0.06))
+        var tiers:=4 if Settings.values.performance_mode else 7
+        for j in tiers:
+            var t:=float(j)/(tiers-1)
+            var d:=h*lerpf(0.43,0.105,t)*rng.randf_range(0.81,1.14)
+            var center:=base+Vector3.UP*h*(0.37+t*0.57)
+            var tilt:=Vector3(rng.randf_range(-0.12,0.12),j*1.17,rng.randf_range(-0.17,0.17))
+            f.part("cone",center,Vector3(d,h*0.3,d*0.87),tint.darkened(0.32*(1-t)),tilt)
+            if tiers>4 and j<5:
+                var branch:=Vector3(cos(j*2.4),-0.28,sin(j*2.4))*d*0.34
+                f.part("cone",center+branch,Vector3(d*0.54,h*0.17,d*0.51),tint.lightened(t*0.12),tilt)
     f.finish(bank,"autumn",180)
+    riverbank(bank,rng)
+
+func riverbank(bank:Node3D,rng:RandomNumberGenerator) -> void:
+    # Keep the central crossing clear. Bake scenery into one mesh per bank.
+    var budget:=42 if Settings.values.performance_mode else 120
+    for side in [-1,1]:
+        for i in budget:
+            var z:=90.0+rng.randf_range(3.8,28)*(1 if i%2 else -1)
+            var x:float=-360+12*sin(z*0.015)+side*rng.randf_range(3.3,7.8)
+            var base:Vector3=w.ground(Vector2(x,z))
+            if i%3==0:
+                base.y=maxf(base.y,-3.89)
+                var size:=rng.randf_range(0.22,0.86)
+                var stone:Color=[Color("#655952"),Color("#938273"),Color("#4d5354")][i%5%3]
+                f.oval(base,Vector3(size,size*0.6,size*1.21),stone,rng.randf_range(-0.5,0.5))
+            else:
+                base.y=maxf(base.y,-3.88)
+                for stem in 5:
+                    var h:=rng.randf_range(0.24,0.63)
+                    f.part("box",base+Vector3((stem-2)*0.063,h*0.38,rng.randf_range(-0.08,0.08)),
+                        Vector3(0.028,h,0.024),Color("#ae8c49").darkened(stem*0.06),
+                        Vector3(rng.randf_range(-0.3,0.3),0,(2-stem)*0.24))
+        f.finish(bank,"shore"+str(side),90)
 
 func cross_road(dt:float) -> void:
     if crossing_time>=18: return

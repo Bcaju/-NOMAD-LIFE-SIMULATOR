@@ -16,6 +16,8 @@ func _ready() -> void:
     for i in 60: await get_tree().physics_frame
     var r=w.ikhtamir
     check(w.pasture.has_node("IkhtamirFord") and w.terrain.material.get_shader_parameter("autumn_trip"),"Ikhtamir camp and autumn terrain")
+    check(w.terrain.ford_water.get_shader_parameter("grain_map")==w.terrain.material.get_shader_parameter("grain_map"),"river and steppe share grain tile")
+    check(w.pasture.f.meshes.has("shore1") and w.pasture.f.meshes.has("shore-1"),"two batched banks")
     var v=w.vehicle
     var controls=v.mobile_controls
     controls.set_physics_process(false)

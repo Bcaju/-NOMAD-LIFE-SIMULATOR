@@ -298,6 +298,9 @@ func climate() -> void:
         sky.sky_cover=clouds
     sky.sky_cover_modulate=Color(1,0.54,0.33).lerp(Color.WHITE,brightness)*Color(brightness,brightness,brightness,0 if Settings.values.performance_mode else 0.83)
     var twilight := 1.0-smoothstep(0.0,0.095,absf(minf(sun_time,1.0-sun_time)-0.25))
+    if terrain.ford_water:
+        terrain.ford_water.set_shader_parameter("daylight",brightness)
+        terrain.ford_water.set_shader_parameter("vehicle_xz",Vector2(vehicle.position.x,vehicle.position.z))
     var glass:StandardMaterial3D=terrain.window_glass
     glass.albedo_color=Color("#ffc574").lerp(Color("#416078"),brightness)
     glass.emission_enabled=brightness<0.96

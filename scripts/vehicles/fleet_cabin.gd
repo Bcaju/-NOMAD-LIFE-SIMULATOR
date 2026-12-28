@@ -27,6 +27,42 @@ func walnut() -> void:
     wood.uv1_scale=Vector3(3.,6.,3.)
     wood.roughness=.23
 
+# Reuse a deterministic grain across garage previews and driving.
+static var hide_tile:ImageTexture
+
+func leather(tint:Color) -> void:
+    if hide_tile==null:
+        var img:=Image.create(128,128,false,Image.FORMAT_RGB8)
+        var rng:=RandomNumberGenerator.new()
+        rng.seed=8017
+        for y in 128:
+            for x in 128:
+                var v:=rng.randf_range(.68,1.)
+                img.set_pixel(x,y,Color(v,v,v))
+        img.generate_mipmaps()
+        hide_tile=ImageTexture.create_from_image(img)
+    var m:=material(tint)
+    m.albedo_texture=hide_tile
+    m.emission_texture=hide_tile
+    m.uv1_triplanar=true
+    m.uv1_scale=Vector3.ONE*5.
+    m.roughness=[.68,.46,.84][style]
+
+func lc_details(dash:Color) -> void:
+    leather(dash)
+    var thread:Color=[Color("#c9a47d"),Color("#a79783"),Color("#939778")][style]
+    # Inset glovebox, latch and upper welt.
+    box(self,Vector3(.78,-.48,-.933),Vector3(.412,.167,.029),BLACK)
+    box(self,Vector3(.78,-.48,-.928),Vector3(.405,.159,.026),dash)
+    box(self,Vector3(.78,-.43,-.91),Vector3(.094,.027,.014),RUBBER)
+    box(self,Vector3(.78,-.425,-.901),Vector3(.076,.009,.006),SILVER)
+    for i in 32:
+        box(self,Vector3(.592+i*.012,-.405,-.914),Vector3(.008,.002,.002),thread)
+    # Stitch the horn pad in wheel space so the seam follows steering.
+    for side in [-1,1]:
+        for i in 13:
+            box(wheel,Vector3((i-6)*.011,side*.038,.046),Vector3(.007,.0016,.002),thread)
+
 func assemble() -> void:
     for child in get_children(): child.free()
     dials.clear()
@@ -89,6 +125,7 @@ func assemble() -> void:
         shell(wheel,Vector3.ZERO,Vector3(0.102 if classic else 0.16,0.108,0.058),BLACK)
         if model==1:
             shell(wheel,Vector3(0,0,0.018),Vector3(0.187,0.108,0.055),dash)
+            lc_details(dash)
             if style==1:
                 walnut()
                 for arc in [0.,PI]:
@@ -126,6 +163,8 @@ func assemble() -> void:
             var p := origin+Vector3.RIGHT*(0.0 if classic else (i-0.5)*radius*2.27)
             dials.insert(i,p)
             oval(self,p,Vector3(radius*2,radius*2,0.025),BLACK)
+            if model==1:
+                ring(self,p,radius+.005,.0025,SILVER if style!=2 else RUBBER)
             ring(self,p,radius,0.006,CHROME if luxury or classic else GUN)
     if world==null:
         for center in dials:

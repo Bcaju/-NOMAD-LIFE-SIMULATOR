@@ -63,6 +63,9 @@ func _ready() -> void:
         home.column.get_child(3+style).pressed.emit()
         check(home.lc_cabin==style and home.showroom.interior.style==style and home.lc_grade==0,"independent showroom interior "+str(style))
         await get_tree().create_timer(.25).timeout
+        var cabin=home.showroom.interior
+        var finish=cabin.material([Color("#806047"),Color("#211f22"),Color("#363c40")][style])
+        check(finish.albedo_texture!=null and finish.uv1_triplanar and is_equal_approx(finish.roughness,[.68,.46,.84][style]),"LC80 textured dash "+str(style))
         await capture("v17-preview-"+str(style))
     home.navigate("garage")
     check(home.showroom.pivot.visible and home.showroom.interior==null,"restore showroom exterior")

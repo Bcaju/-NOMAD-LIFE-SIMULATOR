@@ -27,6 +27,10 @@ var shared_blade := PrismMesh.new()
 var trip_road:=false
 func _ready() -> void:
     trip_road=get_tree().get_meta("showroom_launch",{}).get("kind","")=="ikhtamir"
+    SurfaceProfile.Roads.build()
+    # Cache the grade at both ends. A shared junction has one elevation.
+    for edge in SurfaceProfile.Roads.links:
+        grades.append(Vector2(base_height(edge.x,edge.y),base_height(edge.z,edge.w)))
     build_atlas_index()
     var sway := Shader.new()
     sway.code = """shader_type spatial;
@@ -61,6 +65,8 @@ func _ready() -> void:
         "res://assets/textures/terrain/steppe.gdshader"
     )
 
+    material.set_shader_parameter("soum_links",SurfaceProfile.Roads.texture)
+    material.set_shader_parameter("link_stride",SurfaceProfile.Roads.stride)
     material.set_shader_parameter("waterways",ImageTexture.create_from_image(SurfaceProfile.Geo.paths))
     update_chunks(Vector3(
         road_center(-40.0), 0.0, -40.0
@@ -83,7 +89,33 @@ func natural_height(x: float, z: float) -> float:
         + smoothstep(85.0,230.0,absf(x))*smoothstep(0.1,0.62,mountains.get_noise_2d(x,z))*16.0
     )
 
-func terrain_height(x: float, z: float) -> float:
+var grades:=PackedVector2Array()
+
+func terrain_height(x:float,z:float) -> float:
+    var base:=base_height(x,z)
+    var blend:=smoothstep(460,620,maxf(absf(x),absf(z)))
+    if blend==0 or grades.is_empty(): return base
+    var p:=Vector2(x,z)
+    var key:=SurfaceProfile.Roads.tile(p)
+    if not SurfaceProfile.Roads.tiles.has(key): return base
+    var weight:=0.0
+    var total:=0.0
+    var nearest:=24.0
+    for id in SurfaceProfile.Roads.tiles[key]:
+        var edge:Vector4=SurfaceProfile.Roads.links[id]
+        var a:=Vector2(edge.x,edge.y)
+        var ab:=Vector2(edge.z,edge.w)-a
+        var t:=clampf((p-a).dot(ab)/ab.length_squared(),0,1)
+        var gap:=p.distance_to(a+ab*t)
+        if gap>=24: continue
+        var factor:=1.0-smoothstep(5,24,gap)
+        weight+=factor
+        total+=lerpf(grades[id].x,grades[id].y,t)*factor
+        nearest=minf(nearest,gap)
+    if weight<=0: return base
+    return lerpf(base,total/weight,blend*(1.0-smoothstep(6,24,nearest)))
+
+func base_height(x: float, z: float) -> float:
     var center := road_center(z)
     var distance := SurfaceProfile.road_distance(x, z)
     if z >= -120.0 and z <= 230.0:
@@ -451,6 +483,7 @@ func add_wayposts(body:StaticBody3D,key:Vector2i) -> void:
         for i in count:
             var q:=p+Vector2(17 if i%2 else -17,13*(floori(i/2.0)-1)+seed_value%5)
             if trip_road and -475<q.x and q.x< -25 and absf(q.y-trip_center(q.x))<13: continue
+            if SurfaceProfile.Roads.near(q,10): continue
             if SurfaceProfile.road_distance(q.x,q.y)<12 or SurfaceProfile.paved(q.x,q.y): continue
             var floor_y:=terrain_height(q.x,q.y)
             if SurfaceProfile.water_depth(Vector3(q.x,floor_y,q.y))>0: continue

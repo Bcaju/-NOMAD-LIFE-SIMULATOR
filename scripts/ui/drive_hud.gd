@@ -18,6 +18,9 @@ var sheet_title := Label.new()
 var grid := GridContainer.new()
 var gauge := Label.new()
 var route := Label.new()
+var warning := Label.new()
+var warning_style:=UI.card(Color("#971e19f5"),Color("#ffad73"))
+var notice_style:=UI.card(Color("#102536f2"),Color("#80dace"))
 var engine: Button
 var mode: Button
 var enter: Button
@@ -152,6 +155,15 @@ func setup(world) -> void:
     button(right,"Menu","Menu")
     for shortcut in right.get_children():
         shortcut.add_theme_stylebox_override("normal",UI.card(Color("#07142164"),Color("#ffffff58"),24))
+    compact.add_child(warning)
+    anchor(warning,Control.PRESET_CENTER_TOP,-242,150,484,56)
+    warning.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    warning.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    warning.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+    warning.add_theme_font_size_override("font_size",23)
+    warning.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    warning.add_theme_stylebox_override("normal",warning_style)
+    warning.hide()
     compact.add_child(route)
     anchor(route,Control.PRESET_TOP_LEFT,187,20,355,48)
     route.add_theme_stylebox_override("normal",style(INK,Color.TRANSPARENT))
@@ -434,7 +446,7 @@ func perform(action:String) -> void:
             "Garage+","Workshop","Cover","Jump start","Fence","Barn","Solar","Lamp","Bankhar","Name dog","Feed dog": w.choose(action)
             "Door","Passenger","Hood","Boot","Paint","Plate","Wash","Suspension","Trailer","Repair": w.choose(action)
             "World": w.choose("Menu")
-            "Map": w.choose("GPS")
+            "Map": w.map.open_map(true)
             "Buy":
                 w.choose("Menu")
                 w.menu.get_child(0).get_child(1).current_tab = 1
@@ -520,16 +532,27 @@ func refresh() -> void:
     if w.ikhtamir and w.notice_time<=0:
         route.show()
         route.text=w.ikhtamir.hint()
+    var ford:String=car.condition.ford_status(car.water_depth)
+    warning.visible=not walking and not car.ice_support and ford!="" and (car.condition.water_stall or car.condition.ingress>0)
+    if warning.visible:
+        warning.add_theme_stylebox_override("normal",warning_style)
+        warning.text=ford
+    elif not walking and w.notice_time>0 and w.notice!="":
+        warning.add_theme_stylebox_override("normal",notice_style)
+        warning.text=w.notice
+        warning.show()
+        route.hide()
+    else:
+        warning.text=""
     if not walking and w.notice_time<=0:
         if car.transmission.flat>=0 and w.career.data.model!=5:
             var corner:String=["FL","FR","RL","RR"][car.transmission.flat]
             route.text=corner+" · "+title("Trail")+" → "+title("Spare")
             route.show()
-        var ford:String=car.condition.ford_status(car.water_depth)
         if car.ice_support:
             route.text="Мөс · Ачаалал %d%%"%roundi(car.ice_stress*100)
             route.show()
-        elif ford!="":
+        elif ford!="" and not warning.visible:
             route.text=ford
             route.show()
         if recovery_line.remaining>0:

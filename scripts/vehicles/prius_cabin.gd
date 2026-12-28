@@ -223,6 +223,17 @@ func batch(parent: Node3D) -> void:
 func project(p:Vector3) -> Vector2:
     return view.unproject_position(to_global(p))
 
+# Project both dashboard axes into the HUD, including foreshortening on side looks.
+func panel_frame(p:Vector3,metres:float) -> Transform2D:
+    var origin:=project(p)
+    var right:=project(p+Vector3.RIGHT*metres)-origin
+    var down:=project(p+Vector3.DOWN*metres)-origin
+    return Transform2D(right,down,origin)
+
+func on_panel(p:Vector3) -> bool:
+    if view.is_position_behind(to_global(p)): return false
+    return overlay.get_viewport_rect().grow(140).has_point(project(p))
+
 func draw_text(at:Vector2,text:String,width:float,size_:int,color:Color) -> void:
     overlay.draw_string(ThemeDB.fallback_font,at+Vector2(-width/2,size_*0.34),text,HORIZONTAL_ALIGNMENT_CENTER,width,size_,color)
 
@@ -239,7 +250,9 @@ func alerts() -> Array[String]:
 func draw_fracture() -> void:
     if car.transmission.damage<45 or world.career.data.model==5: return
     var size:=overlay.size
-    var center:=size*Vector2(0.79,0.235)
+    var glass:=Vector3(0.56,0.17,-1.2)
+    if not on_panel(glass): return
+    var center:=project(glass)
     var radius:=size.y*minf(0.27,car.transmission.damage*0.0027)
     var ink:=Color(0.83,0.93,1,0.51)
     for i in 11:
@@ -250,10 +263,10 @@ func draw_fracture() -> void:
         overlay.draw_line(bend,tip,ink,1,true)
         overlay.draw_line(bend,bend+ray.rotated(1.05)*radius*0.19,ink,0.8,true)
 
-func draw_alerts(anchor: Vector2, factor: float) -> void:
+func draw_alerts(anchor:Vector3,metres:float) -> void:
     var lamps := alerts()
     if lamps.is_empty(): return
-    overlay.draw_set_transform(anchor, 0, Vector2.ONE * clampf(factor,0.75,1.4))
+    overlay.draw_set_transform_matrix(panel_frame(anchor,metres))
     var width := lamps.size()*42.0
     overlay.draw_rect(Rect2(-width/2,-9,width,18),BLACK)
     for i in lamps.size():
@@ -271,10 +284,8 @@ func drive_readout() -> String:
 func draw_panel() -> void:
     if active and absf(view.yaw)<0.6: draw_fracture()
     if not active or absf(view.yaw)>1.24 or not car.motor.running or view.is_position_behind(to_global(dash_pos)): return
-    var center := project(dash_pos)
-    var scale_ := clampf(project(dash_pos+Vector3.RIGHT*0.4).distance_to(center)/160,0.55,1.6)
-    draw_alerts(center+Vector2.DOWN*26*scale_, scale_)
-    overlay.draw_set_transform(center,0,Vector2.ONE*scale_)
+    draw_alerts(dash_pos+Vector3.DOWN*0.065,0.0025)
+    overlay.draw_set_transform_matrix(panel_frame(dash_pos,0.0025))
     draw_text(Vector2(-75,0),"%d" % roundi(car.linear_velocity.length()*3.6),92,32,CYAN)
     draw_text(Vector2(-21,5),"km/h",52,13,CYAN)
     var gear := str(car.transmission.selector) if car.transmission.automatic else str(car.motor.gear)
@@ -286,16 +297,14 @@ func draw_panel() -> void:
     if view.is_position_behind(to_global(screen_pos)):
         overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
         return
-    center = project(screen_pos)
-    overlay.draw_set_transform(center,0,Vector2.ONE*scale_)
+    overlay.draw_set_transform_matrix(panel_frame(screen_pos,0.00185))
     draw_text(Vector2(0,-13),["TRIP","GPS","DRIVE","AVG"][page],120,15,Color.WHITE)
     var readout: String = [car.condition.trip_display(),
         "%s  %dm" % [world.map.place_label(world.map.title),Vector2(car.position.x,car.position.z).distance_to(world.map.destination)],
         drive_readout(),
         car.condition.economy_display()][page]
     draw_text(Vector2(0,11),readout,134,14,CYAN)
-    var strip := project(Vector3(0.304,-0.39,-0.84))
-    overlay.draw_set_transform(strip,0,Vector2.ONE*scale_)
+    overlay.draw_set_transform_matrix(panel_frame(Vector3(0.304,-0.39,-0.84),0.00185))
     draw_text(Vector2.ZERO,"COOLANT   %d°C     %s" % [car.condition.temperature,gear],170,12,CYAN)
     overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
@@ -306,7 +315,7 @@ func _unhandled_input(event:InputEvent) -> void:
         if not event.pressed: return
         if event.position.distance_to(project(power_pos))<29:
             if car.linear_velocity.length()<0.45: car.vehicle_action("START")
-        elif (event.position-project(screen_pos)).abs().x<66 and absf(event.position.y-project(screen_pos).y)<36:
+        elif on_panel(screen_pos) and Rect2(-66,-36,132,72).has_point(panel_frame(screen_pos,0.00185).affine_inverse()*event.position):
             page = (page+1)%4
         else: return
         get_viewport().set_input_as_handled()

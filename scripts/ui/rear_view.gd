@@ -38,7 +38,7 @@ func _process(dt:float) -> void:
         feed.add_child(lens)
         texture=feed.get_texture()
     var screen:=get_viewport_rect().size.x
-    var left:=route.position.x+route.size.x+12 if route.visible else 187.0
+    var left:=route.position.x+route.size.x+12
     var right:=screen-342.0
     var width:=minf(256,screen*0.20)
     if right-left<width:

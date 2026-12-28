@@ -183,11 +183,11 @@ func draw_panel() -> void:
     var readings := dial_values()
     for i in dials.size():
         var p := dials[i]
-        if view.is_position_behind(to_global(p)): continue
-        var center := project(p)
-        var small := model==0 and i>0
-        var r := center.distance_to(project(p+Vector3.RIGHT*(0.055 if small else radius)))
-        if r>150 or r<10: continue
+        if not on_panel(p): continue
+        var center:=Vector2.ZERO
+        var small:=model==0 and i>0
+        var r:=26.0 if small else 48.0
+        overlay.draw_set_transform_matrix(panel_frame(p,(0.055 if small else radius)/r))
         var value:float = readings[i][0]
         var limit:float = readings[i][1]
         var unit:String = readings[i][2]
@@ -205,26 +205,22 @@ func draw_panel() -> void:
         if i==0 and not small and r>=30:
             draw_text(center+Vector2.DOWN*r*0.76,car.condition.trip_display(),68,10,CHROME)
         draw_text(center+Vector2.DOWN*r*0.49,"×1000" if unit=="rpm" else unit,58,10,light)
+    overlay.draw_set_transform_matrix(Transform2D.IDENTITY)
     if model==0:
-        if not view.is_position_behind(to_global(dials[0])):
-            var origin:=project(dials[0])
-            draw_alerts(origin+Vector2.UP*56,0.9)
+        if on_panel(dials[0]): draw_alerts(dials[0]+Vector3.UP*0.112,0.0018)
         return
     if model==3 and not view.is_position_behind(to_global(dash_pos)):
-        var anchor := project(dash_pos)
-        var scale_ := anchor.distance_to(project(dash_pos+Vector3.RIGHT*0.3))/126
-        overlay.draw_set_transform(anchor,0,Vector2.ONE*scale_)
+        overlay.draw_set_transform_matrix(panel_frame(dash_pos,0.3/126))
         draw_text(Vector2(-93,0),gear,36,16,CHROME)
         draw_text(Vector2(-36,0),"%d"%roundi(car.linear_velocity.length()*3.6),82,32,light)
         draw_text(Vector2(10,5),"km/h",48,12,light)
         for j in 10:
             overlay.draw_rect(Rect2(42+j*7,-6,5,12),light if j<roundi(car.condition.fuel/car.condition.CAPACITY*10) else GUN)
         overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
-    if view.is_position_behind(to_global(screen_pos)): return
-    var at := project(screen_pos)
-    var k := at.distance_to(project(screen_pos+Vector3.RIGHT*0.1))/53
-    draw_alerts(at + Vector2.DOWN * k * (24 if model==5 else (33 if model==6 else 54)), k)
-    overlay.draw_set_transform(at,0,Vector2.ONE*k)
+    if not on_panel(screen_pos): return
+    var dy:=24 if model==5 else (33 if model==6 else 54)
+    draw_alerts(screen_pos+Vector3.DOWN*dy*0.1/53,0.1/53)
+    overlay.draw_set_transform_matrix(panel_frame(screen_pos,0.1/53))
     if world.gps and model!=5:
         draw_route(light)
         overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)

@@ -157,8 +157,10 @@ func _ready() -> void:
     touch(13,pad.hand_area.get_center(),false)
     check(not pad.hand_held(),"release handbrake")
     ui.perform("High")
+    var high_power:float=v.lamps[0].light_energy
     check(v.high_beam and v.lamps[0].spot_range>70 and v.lamps[0].visible,"high beam")
     ui.perform("High")
+    check(v.lamps[0].light_energy>1 and high_power>v.lamps[0].light_energy and (-v.lamps[0].basis.z).y<0,"bright downward dipped lights")
     check(not v.high_beam and v.lamps[0].spot_range==35,"dipped beam")
     ui.perform("Light")
     check(not v.headlights,"headlights off")
@@ -568,8 +570,11 @@ func _ready() -> void:
         v.linear_velocity=Vector3.ZERO
     ui.perform("Porter")
     check(pearl.rims.all(func(r):return not r.visible),"remove Prius alloys on vehicle switch")
+    ui.perform("Map")
+    check(nav.expanded and nav.atlas.visible and pad.blocked,"HUD map opens national atlas")
+    nav.open_map(false)
     click(Vector2(84,65))
-    check(nav.expanded and pad.blocked,"tap mini map")
+    check(nav.expanded and nav.atlas.visible and pad.blocked,"tap mini map opens Mongolia")
     await capture("08-navigation")
     nav.browse.pressed.emit()
     var atlas=nav.atlas
@@ -600,6 +605,7 @@ func _ready() -> void:
     atlas.navigate()
     check(w.gps and nav.destination==atlas.locate(atlas.selected) and not nav.expanded,"atlas GPS")
     nav.open_map(true)
+    nav.atlas.hide()
     if nav.expanded:
         var z:float = nav.zoom
         click(Vector2(nav.size.x-46,107))
@@ -666,6 +672,11 @@ func _ready() -> void:
             if surround:
                 var bounds:AABB=surround.mesh.get_aabb()
                 check(bounds.has_point(Vector3.ZERO) and bounds.end.z>0.5 and bounds.position.y< -0.9,"eye inside complete cabin "+str(idx))
+            cam.yaw=0.45
+            cam.place_camera(0.0,false)
+            var point:Vector3=cabin.screen_pos
+            var dash_frame:Transform2D=cabin.panel_frame(point,0.002)
+            check(dash_frame.origin.distance_to(cam.unproject_position(cabin.to_global(point)))<0.01 and (dash_frame*Vector2.RIGHT).distance_to(cabin.project(point+Vector3.RIGHT*0.002))<0.01,"dash axes anchored "+str(idx))
             for look in [-1.57,1.57,PI]:
                 cam.yaw=look
                 cam.place_camera(0.0,false)
@@ -725,6 +736,7 @@ func _ready() -> void:
     add_child(w)
     v=w.vehicle
     tx=v.transmission
+    ui=w.drive_hud
     line=w.drive_hud.recovery_line
     for frame in 10: await get_tree().physics_frame
     v.global_transform=Transform3D(Basis.IDENTITY,Vector3(12,garage_height+0.75,-95))
@@ -758,6 +770,9 @@ func _ready() -> void:
     v.water_depth=1.0
     v.condition.tick_ford(2,1,0,true)
     check(v.condition.water_stall,"deep water blocks restart")
+    w.tell("test")
+    ui.refresh()
+    check(ui.warning.visible and ui.warning.text.contains("Мотор ус авлаа") and not ui.warning.get_global_rect().intersects(w.map.get_global_rect()),"water warning overrides notices clear of map")
     w.get_node("VehicleRecovery").recover_vehicle()
     check(is_equal_approx(v.global_position.x,v.dry_bank.x),"recover flooded car on last dry bank")
     v.condition.tick_ford(4,0,0,false)

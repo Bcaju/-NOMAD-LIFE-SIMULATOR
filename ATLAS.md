@@ -37,3 +37,13 @@ for the DEM. Redistribution requires passing these notices and obligations onwar
 country shape and rasterized to 4096 × 2048. Roads take precedence at crossings.
 Water depth is simulated. The central corridor preserves existing roads and rivers.
 These layers are generalized and unsuitable for real navigation.
+
+## Simulated soum roads
+
+The national map opens first. Ойрын зураг switches to the local map.
+The light tan links are a minimum spanning tree over the 339 projected
+atlas points, including approximate locations. These 338 links represent
+gameplay connections, not real-world routes or verified paving. The game
+uses the same segments for road markings, tyre contact and the map.
+The original central valley keeps its terrain grade. Other approaches
+blend into an interpolated grade between settlement elevations.

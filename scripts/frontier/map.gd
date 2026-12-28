@@ -70,7 +70,7 @@ func open_map(value:bool) -> void:
     expanded = value
     if not browse: return
     browse.visible=value
-    atlas.hide()
+    atlas.visible=value
     material=null if expanded else circle
     dragging = false
     focus = actor_pos()
@@ -150,6 +150,7 @@ func _draw() -> void:
             var width := maxf(4,k*6)
             draw_polyline(path,Color("#b2bfb9"),width+2,true)
             draw_polyline(path,Color.WHITE if expanded else Color("#859aba"),width,true)
+    preload("res://scripts/world/soum_roads.gd").draw(self,origin,k,Color("#fff2ca"),maxf(2.5,k*7.6))
     var me := origin+pos*k
     var pin := origin+destination*k
     if not expanded: pin=center+(pin-center).limit_length(64)

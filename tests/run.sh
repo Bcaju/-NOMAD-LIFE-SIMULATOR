@@ -22,6 +22,7 @@ run tests/phone.tscn
 run tests/journey.tscn
 run tests/ikhtamir.tscn
 TEST_TIMEOUT=180 run --fixed-fps 60 tests/drive_trip.tscn
+run --fixed-fps 60 tests/soum_drive.tscn
 run --fixed-fps 60 tests/motion.tscn
 run tests/convoy.tscn -- host &
 server=$!

@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode diffuse_lambert;
 
 varying vec3 world_pos;
+uniform sampler2D soum_links : filter_nearest, repeat_disable;
+uniform int link_stride;
 uniform float rain = 0.0;
 uniform sampler2D waterways : filter_nearest, repeat_disable;
 uniform vec2 ice_hole = vec2(30000.0);
@@ -93,6 +95,28 @@ void fragment() {
     if(layer>.25 && layer<.75){
         ALBEDO=vec3(.19,.18,.17)+detail*.035;
         road=1.;
+    }
+    // Use the same world-space segments as the tyre contact test.
+    ivec2 tile=ivec2(floor(coord/100.0))+ivec2(80,40);
+    if(tile.x>=0 && tile.y>=0 && tile.x<160 && tile.y<80 && link_stride>0){
+        tile.x*=link_stride;
+        int count=int(texelFetch(soum_links,tile,0).r);
+        float nearest=6.0;
+        float along=0.0;
+        for(int i=1;i<=count;i++){
+            vec4 segment=texelFetch(soum_links,tile+ivec2(i,0),0);
+            vec2 line=segment.zw-segment.xy;
+            float t=clamp(dot(coord-segment.xy,line)/max(dot(line,line),0.001),0.,1.);
+            float gap=length(coord-segment.xy-line*t);
+            if(gap<nearest){nearest=gap; along=length(line)*t;}
+        }
+        if(nearest<=3.8){
+            road=1.0;
+            layer=0.0;
+            ALBEDO=vec3(.145,.158,.17)+detail*.014;
+            if(abs(nearest-3.42)<.095) ALBEDO=vec3(.91);
+            if(nearest<.1 && mod(along,9.)<4.) ALBEDO=vec3(.99,.76,.18);
+        }
     }
     ALBEDO = mix(ALBEDO, vec3(0.85,0.9,0.95),snow*(0.83-road*0.45));
     float wet = rain * (1.0 - snow) * road;

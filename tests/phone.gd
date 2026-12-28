@@ -32,7 +32,7 @@ func _ready() -> void:
     phone.act("loan")
     check(w.life.cash==30000 and w.career.data.debt==0,"bank blocked offline")
     phone.act("Газрын зураг")
-    check(w.map.expanded and not phone.visible,"map available offline")
+    check(w.map.expanded and w.map.atlas.visible and not phone.visible,"map available offline")
     w.map.open_map(false)
     n.link("buy")
     check(not s.kit and w.life.cash==30000,"no remote purchase")

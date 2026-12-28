@@ -34,7 +34,7 @@ func setup(map) -> void:
     column.offset_bottom=-14
     var top:=HBoxContainer.new()
     column.add_child(top)
-    for label in ["‹ Буцах","Аймаг","Сум","Google Maps","GPS →"]:
+    for label in ["Хаах","Ойрын зураг","Аймаг","Сум","Google Maps","GPS →"]:
         var btn:Button
         if label=="Аймаг": btn=province
         elif label=="Сум": btn=district
@@ -47,7 +47,8 @@ func setup(map) -> void:
             btn.size_flags_horizontal=SIZE_EXPAND_FILL
             btn.fit_to_longest_item=false
             btn.get_popup().max_size=Vector2i(0,440)
-        elif label=="‹ Буцах": btn.pressed.connect(hide)
+        elif label=="Хаах": btn.pressed.connect(host.open_map.bind(false))
+        elif label=="Ойрын зураг": btn.pressed.connect(hide)
         elif label=="GPS →": btn.pressed.connect(navigate)
         else: btn.pressed.connect(func(): OS.shell_open(maps_url()))
     for region in DATA:
@@ -135,6 +136,7 @@ func plot() -> void:
         relief=ImageTexture.create_from_image(preload("res://scripts/world/geography.gd").decode(preload("res://scripts/world/overview.gd").PNG))
     var span:=Vector2(16384,8192)*k
     chart.draw_texture_rect(relief,Rect2(mid-span*0.5,span),false)
+    preload("res://scripts/world/soum_roads.gd").draw(chart,mid,k,Color("#e9bc7f99"),1.2)
     for region in lines:
         var points:=PackedVector2Array()
         for p in lines[region]: points.append(mid+p*k)

@@ -12,13 +12,14 @@ func _ready() -> void:
     for title in ["Сургууль","Эмнэлэг","Банк"]:
         check(w.get_node("District").get_node(title) is StaticBody3D, title+" town building")
     var fx = w.effects
+    # Use bare ground outside the atlas so a new paved route cannot clear marks.
     for i in 170:
-        fx.mark_tyre(0,Vector3(i,0,0),Vector3.UP)
+        fx.mark_tyre(0,Vector3(8200+i,0,0),Vector3.UP)
     check(fx.tracks.multimesh.visible_instance_count==160 and fx.next_mark==9,"bounded tire tracks")
-    fx.mark_tyre(0,Vector3(1000,0,0),Vector3.UP)
+    fx.mark_tyre(0,Vector3(9200,0,0),Vector3.UP)
     check(fx.next_mark==9,"no tire trail across teleport")
     var v = w.vehicle
-    fx.mark_tyre(0,Vector3(1001,0,0),Vector3.UP,true)
+    fx.mark_tyre(0,Vector3(9201,0,0),Vector3.UP,true)
     check(fx.next_mark==10 and fx.tracks.multimesh.use_colors,"snow strip in shared pool")
     var river:=Vector2(-5446,-694)
     v.road_ice=0.55

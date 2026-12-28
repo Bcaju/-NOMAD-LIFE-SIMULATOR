@@ -24,9 +24,12 @@ func seat(x:float,z:float,trim:Color,piping:Color,front:bool) -> void:
     f.oval(Vector3(x,0.164,z+0.043),Vector3(0.34,0.235,0.17),trim)
     f.box(Vector3(x,0.16,z+0.043),Vector3(0.28,0.135,0.125),trim)
 
-func build(parent:Node3D,idx:int) -> void:
+func build(parent:Node3D,idx:int,style:=0) -> void:
     var trim:=Color.hex(UPHOLSTERY[idx])
     var piping:=Color.hex(ACCENTS[idx])
+    if idx==1:
+        trim=[Color("#997352"),Color("#252329"),Color("#51583e")][style]
+        piping=[Color("#ddbc92"),Color("#cc9868"),Color("#a59c70")][style]
     var truck:=idx==6
     var hybrid:=idx in [3,4]
     var rear:=0.52 if truck else (1.65 if hybrid else 2.12)

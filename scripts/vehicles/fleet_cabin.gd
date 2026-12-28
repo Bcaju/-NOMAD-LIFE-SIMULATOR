@@ -2,14 +2,36 @@ extends "res://scripts/vehicles/prius_cabin.gd"
 
 const TRIM := [0x535f4aff,0x654c38ff,0x87462bff,0x87949fff,0,0xa82125ff,0x546173ff]
 const LIGHT := [0xffe7aeff,0xfff1d6ff,0xffc989ff,0x82ffd6ff,0,0xffbc62ff,0x87d8ffff]
+const STYLES:=["A · Classic","B · Luxury","C · Expedition"]
+const WOOD:=Color("#864427")
+var style:=0
 var model := -1
 var dials: Array[Vector3] = []
 var radius := 0.095
+
+# Batching drops UVs, so sample a small seamless walnut tile in local space.
+func walnut() -> void:
+    var wood:=material(WOOD)
+    if wood.albedo_texture!=null: return
+    var tile:=Image.create(128,64,true,Image.FORMAT_RGB8)
+    for x in 128:
+        var u:=TAU*x/128.
+        for y in 64:
+            var v:=TAU*y/64.
+            var grain:=v*11.+2.3*sin(u+v)+.9*cos(3.*u-v)
+            var value:=.81+.13*sin(grain)+.06*sin(grain*3.+u)
+            tile.set_pixel(x,y,Color(value,value,value))
+    tile.generate_mipmaps()
+    wood.albedo_texture=ImageTexture.create_from_image(tile)
+    wood.uv1_triplanar=true
+    wood.uv1_scale=Vector3(3.,6.,3.)
+    wood.roughness=.23
 
 func assemble() -> void:
     for child in get_children(): child.free()
     dials.clear()
     var trim := Color.hex(TRIM[model])
+    if model==1: trim=[Color("#aa805b"),WOOD,Color("#656949")][style]
     var bike := model==5
     var truck := model==6
     var classic := model==0
@@ -33,8 +55,9 @@ func assemble() -> void:
             shell(wheel,Vector3(side*0.47,0.297,0),Vector3(0.17,0.105,0.04),GUN)
             shell(wheel,Vector3(side*0.47,0.297,0.016),Vector3(0.15,0.09,0.02),Color("#829dac"))
     else:
-        CabinShell.new().build(self,model)
-        var dash := Color("#423630") if model==1 else (trim if classic else GUN)
+        CabinShell.new().build(self,model,style)
+        var dash := trim if classic else GUN
+        if model==1: dash=[Color("#806047"),Color("#211f22"),Color("#363c40")][style]
         shell(self,Vector3(0.19,top-0.25,-1.16),Vector3(2.12,0.5,0.43),dash)
         box(self,Vector3(0.19,-0.34,-0.934),Vector3(2.06,0.057 if luxury else 0.027,0.027),trim)
         for side in [-1,1]:
@@ -58,14 +81,23 @@ func assemble() -> void:
         if model==1:
             wheel.position=Vector3(-0.092,-0.308,-0.572)
             wheel.rotation.x=-0.18
-        ring(wheel,Vector3.ZERO,0.177 if truck else 0.164,0.011 if classic else 0.019,Color("#382b24") if model==1 else BLACK)
+        ring(wheel,Vector3.ZERO,0.177 if truck else 0.164,0.011 if classic else 0.019,Color("#4e3929") if model==1 and style==0 else BLACK)
         var count := [2,4,4,3,0,0,3][model] as int
         for i in count:
             var angle := TAU*i/count+(PI/4 if count==4 else PI/6 if count==3 else 0.0)
             box(wheel,Vector3(cos(angle),sin(angle),0)*0.092,Vector3(0.159,0.022 if classic else 0.046,0.03),SILVER if digital or luxury else RUBBER,angle)
         shell(wheel,Vector3.ZERO,Vector3(0.102 if classic else 0.16,0.108,0.058),BLACK)
         if model==1:
-            shell(wheel,Vector3(0,0,0.018),Vector3(0.187,0.108,0.055),Color("#49382c"))
+            shell(wheel,Vector3(0,0,0.018),Vector3(0.187,0.108,0.055),dash)
+            if style==1:
+                walnut()
+                for arc in [0.,PI]:
+                    for i in 14:
+                        var a:float=arc+.72+i*.132
+                        box(wheel,Vector3(cos(a),sin(a),0)*.165,Vector3(.04,.026,.041),WOOD,a)
+                for side in [-1,1]:
+                    box(self,Vector3(.39+side*.186,-.375,-.852),Vector3(.016,.32,.026),WOOD)
+                box(self,Vector3(.79,-.354,-.903),Vector3(.42,.053,.029),WOOD)
             ring(wheel,Vector3(0,0.009,0.047),0.027,0.002,SILVER,0.64)
             ring(wheel,Vector3(0,0.009,0.048),0.007,0.0015,SILVER,2.3)
             ring(wheel,Vector3(0,0.015,0.049),0.019,0.0015,SILVER,0.3)
@@ -95,7 +127,13 @@ func assemble() -> void:
             dials.insert(i,p)
             oval(self,p,Vector3(radius*2,radius*2,0.025),BLACK)
             ring(self,p,radius,0.006,CHROME if luxury or classic else GUN)
-    if not bike: fit_hands(0.177 if truck else 0.164)
+    if world==null:
+        for center in dials:
+            for i in 21:
+                var a:=2.36+i*4.712/20
+                box(self,center+Vector3(cos(a)*.072,sin(a)*.072,.015),Vector3(.011,.003,.003),CHROME,a)
+            box(self,center+Vector3(-.025,-.014,.018),Vector3(.064,.004,.003),Color.CORAL,.51)
+    elif not bike: fit_hands(0.177 if truck else 0.164)
     for part in [self,wheel,lever]: batch(part)
 
 func vents(center:Vector3,width:float,vertical:=false) -> void:
@@ -133,7 +171,7 @@ func console(trim:Color) -> void:
         1:
             # Recessed glovebox, padded grab handle and outer louvre.
             shell(self,Vector3(.796,-.466,-.926),Vector3(.404,.178,.036),BLACK)
-            shell(self,Vector3(.796,-.465,-.91),Vector3(.393,.166,.029),Color("#513f32"))
+            shell(self,Vector3(.796,-.465,-.91),Vector3(.393,.166,.029),Color("#755337") if style==0 else RUBBER)
             box(self,Vector3(.796,-.408,-.89),Vector3(.103,.026,.016),BLACK)
             box(self,Vector3(.796,-.402,-.88),Vector3(.086,.009,.007),SILVER)
             for x in [.633,.93]:
@@ -151,6 +189,9 @@ func console(trim:Color) -> void:
                 var p := Vector3(stack,-0.328-i*0.036,-0.851)
                 box(self,p,Vector3(0.29,0.014,0.02),BLACK)
                 box(self,p+Vector3(0.075*(i-1),0,0.018),Vector3(0.03,0.025,0.026),SILVER)
+            if style==2:
+                expedition_console(stack)
+                return
             # Cassette deck, amber tuner, presets and heater scale.
             shell(self,Vector3(stack,-0.477,-0.85),Vector3(0.34,0.097,0.035),BLACK)
             box(self,Vector3(stack,-0.453,-0.831),Vector3(0.196,0.013,0.008),GUN)
@@ -191,6 +232,25 @@ func console(trim:Color) -> void:
             shell(self,Vector3(0.726,-0.312,-0.932),Vector3(0.428,0.121,0.038),BLACK)
             box(self,Vector3(0.72,-0.372,-0.85),Vector3(0.445,0.031,0.19),GUN)
             box(self,Vector3(0.72,-0.351,-0.766),Vector3(0.445,0.033,0.022),SILVER)
+
+func expedition_console(stack:float) -> void:
+    # Navigation unit, radio face, microphone and coiled lead.
+    shell(self,Vector3(stack,-.486,-.846),Vector3(.346,.154,.049),BLACK)
+    box(self,Vector3(stack,-.486,-.819),Vector3(.28,.122,.008),Color("#253c3c"))
+    for i in 4:
+        box(self,Vector3(stack-.119+.08*i,-.583,-.849),Vector3(.059,.031,.022),BLACK)
+        box(self,Vector3(stack-.119+.08*i,-.58,-.836),Vector3(.027,.006,.004),Color("#e49736"))
+    shell(self,Vector3(.748,-.438,-.864),Vector3(.27,.109,.081),BLACK)
+    box(self,Vector3(.748,-.432,-.82),Vector3(.129,.042,.01),Color("#d49442"))
+    for x in [.647,.851]: knob(Vector3(x,-.437,-.813),.022)
+    shell(self,Vector3(.94,-.446,-.845),Vector3(.076,.117,.062),GUN)
+    for i in 5: box(self,Vector3(.94,-.411-.01*i,-.812),Vector3(.052,.004,.006),BLACK)
+    for i in 36:
+        var t:=i/35.
+        box(self,Vector3(.94-.263*t,-.497-.134*sin(t*PI),-.836+.006*cos(i*PI)),Vector3(.014,.021,.015),BLACK)
+    if world==null:
+        for i in 5:
+            box(self,Vector3(stack-.1+i*.05,-.486+.024*sin(i*1.6),-.811),Vector3(.059,.008,.004),CYAN,.48*cos(i*1.6))
 
 func dial_values() -> Array:
     var speed:float = car.linear_velocity.length()*3.6
@@ -263,7 +323,14 @@ func draw_panel() -> void:
     var dy:=24 if model==5 else (33 if model==6 else 54)
     draw_alerts(screen_pos+Vector3.DOWN*dy*0.1/53,0.1/53)
     overlay.draw_set_transform_matrix(panel_frame(screen_pos,0.1/53))
-    if world.gps and model!=5:
+    if model==1 and style==2:
+        var gps_point:=Vector3(.39,-.486,-.81)
+        if on_panel(gps_point):
+            overlay.draw_set_transform_matrix(panel_frame(gps_point,.00172))
+            if world.gps: draw_route(light)
+            else: draw_text(Vector2.ZERO,"GPS",80,15,CYAN)
+        overlay.draw_set_transform_matrix(panel_frame(screen_pos,.1/53))
+    elif world.gps and model!=5:
         draw_route(light)
         overlay.draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
         return
@@ -302,7 +369,9 @@ func _process(delta:float) -> void:
     overlay.visible = active
     if not active: return
     position.x = 0.43
-    if model!=idx:
+    var desired:int=world.household.s.lc_cabin if idx==1 else 0
+    if model!=idx or style!=desired:
+        style=desired
         model=idx
         assemble()
     car.get_node("Cockpit").hide()

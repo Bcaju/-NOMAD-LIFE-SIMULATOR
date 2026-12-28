@@ -260,6 +260,7 @@ func save_profile(cfg: ConfigFile) -> void:
         saved.model = testing
         cfg.set_value("frontier","career",saved)
 
+const LC_STYLES:=preload("res://scripts/vehicles/fleet_cabin.gd").STYLES
 const LC_GRADES:=["A · VX Classic","B · Standard","C · VX Premium"]
 
 func show_page(page:String) -> void:
@@ -313,6 +314,10 @@ func show_page(page:String) -> void:
         if w.journey.mode=="career":
             keys.erase("Buy")
             sheet_title.text="Сумын гарааш   /   Машин сонгох"
+        if w.career.data.model==1: keys.insert(5,"Interior")
+    if page=="Interior":
+        keys=["A · Classic","B · Luxury","C · Expedition","Garage"]
+        sheet_title.text="LC80 / "+("Салон" if w.language=="mn" else "Interior")
     if page=="LC80 trim":
         keys=["A · VX Classic","B · Standard","C · VX Premium","Garage"]
         sheet_title.text="LC80  /  Үйлдвэрийн өнгө, тоноглол" if w.language=="mn" else "LC80  /  Factory paint and trim"
@@ -335,6 +340,10 @@ func show_page(page:String) -> void:
     for key in keys:
         var b := button(grid,key,"LC80 trim" if key=="LC 80" else key,184)
         if key=="LC 80": b.text="LC80 · A / B / C"
+        if key=="Interior" and w.language=="mn": b.text="Салон"
+        if key in LC_STYLES:
+            b.disabled=not can_select_lc80()
+            if LC_STYLES.find(key)==w.household.s.lc_cabin: UI.apply(b,true)
         if key in LC_GRADES:
             if w.journey.mode=="career" and not (w.career.data.fleet & 2):
                 sheet_title.text="LC80  •  ₮%d  /  "%w.career.cost(1)+("Худалдаж авах" if w.language=="mn" else "Purchase")
@@ -381,6 +390,14 @@ func can_select_lc80() -> bool:
     return true
 
 func perform(action:String) -> void:
+    if action=="Interior" or action in LC_STYLES:
+        if w.career.data.model!=1: return
+        if action=="Interior":
+            show_page(action)
+        elif can_select_lc80():
+            w.household.s.lc_cabin=LC_STYLES.find(action)
+            perform("Close")
+        return
     if action=="LC80 trim" or action in LC_GRADES:
         if action=="LC80 trim":
             show_page(action)

@@ -63,7 +63,33 @@ func block(parent:Node3D, pos:Vector3, dimensions:Vector3, tint:Color) -> void:
     item.position = pos
     parent.add_child(item)
 
+var interior:Node3D
 var preview_grade:=0
+
+func preview_interior(choice:int) -> void:
+    if interior==null:
+        var cabin=preload("res://scripts/vehicles/fleet_cabin.gd").new()
+        cabin.process_mode=Node.PROCESS_MODE_DISABLED
+        cabin.model=1
+        cabin.overlay.free()
+        scene.add_child(cabin)
+        interior=cabin
+    interior.style=choice
+    interior.assemble()
+    pivot.hide()
+    camera.position=Vector3(.115,.018,.055)
+    camera.look_at(Vector3(.17,-.29,-.85))
+    camera.fov=66
+    scene.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func close_interior() -> void:
+    if interior==null: return
+    interior.free()
+    interior=null
+    pivot.show()
+    camera.position=Vector3(0,2.35,7.7)
+    camera.look_at(Vector3(0,1.04,0))
+
 
 func show_vehicle(index:int,grade:=0) -> void:
     vehicle.free()
@@ -117,6 +143,7 @@ func show_vehicle(index:int,grade:=0) -> void:
     set_driver(false)
 
 func set_driver(value:bool) -> void:
+    close_interior()
     inspecting = value
     vehicle.visible = not value
     driver.position = Vector3.ZERO if value else Vector3(1.64,0,0.75)
@@ -133,6 +160,7 @@ func _gui_input(event:InputEvent) -> void:
         idle = 4
 
 func _process(delta:float) -> void:
+    if interior!=null: return
     idle = maxf(0,idle-delta)
     var animate:bool = not drag and idle==0 and not inspecting and not Settings.values.performance_mode
     if animate: angle += delta*0.07

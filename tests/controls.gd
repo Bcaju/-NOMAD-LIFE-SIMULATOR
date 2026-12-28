@@ -58,7 +58,14 @@ func _ready() -> void:
     for grade in [1,2,0]:
         home.column.get_child(3+grade).pressed.emit()
         check(home.showroom.preview_grade==grade and home.lc_grade==grade,"showroom preview "+str(grade))
+    home.column.get_child(6).pressed.emit()
+    for style in [1,2,0]:
+        home.column.get_child(3+style).pressed.emit()
+        check(home.lc_cabin==style and home.showroom.interior.style==style and home.lc_grade==0,"independent showroom interior "+str(style))
+        await get_tree().create_timer(.25).timeout
+        await capture("v17-preview-"+str(style))
     home.navigate("garage")
+    check(home.showroom.pivot.visible and home.showroom.interior==null,"restore showroom exterior")
     for model in home.CARS:
         home.select_car(model)
         await get_tree().process_frame
@@ -417,6 +424,10 @@ func _ready() -> void:
             var lc=ui.models.models[1]
             var grade_save:=ConfigFile.new()
             ui.perform("Garage")
+            ui.grid.get_child(5).pressed.emit()
+            ui.grid.get_child(1).pressed.emit()
+            check(w.household.s.lc_cabin==1,"Luxury from garage")
+            ui.perform("Garage")
             check(ui.grid.get_child(4).text.contains("A / B / C"),"LC80 trims accessible from garage")
             ui.grid.get_child(4).pressed.emit()
             check(ui.grid.get_child_count()==4,"three grades plus garage")
@@ -429,13 +440,18 @@ func _ready() -> void:
                 check(lc.grade==option and lc.wheels[0].mesh==lc.wheels[3].mesh and v.front_left.get_child_count()==hub_count,"shared LC80 rims "+str(option))
                 if option==2: w.household.save(grade_save)
             check(colors[0]!=colors[1] and colors[1]!=colors[2] and colors[0]!=colors[2],"distinct factory paints")
+            ui.perform(ui.LC_STYLES[2])
             w.household.restore(grade_save)
+            check(w.household.s.lc_cabin==1,"saved luxury independent of premium exterior")
+            ui.perform(ui.LC_STYLES[0])
             ui.models.update()
             check(lc.grade==2,"premium survives house save")
             ui.perform(ui.LC_GRADES[0])
             v.linear_velocity=Vector3.FORWARD*3
             ui.perform(ui.LC_GRADES[1])
             check(lc.grade==0,"moving blocks trim change")
+            ui.perform(ui.LC_STYLES[2])
+            check(w.household.s.lc_cabin==0,"moving blocks interior change")
             v.linear_velocity=Vector3.ZERO
             check(lc.wheels.size()==4 and lc.wheels.all(func(wheel):return wheel.visible and wheel.mesh==lc.wheels[0].mesh),"LC80 linked axle meshes")
             check(lc.get_node("Shell").mesh.get_aabb().size.y>1.5 and lc.get_node("Shell").mesh.get_aabb().end.y<1.6 and lc.get_node("Shell").mesh.get_surface_count()==1,"LC80 batched body and factory roof")
@@ -995,6 +1011,11 @@ func ford_gallery() -> void:
     for frame in 4: await get_tree().process_frame
     check(trip.drive_hud.fleet.visible and not trip.drive_hud.models.visible,"LC80 at ford in cabin")
     await capture("v9-ford-interior")
+    for style in [1,2,0]:
+        trip.household.s.lc_cabin=style
+        for frame in 3: await get_tree().process_frame
+        check(trip.drive_hud.fleet.style==style and trip.drive_hud.fleet.dials.size()==2,"live cabin rebuild "+str(style))
+        await capture("v17-driving-"+str(style))
     Settings.set_value("camera_mode",0)
     view.sync_mode()
     var lens:=Camera3D.new()

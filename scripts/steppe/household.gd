@@ -9,7 +9,7 @@ const SAT_DEFAULTS:={"kit":false,"mount":0,"sat_model":-1,"until":0,"switched":f
 const DOG_NAMES := ["Банхар","Асар","Хүдэр","Галтар","Шарик"]
 const ESTATE := {"winter_feed":-1,"spring":-1,"lamb":-1,"station_day":-1,"freight_day":-1,"covered":false,"dog_name":0,"dog_meal":-1,"lamp":false}
 var s := {"hunger":100.0,"water":100.0,"warmth":100.0,"wood":2,"hay":2,
-    "milk":0,"wool":0,"female":false,"plate":2026,"lc_grade":0,"paint":0,"trailer":false,
+    "milk":0,"wool":0,"female":false,"plate":2026,"lc_grade":0,"lc_cabin":0,"paint":0,"trailer":false,
     "heat":0.0,"milk_day":-1,"wool_day":-1,"work_day":-1,"daily":-1,"badge":0,
     "employed":false,"fine":-1,"rescue":-1,"festival":-1,"harvest":-1,
     "power":0.0,"wear":0.0,"stuck":false,"fed":-1,"race":-1,"caught":false}
@@ -85,6 +85,7 @@ func save(config: ConfigFile) -> void:
 
 func restore(config: ConfigFile) -> void:
     s.lc_grade=0
+    s.lc_cabin=0
     s.merge(SAT_DEFAULTS,true)
     s.merge(ESTATE,true)
     var incoming = config.get_value("household","v1",{})
@@ -100,6 +101,7 @@ func restore(config: ConfigFile) -> void:
         s.mount=0
     s.until=clampi(s.until,0,ceili(life.clock)+7200)
     s.dog_name = clampi(s.dog_name,0,DOG_NAMES.size()-1)
+    if s.lc_cabin not in [0,1,2]: s.lc_cabin=0
     if s.lc_grade not in [0,1,2]: s.lc_grade=0
     s.paint = clampi(s.paint,0,FINISHES.size())
     s.plate = clampi(s.plate,0,9999)

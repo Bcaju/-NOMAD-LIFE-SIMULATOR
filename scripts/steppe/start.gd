@@ -14,6 +14,7 @@ const NAMES := ["Сум","Ой","Даваа","Аймаг","Говь","Ханга
 var showroom = preload("res://scripts/ui/showroom.gd").new()
 var model := 1
 var lc_grade:=0
+var lc_cabin:=0
 var female := false
 var launch := {}
 var page := "home"
@@ -104,9 +105,15 @@ func change_driver() -> void:
     female = not female
     translate_menu()
 
+func choose_interior(choice:int) -> void:
+    lc_cabin=choice
+    showroom.preview_interior(choice)
+    translate_menu()
+
 func navigate(next:String) -> void:
     page = next
     showroom.set_driver(page=="driver")
+    if page=="interior": showroom.preview_interior(lc_cabin)
     translate_menu()
 
 func translate_menu() -> void:
@@ -159,6 +166,13 @@ func translate_menu() -> void:
             var names:=["A · VX Classic","B · Standard","C · VX Premium"]
             for i in names.size():
                 option(names[i],preview_lc80.bind(i),i==lc_grade)
+            option("Салон" if mn else "Interior",navigate.bind("interior"))
+            option("Туршиж жолоодох" if mn else "Test drive",navigate.bind("spawn"))
+        "interior":
+            help.text="LC80   /   "+("Салон" if mn else "Interior")
+            var styles=preload("res://scripts/vehicles/fleet_cabin.gd").STYLES
+            for i in styles.size():
+                option(styles[i],choose_interior.bind(i),i==lc_cabin)
             option("Туршиж жолоодох" if mn else "Test drive",navigate.bind("spawn"))
         "driver":
             help.text = "Шинэ малчны дүр" if mn else "New career character"
@@ -180,12 +194,12 @@ func translate_menu() -> void:
             for i in routes.size():
                 thumbnail(column.get_child(-3+i),routes[i])
     if page!="home":
-        option("←   Буцах" if mn else "←   Back",navigate.bind("garage" if page=="lc80" else ("mode" if page=="spawn" else "home")))
+        option("←   Буцах" if mn else "←   Back",navigate.bind("lc80" if page=="interior" else "garage" if page=="lc80" else ("mode" if page=="spawn" else "home")))
     UI.reveal(column)
 
 func play(kind:String, place:String) -> void:
     if waiting: return
-    launch = {"kind":kind,"place":place,"model":model,"lc_grade":lc_grade}
+    launch = {"kind":kind,"place":place,"model":model,"lc_grade":lc_grade,"lc_cabin":lc_cabin}
     select_slot("career" if kind=="job" else "")
 
 func select_slot(key:String) -> void:

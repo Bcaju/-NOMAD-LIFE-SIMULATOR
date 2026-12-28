@@ -245,6 +245,8 @@ func launch_from_menu(request:Dictionary) -> void:
     career.data.model = 1 if request.kind=="ikhtamir" else request.model
     if career.data.model==1 and request.get("lc_grade") in [0,1,2]:
         household.s.lc_grade=request.lc_grade
+    if career.data.model==1 and request.get("lc_cabin") in [0,1,2]:
+        household.s.lc_cabin=request.lc_cabin
     career.apply_car()
     household.s.female = get_tree().get_meta("avatar_female",false)
     if request.kind=="ikhtamir":

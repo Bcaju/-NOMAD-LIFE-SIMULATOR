@@ -19,6 +19,43 @@ const Y := Vector3.UP
 var shader := ShaderMaterial.new()
 var st:SurfaceTool
 var tires:ShaderMaterial
+const FINISHES_LC:=[Color("#c6ac90"),Color("#eeeadd"),Color("#123b33")]
+const CLADDING:=[Color("#554f4d"),Color("#333333"),Color("#adb1b0")]
+var grade:=0
+
+func factory_color() -> Color:
+    return FINISHES_LC[grade]
+
+# Replace only geometry that varies. Keep the actual hinges, lights and wheel physics.
+func set_grade(choice:int) -> void:
+    if choice==grade or choice not in [0,1,2]: return
+    grade=choice
+    build_shell()
+    replace_mesh(get_node("Shell"))
+    for key in ["Door","Passenger"]:
+        begin()
+        door(1 if key=="Door" else -1)
+        replace_mesh(panels[key].get_node("Panel"))
+    begin()
+    tire()
+    st.index()
+    var new_rim:=st.commit()
+    st=null
+    for wheel in wheels: wheel.mesh=new_rim
+
+func build_shell() -> void:
+    begin()
+    chassis()
+    nose()
+    rear()
+
+func replace_mesh(target:MeshInstance3D) -> void:
+    st.index()
+    target.mesh=st.commit()
+    st=null
+    # Pane positions are identical for all three grades.
+    panes=null
+
 var wheels:Array[MeshInstance3D]=[]
 var panels := {}
 var lc_glass_material:=StandardMaterial3D.new()
@@ -180,10 +217,7 @@ func build(vehicle,world) -> void:
     home=world
     configure_glass()
     shader.shader=preload("res://scripts/vehicles/expedition.gdshader")
-    begin()
-    chassis()
-    nose()
-    rear()
+    build_shell()
     finish(self,"Shell")
     for key in ["Door","Passenger","Boot","Hood"]:
         var pivot:=Node3D.new()
@@ -326,7 +360,7 @@ func chassis() -> void:
         belt(i,0.862,2.177)
         handle(i,-0.914)
         box(Vector3(s*0.935,0.085,-0.478),Vector3(0.094,0.429,0.7),Color.WHITE,BODY)
-        box(Vector3(s*0.982,0.083,-0.478),Vector3(0.047,0.305,0.706),Color.WHITE,BODY)
+        box(Vector3(s*0.982,0.083,-0.478),Vector3(0.047,0.305,0.706),Color.WHITE if grade==1 else CLADDING[grade],BODY if grade==1 else 0)
         for end in [-1,1]:
             var z:float=end*1.35
             var prev:Array[Vector3]=[]
@@ -338,18 +372,23 @@ func chassis() -> void:
                 for profile in [Vector2(0.751,0.458),Vector2(1.049,0.458),Vector2(1.075,0.469),Vector2(1.086,0.484),Vector2(1.085,0.512),Vector2(1.071,0.537),Vector2(1.039,0.561),Vector2(0.978,0.578)]:
                     # Crown is widest above the tire and tapers at the sill.
                     var taper:=maxf(0.,profile.x-.98)*.46*absf(cos(a))
-                    row.append(center+side*(profile.x-taper)+radial*profile.y)
+                    var width:float=profile.x-taper
+                    if grade==1: width=minf(width,.997)
+                    row.append(center+side*width+radial*profile.y)
                 row.append(Vector3(s*0.973,0.423,row[-1].z))
                 if segment:
                     for k in row.size()-1:
                         var out:=side if k in [2,3,7] else (-radial if k==0 else side+radial)
-                        face(prev[k],prev[k+1],row[k+1],row[k],out,INK if k<2 else Color.WHITE,0 if k<2 else BODY)
+                        var flare:=grade!=1 and k>=2 and k<7
+                        var color:Color=INK if k<2 else (CLADDING[grade] if flare else Color.WHITE)
+                        face(prev[k],prev[k+1],row[k+1],row[k],out,color,0 if k<2 or flare else BODY)
                 prev=row
             box(Vector3(s*0.908,0.119,end*2.044),Vector3(0.155,0.457,0.335),Color.WHITE,BODY)
             box(Vector3(s*0.929,-0.261,z-0.469),Vector3(0.272,0.326,0.052),RUBBER)
-        box(Vector3(s*1.012,-0.152,0),Vector3(0.211,0.068,1.761),STEEL)
-        for j in 3: tube(Vector3(s*(0.966+0.051*j),-0.112,-0.84),Vector3(s*(0.966+0.051*j),-0.112,0.84),0.009,EDGE)
-        tube(Vector3(s*1.108,-0.134,-0.842),Vector3(s*1.108,-0.134,0.842),0.021,SILVER,CHROME)
+        if grade!=1:
+            box(Vector3(s*1.012,-0.152,0),Vector3(0.211,0.068,1.761),CLADDING[grade])
+            for j in 3: tube(Vector3(s*(0.966+0.051*j),-0.112,-0.84),Vector3(s*(0.966+0.051*j),-0.112,0.84),0.009,EDGE)
+            tube(Vector3(s*1.108,-0.134,-0.842),Vector3(s*1.108,-0.134,0.842),0.021,SILVER,CHROME)
         for seat in [0.047,-0.936]:
             soft(Vector3(s*0.428,0.702,seat),Vector3(0.629,0.642,0.146),0.095,RUBBER)
             soft(Vector3(s*0.428,1.047,seat),Vector3(0.286,0.168,0.125),0.047,INK)
@@ -362,8 +401,6 @@ func chassis() -> void:
         box(Vector3(side*0.994,0.647,1.174),Vector3(0.019,0.031,0.214),SILVER,CHROME)
         box(Vector3(side*0.981,0.192,-0.048),Vector3(0.014,0.025,1.574),RUBBER)
         box(Vector3(side*0.859,0.765,-0.44),Vector3(0.066,0.019,2.412),RUBBER)
-    # Raised intake on the passenger A pillar.
-    for j in 4: box(Vector3(-0.906,1.477+j*0.028,0.901),Vector3(0.131,0.011,0.012),EDGE)
 
 func belt(s:int,a:float,b:float) -> void:
     var row:=[Vector2(0.973,0.298),Vector2(0.988,0.427),Vector2(0.985,0.636),Vector2(0.969,0.705),Vector2(0.94,0.753),Vector2(0.845,0.761)]
@@ -390,17 +427,24 @@ func mirror_cap(center:Vector3,dims:Vector3,tint:Color,channel:int) -> void:
 func door(s:int) -> void:
     belt(s,-0.109,0.853)
     box(Vector3(s*0.932,0.096,0.372),Vector3(0.108,0.426,0.952),Color.WHITE,BODY)
-    box(Vector3(s*0.981,0.103,0.372),Vector3(0.047,0.326,0.945),Color.WHITE,BODY)
+    box(Vector3(s*0.981,0.103,0.372),Vector3(0.047,0.326,0.945),Color.WHITE if grade==1 else CLADDING[grade],BODY if grade==1 else 0)
     for z in [-0.114,0.857]:
         box(Vector3(s*0.974,0.301,z),Vector3(0.021,0.781,0.009),INK)
     handle(s,0.037)
+    if grade!=1:
+        var badge:=Vector3(s*.995,.445,.185)
+        for sign_z in [-1.,1.]:
+            var slant:Vector3=Z*sign_z*.022
+            tube(badge-Y*.021,badge+Y*.021+slant,.004,WARM,0,6)
+            var cross_at:=badge-Z*s*.064
+            tube(cross_at-Y*.021-slant,cross_at+Y*.021+slant,.004,WARM,0,6)
     # Inner door card, padded armrest and recessed chrome pull.
     box(Vector3(s*0.866,0.389,0.37),Vector3(0.043,0.582,0.924),INK)
     box(Vector3(s*0.828,0.439,0.36),Vector3(0.087,0.063,0.46),Color("#574b41"))
     box(Vector3(s*0.836,0.589,0.59),Vector3(0.026,0.033,0.132),SILVER,CHROME)
     lc_window(Vector3(s*.943,.748,-.091),Vector3(s*.852,1.322,-.091),Vector3(s*.851,1.322,.73),Vector3(s*.944,.748,1.139))
     tube(Vector3(s*0.94,0.813,0.876),Vector3(s*1.134,0.894,0.853),0.037,INK)
-    mirror_cap(Vector3(s*1.142,0.966,0.851),Vector3(0.257,0.174,0.126),SILVER,CHROME)
+    mirror_cap(Vector3(s*1.142,0.966,0.851),Vector3(0.257,0.174,0.126),INK if grade==1 else SILVER,0 if grade==1 else CHROME)
     soft(Vector3(s*1.142,0.968,0.785),Vector3(0.23,0.144,0.012),0.034,SILVER,CHROME)
 
 func bonnet() -> void:
@@ -430,7 +474,7 @@ func wrap_bumper() -> void:
             if not previous.is_empty():
                 for k in row.size()-1:
                     var normal:=Y if k==0 else (-Y if k==6 else outward)
-                    face(previous[k],row[k],row[k+1],previous[k+1],normal,RUBBER if k>=5 else EDGE)
+                    face(previous[k],row[k],row[k+1],previous[k+1],normal,RUBBER if k>=5 else CLADDING[grade])
             previous=row
         for k in 3:
             face(previous[k],previous[k+1],previous[6-k],previous[7-k],-Z,RUBBER)
@@ -485,7 +529,7 @@ func nose() -> void:
     soft(Vector3(0,0.113,2.435),Vector3(0.442,0.162,0.026),0.013,SILVER)
 
 func rear() -> void:
-    soft(Vector3(0,0.041,-2.207),Vector3(2.055,0.208,0.235),0.05,RUBBER)
+    soft(Vector3(0,0.041,-2.207),Vector3(2.055,0.208,0.235),0.05,CLADDING[grade])
     for s in [-1,1]:
         var p:=Vector3(s*0.84,0.496,-2.219)
         soft(p,Vector3(0.269,0.482,0.083),0.044,INK)
@@ -531,11 +575,27 @@ func tire() -> void:
     tube(-X*0.115,X*0.127,0.223,INK,0,36)
     oval(-X*0.156,-X,0.213,0.213,0.013,EDGE,0,40)
     oval(-X*0.164,-X,0.282,0.282,0.004,STEEL,0,40)
-    for j in 8:
-        var a:=TAU*j/8
-        var u:=Vector3(0,cos(a),sin(a))
-        box(-X*0.14+u*0.137,Vector3(0.037,0.139,0.047),EDGE,0,Basis(X,a))
-        tube(-X*0.164+u*0.196,-X*0.17+u*0.196,0.008,SILVER,CHROME,6)
+    if grade==1:
+        tube(-X*.162,-X*.126,.204,SILVER,0,36)
+        for j in 12:
+            var angle:=TAU*j/12
+            var pos:=Vector3(0,cos(angle),sin(angle))*.154
+            tube(pos-X*.17,pos-X*.164,.025,INK,0,9)
+    else:
+        var spokes:=5 if grade==0 else 6
+        for j in spokes:
+            var angle:=TAU*j/spokes
+            var u:=Vector3(0,cos(angle),sin(angle))
+            var v:=X.cross(u)
+            var base:=u*.079-X*.173
+            var tip:=u*.211-X*.155
+            var half:=.048 if grade==0 else .036
+            face(base-v*half,tip-v*.034,tip+v*.034,base+v*half,-X,SILVER)
+            for direction in [-1.,1.]:
+                var inner:Vector3=base+v*half*direction
+                var outer:Vector3=tip+v*.034*direction
+                face(inner,outer,outer+X*.034,inner+X*.034,v*direction,EDGE)
+        oval(-X*.163,-X,.202,.202,.008,SILVER,CHROME,36)
     tube(-X*0.17,-X*0.104,0.099,EDGE,0,24)
     tube(-X*0.192,-X*0.168,0.05,INK,0,16)
     for i in 6:

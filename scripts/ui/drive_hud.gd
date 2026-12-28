@@ -260,6 +260,8 @@ func save_profile(cfg: ConfigFile) -> void:
         saved.model = testing
         cfg.set_value("frontier","career",saved)
 
+const LC_GRADES:=["A · VX Classic","B · Standard","C · VX Premium"]
+
 func show_page(page:String) -> void:
     for child in grid.get_children():
         grid.remove_child(child)
@@ -311,6 +313,11 @@ func show_page(page:String) -> void:
         if w.journey.mode=="career":
             keys.erase("Buy")
             sheet_title.text="Сумын гарааш   /   Машин сонгох"
+        if w.career.data.model==1:
+            keys.insert(0,"LC80 trim")
+    if page=="LC80 trim":
+        keys=["A · VX Classic","B · Standard","C · VX Premium","Garage"]
+        sheet_title.text="LC80  /  Үйлдвэрийн өнгө, тоноглол" if w.language=="mn" else "LC80  /  Factory paint and trim"
     if page=="Supplies":
         keys=["20 L","40 L","Pump GPS","hand","load","store","fill","pour","Barn GPS","Back","Close"]
         if w.journey.place[can_index]==w.journey.NONE: keys=["20 L","40 L","Pump GPS","buy","Back","Close"]
@@ -329,6 +336,10 @@ func show_page(page:String) -> void:
                 keys=["Route","Replay","Main menu","Close"]
     for key in keys:
         var b := button(grid,key,key,184)
+        if key=="LC80 trim": b.text="LC80 · A / B / C"
+        if key in LC_GRADES:
+            b.disabled=w.rider.walking or w.actor_speed()>.5
+            if LC_GRADES.find(key)==w.household.s.lc_grade: UI.apply(b,true)
         if page=="Menu" and key in ICONS:
             b.alignment = HORIZONTAL_ALIGNMENT_LEFT
             for state in ["normal","pressed","hover","disabled","focus"]:
@@ -365,6 +376,19 @@ func show_page(page:String) -> void:
     refresh()
 
 func perform(action:String) -> void:
+    if action=="LC80 trim" or action in LC_GRADES:
+        if w.career.data.model!=1: return
+        if action=="LC80 trim":
+            show_page(action)
+            return
+        if w.rider.walking or w.actor_speed()>.5: return
+        w.household.sync_fittings()
+        w.household.s.lc_grade=LC_GRADES.find(action)
+        w.household.s.paint=0
+        w.household.remember_fittings()
+        models.update()
+        perform("Close")
+        return
     if w.ikhtamir:
         if action=="Trip":
             show_page("Trip")

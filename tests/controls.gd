@@ -402,6 +402,28 @@ func _ready() -> void:
             check(shell.get_surface_count()==1 and shell.get_aabb().size.z>4.3,"batched coachwork "+str(idx))
         if idx==1:
             var lc=ui.models.models[1]
+            var grade_save:=ConfigFile.new()
+            ui.perform("Garage")
+            check(ui.grid.get_child(0).text.contains("A / B / C"),"LC80 trims accessible from garage")
+            ui.perform("LC80 trim")
+            check(ui.grid.get_child_count()==4,"three grades plus garage")
+            var hub_count:int=v.front_left.get_child_count()
+            var colors:=[]
+            for option in [1,2,0]:
+                ui.perform(ui.LC_GRADES[option])
+                check(lc.get_node("Shell").mesh.get_aabb().position.z < -2.35,"rear retained on grade switch "+str(option))
+                colors.append(lc.shader.get_shader_parameter("paint"))
+                check(lc.grade==option and lc.wheels[0].mesh==lc.wheels[3].mesh and v.front_left.get_child_count()==hub_count,"shared LC80 rims "+str(option))
+                if option==2: w.household.save(grade_save)
+            check(colors[0]!=colors[1] and colors[1]!=colors[2] and colors[0]!=colors[2],"distinct factory paints")
+            w.household.restore(grade_save)
+            ui.models.update()
+            check(lc.grade==2,"premium survives house save")
+            ui.perform(ui.LC_GRADES[0])
+            v.linear_velocity=Vector3.FORWARD*3
+            ui.perform(ui.LC_GRADES[1])
+            check(lc.grade==0,"moving blocks trim change")
+            v.linear_velocity=Vector3.ZERO
             check(lc.wheels.size()==4 and lc.wheels.all(func(wheel):return wheel.visible and wheel.mesh==lc.wheels[0].mesh),"LC80 linked axle meshes")
             check(lc.get_node("Shell").mesh.get_aabb().size.y>1.5 and lc.get_node("Shell").mesh.get_aabb().end.y<1.6 and lc.get_node("Shell").mesh.get_surface_count()==1,"LC80 batched body and factory roof")
             var roof:PackedVector3Array=lc.get_node("Shell").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
@@ -535,6 +557,11 @@ func _ready() -> void:
                         w.career.data.dirt=80
                         ui.models.update()
                     await capture("15-lc80-"+str(n))
+                    if n==0:
+                        for option in [1,2,0]:
+                            ui.perform(ui.LC_GRADES[option])
+                            await capture("v16-"+str(option))
+                            check(ui.models.models[1].grade==option,"gallery grade "+str(option))
                 w.career.data.dirt=0
                 ui.models.update()
                 lens.position=Vector3(-3.45,3.2,5.32)

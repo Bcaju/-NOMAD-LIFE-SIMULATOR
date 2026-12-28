@@ -133,6 +133,9 @@ func configure_trim(idx:int) -> void:
 const COLOR_BLUE := Color("#ededec")
 
 func update_trim(idx:int) -> void:
+    if idx==1 and models[idx].grade!=world.household.s.lc_grade:
+        models[idx].set_grade(world.household.s.lc_grade)
+        last_paint=-1
     if idx in [3,4]:
         models[idx].set_crush(car.transmission.damage)
         models[idx].sync_panels(world.garage.panels)
@@ -145,6 +148,7 @@ func update_trim(idx:int) -> void:
     for i in mud_marks.size(): mud_marks[i].visible=world.career.data.dirt>(i%8)*12
     if idx==5: return
     var shade:Color=Color.hex(COLORS[idx])
+    if idx==1: shade=models[idx].factory_color()
     if world.household.s.paint: shade=world.household.FINISHES[world.household.s.paint-1]
     if idx in [0,1,2,6]:
         models[idx].shader.set_shader_parameter("snow",car.road_snow)

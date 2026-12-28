@@ -1034,6 +1034,9 @@ func ford_gallery() -> void:
     lens.look_at(suv.position+Vector3.UP*0.66)
     await capture("v9-ford-bank")
     var junction:Vector3=trip.ground(Vector2(-26,-76))
+    # Keep streaming centered on the camera during the capture frames.
+    suv.position=junction+Vector3.UP*.65
+    suv.rotation.y=-PI/2
     trip.terrain.update_chunks(junction)
     lens.position=junction+Vector3(12,28,-17)
     lens.look_at(trip.ground(Vector2(-40,trip.terrain.trip_center(-40))))

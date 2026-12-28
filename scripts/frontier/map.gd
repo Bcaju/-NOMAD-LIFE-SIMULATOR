@@ -125,31 +125,7 @@ func _draw() -> void:
     var area := Rect2(Vector2.ZERO,size)
     if expanded: draw_rect(area,LAND)
     else: draw_circle(center,77,Color("#192633e6"))
-    var a := maxf(-9995,-origin.y/k-25)
-    var b := minf(15995,(size.y-origin.y)/k+25 if expanded else (154-origin.y)/k)
-    draw_circle(origin+Vector2(-120,220)*k,34*k,WATER)
-    draw_circle(origin+Vector2(-460,20)*k,78*k,Color("#aed5a6"))
-    draw_rect(Rect2(origin+Vector2(1,-114)*k,Vector2(38,56)*k),Color("#ccd0ce"))
-    draw_line(origin+Vector2(world.terrain.road_center(-76),-76)*k,origin+Vector2(2,-76)*k,Color.WHITE,maxf(4,k*6))
-    for key in ["Garage","Town"]:
-        draw_rect(Rect2(origin+(world.career.SITES[key]-Vector2(5,17))*k,Vector2(10,6)*k),Color("#98a6ad"))
-    for line in 3:
-        var path := PackedVector2Array()
-        var lo := maxf(a,[-9995,-120,-400][line])
-        var hi := minf(b,[15995,230,400][line])
-        for i in range(ceili((hi-lo)/8)+1):
-            var z := minf(hi,lo+i*8)
-            var x:float = world.terrain.road_center(z)
-            if line==1: x+=65*sin((z+120)*0.009)
-            if line==2: x=-360+12*sin(z*0.015)
-            path.append(origin+Vector2(x,z)*k)
-        if path.size()<2: continue
-        if line==2:
-            draw_polyline(path,WATER,maxf(3,k*11),true)
-        else:
-            var width := maxf(4,k*6)
-            draw_polyline(path,Color("#b2bfb9"),width+2,true)
-            draw_polyline(path,Color.WHITE if expanded else Color("#859aba"),width,true)
+    draw_local(self,origin,k)
     preload("res://scripts/world/soum_roads.gd").draw(self,origin,k,Color("#fff2ca"),maxf(2.5,k*7.6))
     var me := origin+pos*k
     var pin := origin+destination*k
@@ -207,3 +183,30 @@ func _draw() -> void:
         draw_style_box(badge,Rect2(3,160,178,35))
         draw_string(ThemeDB.fallback_font,Vector2(6,184),info,HORIZONTAL_ALIGNMENT_CENTER,172,16,Color.WHITE)
     if expanded: label_at(Vector2(size.x-110,40),"N",INK)
+
+func draw_local(canvas:Control,origin:Vector2,k:float) -> void:
+    var a := maxf(-9995,-origin.y/k-25)
+    var b := minf(15995,(canvas.size.y-origin.y)/k+25 if expanded else (154-origin.y)/k)
+    canvas.draw_circle(origin+Vector2(-120,220)*k,34*k,WATER)
+    canvas.draw_circle(origin+Vector2(-460,20)*k,78*k,Color("#aed5a6"))
+    canvas.draw_rect(Rect2(origin+Vector2(1,-114)*k,Vector2(38,56)*k),Color("#ccd0ce"))
+    canvas.draw_line(origin+Vector2(world.terrain.road_center(-76),-76)*k,origin+Vector2(2,-76)*k,Color.WHITE,maxf(4,k*6))
+    for key in ["Garage","Town"]:
+        canvas.draw_rect(Rect2(origin+(world.career.SITES[key]-Vector2(5,17))*k,Vector2(10,6)*k),Color("#98a6ad"))
+    for line in 3:
+        var path := PackedVector2Array()
+        var lo := maxf(a,[-9995,-120,-400][line])
+        var hi := minf(b,[15995,230,400][line])
+        for i in range(ceili((hi-lo)/8)+1):
+            var z := minf(hi,lo+i*8)
+            var x:float = world.terrain.road_center(z)
+            if line==1: x+=65*sin((z+120)*0.009)
+            if line==2: x=-360+12*sin(z*0.015)
+            path.append(origin+Vector2(x,z)*k)
+        if path.size()<2: continue
+        if line==2:
+            canvas.draw_polyline(path,WATER,maxf(3,k*11),true)
+        else:
+            var width := maxf(4,k*6)
+            canvas.draw_polyline(path,Color("#b2bfb9"),width+2,true)
+            canvas.draw_polyline(path,Color.WHITE if expanded else Color("#859aba"),width,true)

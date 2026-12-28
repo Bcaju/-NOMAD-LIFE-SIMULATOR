@@ -609,6 +609,40 @@ func _ready() -> void:
     atlas.change_region(0)
     check(atlas.maps_url().begins_with("https://www.google.com/maps/search/?api=1"),"external Maps action")
     await capture("atlas-mn")
+    await get_tree().process_frame
+    var middle:Vector2=atlas.chart.size/2
+    var anchor:=middle+Vector2(61,-28)
+    var fixed_map:Vector2=atlas.center+(anchor-middle)/atlas.scale_factor()
+    var map_wheel:=InputEventMouseButton.new()
+    map_wheel.position=anchor
+    map_wheel.pressed=true
+    map_wheel.button_index=MOUSE_BUTTON_WHEEL_UP
+    atlas.pick(map_wheel)
+    check(atlas.magnification>1 and fixed_map.distance_to(atlas.center+(anchor-middle)/atlas.scale_factor())<0.01,"wheel zoom retains map anchor")
+    atlas.overview()
+    var origin:Vector2=atlas.chart.global_position+middle
+    touch(0,origin-Vector2(60,0),true)
+    touch(1,origin+Vector2(60,0),true)
+    var pinch:=InputEventScreenDrag.new()
+    pinch.index=1
+    pinch.position=origin+Vector2(180,0)
+    get_viewport().push_input(pinch,true)
+    check(is_equal_approx(atlas.magnification,2),"two-finger atlas zoom")
+    touch(1,pinch.position,false)
+    var old_center:Vector2=atlas.center
+    pinch.index=0
+    pinch.position=origin-Vector2(120,0)
+    get_viewport().push_input(pinch,true)
+    touch(0,pinch.position,false)
+    check(atlas.center.x>old_center.x and atlas.fingers.is_empty(),"pan after pinch")
+    atlas.recenter()
+    check(atlas.following and atlas.center==nav.actor_pos() and atlas.magnification>=16,"center on player")
+    atlas.center+=Vector2.ONE
+    atlas._process(0.1)
+    check(atlas.center==nav.actor_pos(),"track player on atlas")
+    await capture("atlas-player")
+    atlas.overview()
+    check(not atlas.following and atlas.center==Vector2.ZERO and atlas.magnification==1,"return to national view")
     atlas.navigate()
     check(w.gps and nav.destination==atlas.locate(atlas.selected) and not nav.expanded,"atlas GPS")
     nav.open_map(true)

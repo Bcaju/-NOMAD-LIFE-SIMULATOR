@@ -589,20 +589,28 @@ func trip_center(x:float) -> float:
         return -76.+122.8*smoothstep(0.,1.,t)+96.3*t*t*(t-1.)+5.*sin(TAU*t)*sin(PI*t)
     return 90.0 + maxf(0,-x-348)*0.18 - maxf(0,x+336)*0.45
 
+func show_waypost(p:Vector2) -> bool:
+    if not trip_road: return true
+    var x:=clampf(p.x,-457.,-26.)
+    return Vector2(x,trip_center(x)).distance_to(p)>220.
+
 func add_wayposts(body:StaticBody3D,key:Vector2i) -> void:
     if not sites_by_chunk.has(key): return
     for site in sites_by_chunk[key]:
         var p:Vector2=site[2]
         var local:=Vector3(p.x,terrain_height(p.x,p.y),p.y)-body.position
-        var signboard:=Label3D.new()
-        signboard.text=site[0]+"\n"+site[1]
-        signboard.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-        signboard.position=local+Vector3.UP*4
-        signboard.pixel_size=0.023
-        signboard.font_size=32
-        signboard.outline_size=10
-        signboard.visibility_range_end=160
-        body.add_child(signboard)
+        # The standalone valley overlays the national map. Keep unrelated
+        # province labels out of sight of the route without removing houses.
+        if show_waypost(p):
+            var signboard:=Label3D.new()
+            signboard.text=site[0]+"\n"+site[1]
+            signboard.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+            signboard.position=local+Vector3.UP*4
+            signboard.pixel_size=0.023
+            signboard.font_size=32
+            signboard.outline_size=10
+            signboard.visibility_range_end=160
+            body.add_child(signboard)
         var seed_value:int=absi(str(site[0],site[1]).hash())
         var town:bool=site[0]=="Улаанбаатар"
         var count:=4 if Settings.values.performance_mode else (8 if town else 4+seed_value%3)

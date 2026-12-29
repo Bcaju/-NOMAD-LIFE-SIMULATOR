@@ -32,6 +32,7 @@ func _ready() -> void:
     check(absf(terrain.trip_center(-26)+76)<.01 and absf(terrain.trip_center(-457)-110)<1,"track meets pavement and camp")
     check(terrain.valley_rise(-220,210)>10 and terrain.valley_rise(-348,90)==0 and terrain.valley_rise(-120,220)==0,"ridge respects ford and lake")
     check(terrain.tuft.get_faces().size()==36,"shared twelve-blade tuft")
+    check(not terrain.show_waypost(Vector2(-348,90)) and terrain.show_waypost(Vector2(1800,2100)),"only hide national labels near isolated valley")
     var flora=terrain.khangai
     check(flora.meshes.size()==5 and flora.habitat(terrain,-340,90)==-1,"shared flora and clear ford")
     check(flora.habitat(terrain,-215,terrain.trip_center(-215)+6)==4,"verge wildflowers")

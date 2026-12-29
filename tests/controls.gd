@@ -120,6 +120,10 @@ func _ready() -> void:
             if rect.intersects(area): clean=false
     check(clean,"shortcuts clear pedals, gearbox and wheel")
     await capture("01-manual")
+    ui.perform("Service")
+    check(ui.sheet_title.text.contains("ACC") and ui.grid.get_child_count()==9,"field service panel")
+    await capture("v105-service")
+    ui.perform("Close")
     ui.perform("Menu")
     await get_tree().create_timer(0.2).timeout
     await capture("00-menu")

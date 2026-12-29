@@ -326,8 +326,9 @@ func _process(delta: float) -> void:
         career.FLEET[d.model],life.cash,d.debt,d.food,d.trip,d.dirt,"FLAT" if d.flat else "",d.animals[0],d.animals[1],d.animals[2],d.animals[3]]
     camp.visible = d.camp
     for i in animals.size(): animals[i].visible = d.animals[i] > 0
-    if not rider.walking and vehicle.linear_velocity.length() > 2:
-        if $UAZ.surface_name == "ROCK" and vehicle.linear_velocity.length() > 21: d.flat = true
+    if not rider.walking and d.model!=5 and vehicle.transmission.flat<0:
+        vehicle.transmission.rock_strike(vehicle.rock_contacts,vehicle.linear_velocity.length())
+        d.flat=vehicle.transmission.flat>=0 or d.flat
     career.apply_car()
     var visual := $UAZ/Visual
     var tint: Color = [Color("#596344"),Color.TAN,Color.SILVER,Color.BLUE,Color.WHITE,Color.RED,Color.WHITE][d.model]

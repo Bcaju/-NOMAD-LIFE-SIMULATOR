@@ -109,6 +109,7 @@ func park_for_walk(value:bool) -> void:
     angular_velocity=Vector3.ZERO
     sleeping=value
 
+var rock_contacts:=0
 var contact_corner:=-1
 
 func _integrate_forces(state:PhysicsDirectBodyState3D) -> void:
@@ -199,7 +200,9 @@ func vehicle_action(action: String) -> void:
             elif condition.can_run():
                 var world = get_parent()
                 if world and "household" in world and world.household and not world.household.can_ignite(): return
-                motor.start_engine()
+                if motor.start_engine() and world and "household" in world and world.household:
+                    var state=world.household.s
+                    state.auto_power=maxf(0.,state.auto_power-(3. if world.life.season()==3 else 1.5))
         "PARK":
             if transmission.automatic:
                 transmission.select_range(self,"P")
@@ -251,6 +254,8 @@ func save_vehicle(path := "") -> void:
     config.set_value("vehicle", "health", condition.health)
     config.set_value("vehicle", "temperature", condition.temperature)
     config.set_value("vehicle", "parking", parking_brake)
+    config.set_value("vehicle","oil",condition.oil_by_model.duplicate())
+    config.set_value("vehicle","hot",condition.overheated)
     saving.emit(config)
     if config.save(path) != OK:
         push_warning("Vehicle save failed")
@@ -271,6 +276,7 @@ func load_vehicle(path := "") -> void:
     condition.temperature = clampf(float(config.get_value("vehicle", "temperature", 20.0)), 0.0, 150.0)
     parking_brake = bool(config.get_value("vehicle", "parking", false))
 
+    condition.restore_service(config)
     loaded.emit(config)
     if transmission.automatic: transmission.switch(self,true)
     mobile_controls.layout_controls()
@@ -595,6 +601,7 @@ func ice_factor(kind:int) -> float:
 
 func update_surface_physics(dt:=0.0) -> void:
     water_depth = 0.0
+    rock_contacts=0
     softness=Vector4.ZERO
     var terrain := get_parent().get_node_or_null("World/Terrain")
     if not terrain and get_tree().current_scene:
@@ -636,6 +643,7 @@ func update_surface_physics(dt:=0.0) -> void:
             wheel.wheel_friction_slip*=transmission.tyre_factor(index)
             resistance+=0.31
         resistance += 0.012 if frozen else SurfaceProfile.RESISTANCE[kind]
+        if kind==2 and not frozen: rock_contacts|=1<<index
         counts[kind] += 1
         grounded += 1
     if grounded==4 and water_depth<=0.001 and global_basis.y.y>0.85:

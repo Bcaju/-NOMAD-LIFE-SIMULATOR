@@ -52,6 +52,7 @@ const TITLES := {
     "Jobs":"Ажил","Close":"Хаах","Back":"Буцах","Trial":"Турших","Buy":"Худалдан авах",
     "Enter":"Суух","Exit":"Буух","Camera":"Камер","Menu":"Цэс","Run":"Гүйх","Jump":"Үсрэх","Horse":"Морь","Ger":"Гэр",
     "More":"Бусад","Controls":"Удирдлага","Drive mode":"Хөтлөгч","Job":"Ажил","Rest":"Амрах","Buy sheep":"Хонь авах","Herd":"Мал туух","Map":"Газрын зураг",
+    "Oil":"Тос солих","Field repair":"Түр засвар","Buy oil":"Тос авах","Buy kit":"Багаж авах","Full service":"Бүрэн засвар",
     "Start":"Асаах","Stop":"Унтраах","Park":"Гар тоормос","Light":"Гэрэл","Horn":"Дохио","Signal":"Эргэх","Service":"Засвар","Save":"Хадгалах","Load":"Сэргээх"}
 
 func title(key:String) -> String:
@@ -295,6 +296,13 @@ func show_page(page:String) -> void:
         keys=["Winch","Tow","Drive mode","Lock","Pressure -","Pressure +","Windows","Dome light","Wash","Back","Close"]
         if w.career.data.model!=5: keys.insert(1,"Spare")
         sheet_title.text="%s   /   %s   •   %.1f bar   •   %s"%[title(page),car.drive_modes[car.drive_mode],car.transmission.pressure,"LOCK" if car.transmission.locked else "OPEN"]
+    if page=="Service":
+        var state=w.household.s
+        var flat:int=car.transmission.flat
+        var corner:String=["FL","FR","RL","RR"][flat] if flat>=0 else "OK"
+        sheet_title.text="Мотор %d%%   •   %d°C   •   Тос %d%%   •   ACC %d%%\nДугуй %s   •   Запас %d   •   Тос ×%d   •   Багаж ×%d"%[car.condition.health,car.condition.temperature,car.condition.oil(),state.auto_power,corner,int(car.transmission.spare),state.oil_stock,state.repair_stock]
+        keys=["Oil","Field repair","Jump start","Buy oil","Buy kit","Full service","Drive","Close"]
+        if w.career.data.model!=5: keys.insert(2,"Spare")
     if page=="Drive": keys = ["Park","Light","Horn","Signal","Service","Drive mode","Save","Load","High","Panels","Trail","Back"]
     if page=="Panels":
         w.household.sync_fittings()
@@ -364,6 +372,10 @@ func show_page(page:String) -> void:
             b.text += " ✓" if b.disabled else " ₮%d"%w.household.COST[key]
         if key=="Paint" and w.journey.mode=="career":
             b.text=["Будаг • II +","Будаг • III +","Будаг • 6"][mini(2,w.journey.level()-1)]
+        if key=="Buy oil": b.text+=" ₮350"
+        if key=="Buy kit": b.text+=" ₮600"
+        if page=="Service" and key=="Jump start": b.text+=" ₮300"
+        if key=="Full service" and w.journey.mode=="career": b.text+=" ₮1000"
         if key=="Repair": b.text+="  ₮1000"
         if key=="Parcel":
             b.text = "Зах руу хүргэх" if w.progress.d.parcel else "Илгээмж • ₮1800"
@@ -447,10 +459,17 @@ func perform(action:String) -> void:
         can_index=int(action=="40 L")
         show_page("Supplies")
         return
-    if action in ["Trail","Drive","Garage","Jobs","Panels","Outfit","Supplies","Pack","Estate"]:
+    if action in ["Service","Trail","Drive","Garage","Jobs","Panels","Outfit","Supplies","Pack","Estate"]:
         show_page(action)
         return
     sheet.hide()
+    if action in ["Oil","Field repair","Buy oil","Buy kit","Full service"]:
+        if action=="Full service":
+            if w.journey.mode=="career": w.choose("Repair")
+            else: car.vehicle_action("SERVICE")
+        else: w.tell(w.household.act(action))
+        refresh()
+        return
     if action=="Spare":
         var mn:bool=w.language=="mn"
         if car.transmission.flat<0:
@@ -672,6 +691,17 @@ func refresh() -> void:
         elif w.household.s.stuck or recovery_line.bog>0.1:
             route.text=title("Trail")+" → "+title("Winch") if w.household.s.stuck else "Шигдэлт %d%%  ·  %s%s"%[roundi(recovery_line.bog*100),car.drive_modes[car.drive_mode]," LOCK" if car.transmission.locked else ""]
             route.show()
+    if not walking and not warning.visible and w.notice_time<=0 and ford=="":
+        var issue:=""
+        if car.condition.overheated: issue="Мотор хэт халлаа • %d°C • 98°C хүртэл хүлээнэ үү"%ceili(car.condition.temperature)
+        elif car.condition.temperature>105.: issue="Мотор %d°C • Ачааллаа багасга"%ceili(car.condition.temperature)
+        elif car.condition.health<=0: issue="Мотор эвдэрсэн • Засвар → Түр засвар"
+        elif w.household.s.auto_power<5 and not car.motor.running: issue="ACC сул • Засвар → Цэнэглэх"
+        elif car.condition.oil()<20: issue="Тос %d%% • Засвар → Тос солих"%car.condition.oil()
+        if issue!="":
+            warning.add_theme_stylebox_override("normal",warning_style)
+            warning.text=issue
+            warning.show()
     if w.career.data.fleet & (1<<w.career.data.model): testing = -1
     car.transmission.set_hybrid(car,w.career.data.model==4)
     models.update()

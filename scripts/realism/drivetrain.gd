@@ -83,6 +83,13 @@ func select_gear(speed: float, current: int) -> int:
 func rack_response() -> float:
     return 1.0-0.45*smoothstep(25,100,damage)
 
+func rock_strike(contacts:int,speed:float) -> void:
+    if flat>=0 or contacts==0 or speed<=21.-wear*.045: return
+    for corner in 4:
+        if contacts & (1<<corner):
+            flat=corner
+            return
+
 func impact(speed_loss:float,corner:int=-1) -> void:
     if speed_loss<=6: return
     if flat<0 and corner in [0,1,2,3] and speed_loss>=19.0-wear*0.08:

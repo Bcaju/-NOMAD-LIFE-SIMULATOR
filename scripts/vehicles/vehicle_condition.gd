@@ -4,6 +4,25 @@ const CAPACITY := 77.0
 var fuel := CAPACITY
 var temperature := 20.0
 var health := 100.0
+var overheated:=false
+var oil_by_model:Dictionary={}
+
+func oil() -> float:
+    return oil_by_model.get(maxi(0,trip_model),100.)
+
+func change_oil() -> void:
+    oil_by_model[maxi(0,trip_model)]=100.
+
+func restore_service(cfg:ConfigFile) -> void:
+    oil_by_model.clear()
+    var saved=cfg.get_value("vehicle","oil",{})
+    if saved is Dictionary:
+        for i in INTAKE.size():
+            var value=saved.get(i)
+            if (value is float or value is int) and is_finite(value):
+                oil_by_model[i]=clampf(value,0.,100.)
+    overheated=temperature>=118. or (temperature>98. and cfg.get_value("vehicle","hot",false)==true)
+
 # Session trip computer. Refuelling and teleports never count as travel.
 var trip_km := 0.0
 var used_liters := 0.0
@@ -61,21 +80,26 @@ func tick(delta: float, running: bool, throttle: float, rpm: float, speed_kmh: f
         var burn:=minf(fuel,liters_per_hour*delta/3600.0)
         used_liters+=burn
         fuel-=burn
-        var target := 88.0 + load * 25.0 - minf(speed_kmh * 0.15, 15.0)
+        var wear_rate:=.005+.035*load*clampf(rpm/3000.,.2,1.5)+maxf(speed_kmh,0.)*.00025
+        oil_by_model[maxi(0,trip_model)]=maxf(0.,oil()-delta*wear_rate)
+        var target := 88.0 + 17.*(1.-smoothstep(0.,25.,oil())) + load * 25.0 - minf(speed_kmh * 0.15, 15.0)
         temperature = move_toward(temperature, target, delta * 0.3)
         if temperature > 105.0:
             health = maxf(0.0, health - (temperature - 105.0) * delta * 0.01)
     else:
-        temperature = move_toward(temperature, 20.0, delta * 0.15)
+        temperature = move_toward(temperature, 20.0, delta * (.55 if temperature>90. else .15))
+    if temperature>=118.: overheated=true
+    elif temperature<=98.: overheated=false
 
 func can_run() -> bool:
-    return fuel > 0.0 and health > 0.0 and not water_stall
+    return fuel > 0.0 and health > 0.0 and not water_stall and not overheated
 
 func refuel(liters: float) -> void:
     fuel = clampf(fuel + maxf(liters, 0.0), 0.0, CAPACITY)
 
 func repair() -> void:
     health = 100.0
+    change_oil()
 
 func power_factor() -> float:
     if not can_run():

@@ -1042,8 +1042,12 @@ func ford_gallery() -> void:
     lens.position=suv.position+Vector3(4.7,1.46,9)
     lens.look_at(suv.position+Vector3(-2,.9,0))
     await capture("v100-river")
-    lens.position=suv.position+Vector3(9,2.,25)
-    lens.look_at(suv.position+Vector3(0,6,0))
+    var birds=trip.pasture.get_node("ValleyLife")
+    await get_tree().process_frame
+    var flock_center:Vector3=birds.flock[2].global_position
+    var radial:=Vector3(flock_center.x-birds.position.x,0.,flock_center.z-birds.position.z).normalized()
+    lens.position=flock_center+radial*23.+Vector3.UP*8.
+    lens.look_at(flock_center-Vector3.UP*2.)
     await capture("v101-flight")
     if gallery:
         var center:Vector3=suv.position

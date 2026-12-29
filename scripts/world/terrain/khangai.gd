@@ -81,6 +81,7 @@ func crown(st:SurfaceTool,p:Vector3,r:float,h:float,tint:Color,phase:=0.,cap:=.0
             st.add_vertex(peak+Vector3.UP*h*.095)
 
 func habitat(t,x:float,z:float) -> int:
+    if absf(x+360.)<98 and absf(z)<7: return -1
     if x> -58 or x< -740 or absf(z)>410: return -1
     var gap:=absf(z-t.trip_center(x))
     var bank:=absf(x+360.-12.*sin(z*.015))

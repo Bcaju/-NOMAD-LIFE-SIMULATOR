@@ -87,7 +87,7 @@ func build_town() -> void:
     forest.multimesh=crowns
     forest.visibility_range_end=195
     add_child(forest)
-    block(self, Vector3(-360, -2.65, 0), Vector3(28, 0.3, 7), Color.SADDLE_BROWN)
+    preload("res://scripts/world/terrain/roadside.gd").bridge(self)
     for i in range(5):
         var bot := Node3D.new()
         add_child(bot)

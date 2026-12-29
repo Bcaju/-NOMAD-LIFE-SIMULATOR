@@ -204,14 +204,18 @@ func base_height(x: float, z: float) -> float:
 
     var rise:=valley_rise(x,z) if trip_road else 0.
     var height := lerpf(road_height, natural_height(x, z)+rise, smoothstep(4.0, 55.0, distance))
-    var bridge := maxf(absf(x + 360) - 14, absf(z) - 3.5)
     var lake_distance := Vector2(x + 120.0, z - 220.0).length()
     height = lerpf(-4.0, height, smoothstep(22.0, 48.0, lake_distance))
     if z >= -400.0 and z <= 400.0:
         var river_x := -360.0 + 12.0 * sin(z * 0.015)
         var bed := lerpf(-4.15,-5.0,smoothstep(4,16,absf(z-90)))
         height = lerpf(bed, height, smoothstep(4.0, 18.0, absf(x - river_x)))
-    height = lerpf(-2.49, height, smoothstep(0, 10, bridge))
+    # Grade the embankments too. A short blend here used to leave a cliff at each end.
+    var approach:=maxf(0.,absf(x+360.)-18.)
+    if approach<155. and absf(z)<31.:
+        var weight:=(1.-smoothstep(5.,31.,absf(z)))*(1.-smoothstep(75.,155.,approach))
+        var roadbed:=-2.49-.082*approach*smoothstep(0.,24.,approach)
+        height=lerpf(height,roadbed,weight)
     height += 135.0 * smoothstep(2650.0, 3600.0, -z) * (1.0 - smoothstep(3700.0, 4750.0, -z))
     # A winding seasonal wash east of the northern pass, clear of the road.
     if z < -3150 and z > -3980 and x > 85 and x < 360:
@@ -310,7 +314,7 @@ func update_chunks(pos: Vector3) -> void:
             var ring := maxi(absi(x - center.x), absi(z - center.y))
             var resolution := RESOLUTION if ring <= 1 else (5 if quality <= 1 else 25)
             # Keep the two banks of the z=100 mesh seam at the same sample spacing.
-            if trip_road and key.x==96 and key.y in [100,101]: resolution=RESOLUTION
+            if key.x==96 and (key.y in [99,100] or (trip_road and key.y==101)): resolution=RESOLUTION
             if not chunks.has(key):
                 chunks[key] = create_chunk(key, resolution)
             var body: StaticBody3D = chunks[key]
@@ -362,6 +366,7 @@ func create_chunk(key: Vector2i, resolution: int) -> StaticBody3D:
 
     add_child(body)
     add_wayposts(body,key)
+    preload("res://scripts/world/terrain/roadside.gd").build(self,body,key)
     if trip_road: khangai.scatter(self,body,key.x*1009+key.y,Settings.values.performance_mode or OS.has_feature("mobile"))
     if trip_road or not Settings.values.performance_mode: add_river(body,key-Vector2i(95,95))
     if not Settings.values.performance_mode: decorate_chunk(body, key)
@@ -387,7 +392,8 @@ func build_mesh(key: Vector2i, resolution: int) -> ArrayMesh:
             var height := terrain_height(wx, wz)
             # Match fine-grid edges to coarse-grid interpolation to avoid LOD cracks.
             var ford_edge:=trip_road and key.x==96 and is_equal_approx(wz,100.) and absf(wx+348.)<16.
-            if not ford_edge and resolution == RESOLUTION and (x == 0 or x == resolution or z == 0 or z == resolution):
+            var deck_edge:=key.x==96 and is_zero_approx(wz) and wx> -400. and wx< -300.
+            if not ford_edge and not deck_edge and resolution == RESOLUTION and (x == 0 or x == resolution or z == 0 or z == resolution):
                 var along := lz if x == 0 or x == resolution else lx
                 var lo := floorf(along / 20.0) * 20.0
                 var hi := minf(lo + 20.0, CHUNK_SIZE)

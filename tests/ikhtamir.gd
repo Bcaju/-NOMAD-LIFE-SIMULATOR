@@ -24,6 +24,24 @@ func _ready() -> void:
     check(flora.meshes.size()==5 and flora.habitat(terrain,-340,90)==-1,"shared flora and clear ford")
     check(flora.habitat(terrain,-215,terrain.trip_center(-215)+6)==4,"verge wildflowers")
     check(flora.habitat(terrain,-457,110)==-1 and flora.habitat(terrain,-120,220)==-1,"camp and lake exclusions")
+    var clear_deck:=true
+    for x in range(-374,-345):
+        var h:float=terrain.terrain_height(x,0)
+        if absf(h+2.49)>.001 or not terrain.SurfaceProfile.paved(x,0) or terrain.SurfaceProfile.water_depth(Vector3(x,h,0))>0:
+            clear_deck=false
+    check(clear_deck and w.has_node("ValleyBridge"),"dry paved bridge deck across channel")
+    var rails:=0
+    for part in w.get_node("ValleyBridge").get_children():
+        if part is CollisionShape3D and absf(part.position.z)-part.shape.size.z*.5>3.: rails+=1
+    check(rails==2,"bridge rails leave two lanes open")
+    var pass_z:=-3590.
+    var pass_pos:=Vector3(terrain.road_center(pass_z),0,pass_z)
+    terrain.update_chunks(pass_pos)
+    var posts:=false
+    for chunk in terrain.chunks.values():
+        if chunk.has_node("RoadPosts"): posts=true
+    check(posts,"pass markers load with terrain")
+    terrain.update_chunks(v.position)
     var continuous:=true
     var grade_ok:=true
     for x in range(-230,0):

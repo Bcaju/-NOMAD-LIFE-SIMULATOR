@@ -1061,6 +1061,22 @@ func ford_gallery() -> void:
     lens.position=junction+Vector3(12,28,-17)
     lens.look_at(trip.ground(Vector2(-40,trip.terrain.trip_center(-40))))
     await capture("ikhtamir-turnoff")
+    if gallery:
+        trip.life.clock=36.
+        trip.climate()
+        suv.position=trip.ground(Vector2(-360,0))+Vector3.UP*.65
+        trip.terrain.update_chunks(suv.position)
+        lens.position=suv.position+Vector3(12,5,-4)
+        lens.look_at(suv.position)
+        await capture("v95-bridge")
+        var z:=-3582.
+        suv.position=trip.ground(Vector2(trip.terrain.road_center(z)+1.4,z))+Vector3.UP*.65
+        suv.rotation.y=PI
+        trip.terrain.update_chunks(suv.position)
+        lens.position=suv.position+Vector3(1.5,2.5,6)
+        lens.look_at(trip.ground(Vector2(trip.terrain.road_center(z-13),z-13))+Vector3.UP*.9)
+        await capture("v95-pass")
+        suv.position=junction+Vector3.UP*.65
     trip.life.clock=147
     var camp_point:Vector3=trip.camp.global_position
     trip.terrain.update_chunks(camp_point)

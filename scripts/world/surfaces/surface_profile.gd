@@ -15,6 +15,7 @@ static func yard(x:float,z:float) -> bool:
     return absf(x-20)<=19 and z>=-114 and z<=-58
 
 static func paved(x:float,z:float) -> bool:
+    if absf(x+360.)<=93. and absf(z)<=3.15: return true
     return Roads.near(Vector2(x,z)) or Geo.playable(x,z)==127 or yard(x,z) or (z< -100 and absf(x-sin(z*0.005)*40-sin(z*0.012)*12)<3.1) or (x>=-26 and x<=1 and absf(z+76)<3)
 
 static func classify(x: float, z: float) -> int:
@@ -31,6 +32,7 @@ static func classify(x: float, z: float) -> int:
 
 
 static func water_depth(point: Vector3) -> float:
+    if absf(point.x+360.)<=14. and absf(point.z)<=3.5 and point.y>=-2.6: return 0.
     if Roads.near(Vector2(point.x,point.z)): return 0.0
     if Geo.playable(point.x,point.z)==255: return 0.38
     if absf(point.z)<=400 and absf(point.x+360-12*sin(point.z*0.015))<=4:

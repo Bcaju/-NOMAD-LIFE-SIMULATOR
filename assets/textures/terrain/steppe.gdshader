@@ -21,6 +21,19 @@ void vertex() {
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+// Surface repairs and fractured seams in metres along and across the lane.
+vec3 pavement(vec2 p,float grain,float fade){
+    float seed=floor(p.y/27.);
+    float offset=sin(seed*47.1);
+    float along=mod(p.y,27.)-13.5;
+    vec2 repair_box=abs(vec2(p.x-1.5*offset,along))-vec2(.63,1.28+.45*offset);
+    float repair=1.-smoothstep(-.035,.04,max(repair_box.x,repair_box.y)+grain*.048);
+    float seam=abs(mod(p.y+1.3*sin(p.x*2.1+seed)+grain*.39,11.)-5.5);
+    float split=1.-smoothstep(.012,.058,seam);
+    float wheel=1.-smoothstep(.09,.33,abs(abs(abs(p.x)-1.53)-.78));
+    return vec3(.161,.17,.18)+grain*.025-fade*(.052*repair+.088*split+.014*wheel);
+}
+
 void fragment() {
     float center =
         sin(world_pos.z * 0.005) * 40.0
@@ -117,6 +130,13 @@ void fragment() {
         if (abs(yard.x+2.0)<0.10 && mod(yard.y,4.0)<2.0) ALBEDO = vec3(0.94,0.64,0.18);
     }
     vec2 coord=world_pos.xz;
+    if(coord.y< -100. && abs(coord.x-center)<=3.1){
+        float lateral=coord.x-center;
+        ALBEDO=pavement(vec2(lateral,coord.y),detail,fade);
+        if(abs(lateral)<.082 && mod(coord.y,8.)<4.) ALBEDO=vec3(.97,.77,.26);
+        if(abs(abs(lateral)-2.86)<.073) ALBEDO=vec3(.85);
+        road=1.;
+    }
     vec2 abs_pos=abs(coord);
     float layer=0.;
     if(abs_pos.x>=130. && (abs_pos.x>=560. || abs_pos.y>=500.) && abs_pos.x<8192. && abs_pos.y<4096.){
@@ -133,20 +153,28 @@ void fragment() {
         int count=int(texelFetch(soum_links,tile,0).r);
         float nearest=6.0;
         float along=0.0;
+        float signed_gap=0.;
         for(int i=1;i<=count;i++){
             vec4 segment=texelFetch(soum_links,tile+ivec2(i,0),0);
             vec2 line=segment.zw-segment.xy;
             float t=clamp(dot(coord-segment.xy,line)/max(dot(line,line),0.001),0.,1.);
             float gap=length(coord-segment.xy-line*t);
-            if(gap<nearest){nearest=gap; along=length(line)*t;}
+            if(gap<nearest){nearest=gap; along=length(line)*t; signed_gap=gap*sign(dot(coord-segment.xy,vec2(-line.y,line.x)));}
         }
         if(nearest<=3.8){
             road=1.0;
             layer=0.0;
-            ALBEDO=vec3(.145,.158,.17)+detail*.014;
+            ALBEDO=pavement(vec2(signed_gap,along),detail,fade);
             if(abs(nearest-3.42)<.095) ALBEDO=vec3(.91);
             if(nearest<.1 && mod(along,9.)<4.) ALBEDO=vec3(.99,.76,.18);
         }
+    }
+    if(abs(coord.x+360.)<=93. && abs(coord.y)<3.15){
+        road=1.;
+        layer=0.;
+        ALBEDO=pavement(vec2(coord.y,coord.x),detail,fade);
+        if((abs(coord.y)<.07 && (abs(coord.x+360.)<14. || mod(coord.x,8.)<4.)) || abs(abs(coord.y)-3.)<.08) ALBEDO=vec3(.86);
+        if(abs(abs(coord.x+360.)-12.)<.065) ALBEDO=vec3(.05);
     }
     float puddle=0.;
     if(autumn_trip && coord.x < -26. && coord.x > -510.) {
@@ -161,9 +189,12 @@ void fragment() {
         float drift=texture(grain_map,coord*.029).r-.5;
         float rut=abs(offset-.81+.19*drift+.048*detail);
         float worn=1.-smoothstep(.08,.44,rut);
+        float lip=smoothstep(.17,.29,rut)*(1.-smoothstep(.29,.44,rut))*blend*fade*(1.-snow);
+        float slope=sign((offset-.81)*(coord.y-center))*lip;
+        NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(0.,0.,-.46*slope));
         vec3 soil=mix(vec3(.49,.371,.214),vec3(.305,.204,.115),worn);
         float trail=1.-smoothstep(1.17,1.9,offset+drift*.46+detail*.14);
-        ALBEDO=mix(ALBEDO,soil*(1.+.32*detail+drift*.48),blend*trail*(.36+.64*worn));
+        ALBEDO=mix(ALBEDO,soil*(1.+.32*detail+drift*.48+.19*lip-.24*worn),blend*trail*(.36+.64*worn));
         puddle=blend*worn*rain*(1.-snow)*smoothstep(.16,.62,sin(coord.x*.39)+.21*drift+.08*detail);
         ALBEDO=mix(ALBEDO,vec3(.164,.139,.105),puddle);
     }

@@ -38,6 +38,9 @@ func _ready() -> void:
     check(level,"level paved town streets")
     var open_link:=true
     for part in w.get_node("District").get_children():
+        if part is MeshInstance3D and part.mesh is CylinderMesh:
+            var radius:float=maxf(part.mesh.top_radius,part.mesh.bottom_radius)
+            if absf(part.position.z+76)<radius+4.5: open_link=false
         if part is MeshInstance3D and part.mesh is BoxMesh:
             if part.position.x>46 and part.position.x<62 and absf(part.position.z+76)<5: open_link=false
     check(open_link,"ger fences clear the link to the residential street")

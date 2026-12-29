@@ -51,7 +51,7 @@ func setup(scene) -> void:
             person.add_child(hip)
             w.block(hip,Vector3.DOWN*0.39,Vector3(0.193,0.78,0.227),STEEL)
     for i in 3:
-        var base:Vector3=w.ground(Vector2(54,-101+i*18))
+        var base:Vector3=w.ground(Vector2(54,[-104,-85,-65][i]))
         for j in 3:
             var ger := MeshInstance3D.new()
             var mesh := CylinderMesh.new()

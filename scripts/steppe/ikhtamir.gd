@@ -56,19 +56,22 @@ func foot_service() -> String:
     return ""
 
 func serve(action:String) -> void:
+    var pack:=action=="FoodPack"
+    if pack: action="Groceries"
     if action!=foot_service() or w.actor_speed()>=.5: return
     if action=="HandPump":
         buy(true)
         return
-    if w.life.cash<500+(w.household.fuel_price() if stage==Stage.PUMP else 0):
-        w.tell("Шатахууны мөнгөө үлдээнэ үү" if stage==Stage.PUMP else "₮500 хэрэгтэй")
+    var cost:=1500 if pack else 500
+    if w.life.cash<cost+(w.household.fuel_price() if stage==Stage.PUMP else 0):
+        w.tell("Шатахууны мөнгөө үлдээнэ үү" if stage==Stage.PUMP else "₮%d хэрэгтэй"%cost)
         return
     if action=="Groceries":
         var target:String=w.career.target
         var before:int=w.career.data.food
-        var result:String=w.career.perform("Shop",Vector2(w.rider.position.x,w.rider.position.z),0.,true)
+        var result:String=w.career.perform("FoodPack" if pack else "Shop",Vector2(w.rider.position.x,w.rider.position.z),0.,true)
         w.career.target=target
-        w.tell("Хүнс +1  •  ₮%d үлдлээ"%w.life.cash if w.career.data.food>before else result)
+        w.tell("Хүнс +%d  •  ₮%d үлдлээ"%[w.career.data.food-before,w.life.cash] if w.career.data.food>before else result)
     elif action=="Clinic":
         if w.progress.d.health>=100:
             w.tell("Биеийн байдал хэвийн")

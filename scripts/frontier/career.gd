@@ -146,11 +146,13 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
         "Build ger","Move ger":
             if not data.land: return "Buy plot first"
             data.camp = action == "Build ger"
-        "Shop":
+        "Shop","FoodPack":
             var hour := fposmod(life.clock/240.0+0.35,1.0)*24
             if priced_start and (hour<8 or hour>=21): return "Дэлгүүр • 08:00–21:00"
-            if data.food >= 50 or not pay(500): return "Full or need ₮500"
-            data.food += 1
+            var count:=3 if action=="FoodPack" else 1
+            if data.food+count>50: return "Хүнсний багтаамж хүрэлцэхгүй"
+            if not pay(500*count): return "₮%d хэрэгтэй"%(500*count)
+            data.food += count
         "Cook":
             if not data.food: return "Need food"
             data.food -= 1

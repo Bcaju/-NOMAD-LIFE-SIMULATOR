@@ -116,7 +116,17 @@ func _ready() -> void:
     r.tick()
     w.drive_hud.perform("Context")
     check(w.rider.first_person and w.career.data.food==food_before+1 and w.life.cash==9500 and w.career.target=="Fuel","shop food and route")
+    check(w.drive_hud.food_pack.visible,"pack available at shop")
+    w.drive_hud.perform("FoodPack")
+    check(w.life.cash==8000 and w.career.data.food==food_before+4 and w.career.target=="Fuel","pack purchase")
+    w.career.data.food=48
+    w.drive_hud.perform("FoodPack")
+    check(w.life.cash==8000 and w.career.data.food==48,"pack capacity atomic")
+    w.career.data.food=food_before
     w.rider.position=w.ground(Vector2(58,-131.5))
+    w.drive_hud.perform("FoodPack")
+    check(not w.drive_hud.food_pack.visible and w.life.cash==8000,"reject remote pack")
+    check(w.find_children("ParkedShell","Node3D",true,false).size()==2,"parked fleet")
     r.tick()
     w.progress.d.health=55.
     w.life.cash=500

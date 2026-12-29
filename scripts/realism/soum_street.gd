@@ -18,6 +18,9 @@ func solid(p:Vector3,size:Vector3) -> void:
 func fence(p:Vector3,length:int,along_x:bool) -> void:
     var axis:=Vector3.RIGHT if along_x else Vector3.BACK
     var dims:=Vector3(.49,1.54,.09) if along_x else Vector3(.09,1.54,.49)
+    for side in [-1,1]:
+        for y in [.36,1.19]:
+            forms.box(p+Vector3.UP*y+axis.rotated(Vector3.UP,PI/2)*.055*side,Vector3(length,.09,.04) if along_x else Vector3(.04,.09,length),WOOD.darkened(.3))
     for i in length*2:
         var at:=p+axis*(i*.5+.25-length*.5)
         forms.box(at+Vector3.UP*.77,dims,WOOD.darkened(.04*(i%4)))
@@ -81,6 +84,12 @@ func build(world) -> void:
     forms.box(Vector3(51,2.71,-129),Vector3(4.6,.19,2.35),Color("#157284"))
     forms.box(Vector3(51,.51,-129.4),Vector3(4,.16,.62),WOOD)
     solid(Vector3(51,1.35,-129),Vector3(4,2.7,1.75))
+    if world.terrain.trip_road:
+        for x in [49,55,58,63]:
+            var bollard:=Vector3(x,.36,-112.55)
+            forms.part("tube",bollard,Vector3(.17,.72,.17),IRON)
+            forms.part("tube",bollard+Vector3.UP*.23,Vector3(.18,.11,.18),TRIM)
+            solid(bollard,Vector3(.18,.72,.18))
     forms.finish(self,"street",218)
     glass.finish(self,"windows",165).material_override=world.terrain.window_glass
 

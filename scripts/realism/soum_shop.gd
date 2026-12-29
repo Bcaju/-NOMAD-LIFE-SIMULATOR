@@ -49,6 +49,24 @@ func build() -> void:
             var tint:Color=[Color("#e9bd50"),Color("#ab4133"),Color("#386f90"),CREAM][(row+col/3)%4]
             f.box(Vector3(-3.74+.44*col,y+.24,-2.36),Vector3(.33,.4,.24),tint)
             f.box(Vector3(-3.74+.44*col,y+.23,-2.22),Vector3(.28,.13,.03),CREAM)
+    # Clerk behind the till, facing the doorway.
+    var skin:=Color("#c38965")
+    var apron:=Color("#235079")
+    f.part("coat",Vector3(0,1.17,-1.87),Vector3(.55,.64,.37),apron)
+    f.oval(Vector3(0,1.64,-1.87),Vector3(.36,.43,.34),skin)
+    f.oval(Vector3(0,1.77,-1.92),Vector3(.39,.27,.38),STEEL)
+    f.box(Vector3(.1,1.37,-1.69),Vector3(.12,.06,.02),CREAM)
+    for side in [-1,1]:
+        f.oval(Vector3(.066*side,1.65,-1.71),Vector3(.032,.024,.022),STEEL)
+        f.oval(Vector3(.25*side,1.3,-1.68),Vector3(.16,.18,.56),apron,.55)
+        f.oval(Vector3(.25*side,1.21,-1.4),Vector3(.14,.11,.18),skin)
+        f.box(Vector3(.12*side,.49,-1.87),Vector3(.18,.98,.21),STEEL)
+    f.box(Vector3(0,1.56,-1.71),Vector3(.07,.013,.015),WOOD)
+    for i in 3:
+        var bottle:=Vector3(.83+.19*i,1.31,-1.05)
+        f.part("tube",bottle,Vector3(.14,.32,.14),CREAM)
+        f.part("tube",bottle+Vector3.UP*.18,Vector3(.08,.05,.08),GREEN)
+        f.part("tube",bottle,Vector3(.145,.14,.145),apron)
     f.finish(self,"shop",175)
     var lamp:=OmniLight3D.new()
     lamp.position=Vector3(0,2.8,.3)

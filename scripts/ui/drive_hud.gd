@@ -36,6 +36,7 @@ var prius = preload("res://scripts/vehicles/prius_cabin.gd").new()
 var fleet = preload("res://scripts/vehicles/fleet_cabin.gd").new()
 var models = preload("res://scripts/vehicles/bodies.gd").new()
 var nearby:Button
+var food_pack:Button
 var can_index:=0
 var testing := -1
 var last_open := false
@@ -225,6 +226,10 @@ func setup(world) -> void:
     cabin = button(walk,"Horse","Horse")
     nearby=button(compact,"Context","Context",165)
     anchor(nearby,Control.PRESET_CENTER_BOTTOM,-102,-157,204,52)
+    food_pack=button(compact,"FoodPack","FoodPack",204)
+    food_pack.text="Хүнс +3 • ₮1,500"
+    anchor(food_pack,Control.PRESET_CENTER_BOTTOM,-102,-215,204,52)
+    food_pack.hide()
     add_child(sheet)
     sheet.add_theme_stylebox_override("panel",style(Color("#0d161ef5"),Color("#758da566")))
     anchor(sheet,Control.PRESET_CENTER,-314,-158,628,316)
@@ -431,7 +436,7 @@ func perform(action:String) -> void:
     if action=="Context":
         action=w.journey.context()
         if action=="": return
-    if w.ikhtamir and action in ["Groceries","Clinic","HandPump"]:
+    if w.ikhtamir and action in ["Groceries","Clinic","HandPump","FoodPack"]:
         w.ikhtamir.serve(action)
         refresh()
         return
@@ -594,6 +599,7 @@ func refresh() -> void:
     enter.queue_redraw()
     var context:String=w.journey.context()
     nearby.visible=not w.rider.seated and context!="" and w.actor_speed()<0.55 and (walking or context in ["Supplies","DemoFuel"]) and not w.household.inside
+    food_pack.visible=nearby.visible and context=="Groceries"
     nearby.text=title(context)
     if context=="Groceries": nearby.text="Хүнс +1 • ₮500"
     if context=="Clinic": nearby.text="Эмчилгээ • ₮500"

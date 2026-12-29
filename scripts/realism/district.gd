@@ -90,23 +90,35 @@ func setup(scene) -> void:
             car.rotation.y=PI/2 if x==52 else -PI/2
             var hull:=CollisionShape3D.new()
             hull.shape=BoxShape3D.new()
-            hull.shape.size=Vector3(1.88,1.58,4.12)
-            hull.position.y=.82
             car.add_child(hull)
             var f=preload("res://scripts/steppe/forms.gd").new()
-            var paint:=Color("#e9e6db") if x==52 else Color("#34516b")
-            f.box(Vector3.UP*.72,Vector3(1.82,.65,4.12),paint)
-            f.box(Vector3(0,1.32,-.2),Vector3(1.65,.56,2.72),STEEL)
-            f.box(Vector3(0,1.63,-.2),Vector3(1.68,.09,2.76),paint)
+            var shell:=preload("res://scripts/vehicles/coach.gd").new()
+            shell.name="ParkedShell"
+            shell.process_mode=Node.PROCESS_MODE_DISABLED
+            shell.position.y=.47
+            car.add_child(shell)
+            shell.assemble(null,0 if x==52 else 6,null)
+            shell.shader.set_shader_parameter("paint",Color("#646948") if x==52 else Color("#194079"))
+            for part in shell.find_children("*","MeshInstance3D",true,false):
+                part.visibility_range_end=115
+            hull.shape.size=Vector3(2.1,2.04,4.3 if x==52 else 4.9)
+            hull.position.y=1.07
             for side in [-1,1]:
-                f.box(Vector3(.83*side,1.32,-.2),Vector3(.05,.56,.11),paint)
-                f.box(Vector3(.61*side,.84,2.07),Vector3(.47,.19,.05),Color.IVORY)
-                f.box(Vector3(.71*side,.84,-2.07),Vector3(.27,.29,.05),Color.FIREBRICK)
-                f.box(Vector3(0,.54,2.07*side),Vector3(1.8,.14,.1),STEEL)
                 for axle in [-1,1]:
-                    f.part("tube",Vector3(.84*side,.37,1.31*axle),Vector3(.74,.29,.74),Color("#16191c"),Vector3(0,0,PI/2))
-                    f.part("tube",Vector3(.99*side,.37,1.31*axle),Vector3(.44,.03,.44),Color.SILVER,Vector3(0,0,PI/2))
-            f.finish(car,car.name,135)
+                    var hub:=Vector3(.94*side,.425,1.35*axle)
+                    for ring in [[.84,.29,0.,Color("#202122")],[.49,.04,.15,Color.SILVER],[.22,.05,.18,STEEL]]:
+                        f.part("tube",hub+Vector3.RIGHT*side*ring[2],Vector3(ring[0],ring[1],ring[0]),ring[3],Vector3(0,0,PI/2))
+            f.finish(car,car.name,115)
+            var pad:=Vector3(0,.019,0)
+            f.box(pad,Vector3(5.75,.032,8),Color("#a48765"))
+            for side in [-1,1]:
+                f.box(pad+Vector3(side,.02,0),Vector3(.33,.01,8),Color("#917557"))
+            var rng:=RandomNumberGenerator.new()
+            rng.seed=x
+            for i in 86:
+                var stone:=pad+Vector3(rng.randf_range(-2.8,2.8),.023,rng.randf_range(-3.95,3.95))
+                f.box(stone,Vector3(.07,.019,.11)*rng.randf_range(.5,1.6),Color("#c2ab8c") if i%2 else Color("#806950"))
+            f.finish(car,"Gravel%d"%x,180)
 
 func civic_building(title: String, location: Vector2, trim: Color, bays: int) -> void:
     var building := StaticBody3D.new()

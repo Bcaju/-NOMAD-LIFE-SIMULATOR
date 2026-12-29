@@ -670,7 +670,7 @@ func refresh() -> void:
             route.text="%s   •   %.1f s"%[title("Winch"),recovery_line.remaining]
             route.show()
         elif w.household.s.stuck or recovery_line.bog>0.1:
-            route.text=title("Trail")+" → "+title("Winch") if w.household.s.stuck else "%s   %d%%"%[car.surface_name,recovery_line.bog*100]
+            route.text=title("Trail")+" → "+title("Winch") if w.household.s.stuck else "Шигдэлт %d%%  ·  %s%s"%[roundi(recovery_line.bog*100),car.drive_modes[car.drive_mode]," LOCK" if car.transmission.locked else ""]
             route.show()
     if w.career.data.fleet & (1<<w.career.data.model): testing = -1
     car.transmission.set_hybrid(car,w.career.data.model==4)

@@ -971,6 +971,12 @@ func _ready() -> void:
     line.toggle()
     line._physics_process(0.02)
     check(line.cable.visible and line.remaining>0,"ground anchor deploys")
+    tx.automatic=true
+    tx.selector="P"
+    line._physics_process(.02)
+    check(not line.cable.visible and line.remaining==0 and w.household.s.stuck,"park cancels winch without freeing car")
+    tx.automatic=false
+    line.toggle()
     for frame in 120:
         await get_tree().physics_frame
         if not w.household.s.stuck: break

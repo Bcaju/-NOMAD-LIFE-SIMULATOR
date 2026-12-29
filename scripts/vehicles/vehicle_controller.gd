@@ -13,6 +13,45 @@ signal saving(config: ConfigFile)
 signal loaded(config: ConfigFile)
 var road_ice:=0.0
 var sinkage:=0.0
+var softness:=Vector4.ZERO
+var wheelspin:=0.
+
+# Per-wheel drawbar force on yielding ground. An open axle is limited by
+# its weaker side. The rear locker can redirect unused effort to firm soil.
+func axle_pull(demand:float,left:float,right:float,locked:bool) -> Vector2:
+    if maxf(left,right)<=0.: return Vector2(demand,demand)
+    var load:=mass*9.81*.25
+    var scale_:=transmission.grip(4)*weather_grip*tyre_grip
+    var soft_limit:=load*.47*scale_*(1.-.62*sinkage)
+    var effort:=absf(demand)
+    var firm:=maxf(effort,load*1.12)
+    var a:=lerpf(firm,soft_limit,left)
+    var b:=lerpf(firm,soft_limit,right)
+    var equal:=minf(effort,minf(a,b))
+    var pull:=Vector2(equal,equal)
+    if locked:
+        var spare:=2.*(effort-equal)
+        if a>b: pull.x+=minf(spare,a-equal)
+        else: pull.y+=minf(spare,b-equal)
+    return pull*signf(demand)
+
+func distribute_pull() -> void:
+    var rear:=axle_pull(engine_force,softness.z,softness.w,transmission.locked)
+    # Retain wheel-speed coupling on hard surfaces, without adding drive in neutral.
+    if transmission.locked and softness.z==0. and softness.w==0.:
+        var limit:=minf(absf(engine_force),350.)
+        var correction:=clampf((rear_left.get_rpm()-rear_right.get_rpm())*3.,-limit,limit)
+        rear+=Vector2(-correction,correction)
+    var front:=Vector2.ZERO
+    if drive_mode!=0: front=axle_pull(engine_force,softness.x,softness.y,false)
+    front_left.engine_force=front.x
+    front_right.engine_force=front.y
+    rear_left.engine_force=rear.x
+    rear_right.engine_force=rear.y
+    var requested:=absf(engine_force)*(2. if drive_mode==0 else 4.)
+    var delivered:=absf(rear.x+rear.y+front.x+front.y)
+    wheelspin=clampf(1.-delivered/maxf(requested,1.),0.,1.) if requested>1. else 0.
+
 var ice_stress:=0.0
 var ice_hole:=Vector2.INF
 var ice_timer:=0.0
@@ -255,6 +294,7 @@ func _physics_process(delta: float) -> void:
     if freeze or parked: return
     if mobile_controls.blocked or get_viewport().gui_get_focus_owner() is LineEdit:
         engine_force = 0.0
+        wheelspin=0.
         # Explicit wheel forces can outlive the chassis force assignment.
         for wheel in [front_left, front_right, rear_left, rear_right]:
             wheel.engine_force = 0.0
@@ -345,13 +385,7 @@ func _physics_process(delta: float) -> void:
     if aids.esp and longitudinal>4.0 and (rear_left.is_in_contact() or rear_right.is_in_contact()):
         var lateral:=linear_velocity.dot(global_basis.x)
         apply_central_force(-global_basis.x*mass*clampf(lateral*1.7,-3.2,3.2))
-    if transmission.locked:
-        var diff := clampf((rear_left.get_rpm()-rear_right.get_rpm())*3,-350,350)
-        rear_left.engine_force = engine_force - diff
-        rear_right.engine_force = engine_force + diff
-    else:
-        rear_left.engine_force = engine_force
-        rear_right.engine_force = engine_force
+    distribute_pull()
     brake = maxf(
         45.0 if braking else 0.0,
         mobile_controls.braking * 45.0
@@ -561,6 +595,7 @@ func ice_factor(kind:int) -> float:
 
 func update_surface_physics(dt:=0.0) -> void:
     water_depth = 0.0
+    softness=Vector4.ZERO
     var terrain := get_parent().get_node_or_null("World/Terrain")
     if not terrain and get_tree().current_scene:
         terrain = get_tree().current_scene.get_node_or_null("World/Terrain")
@@ -587,6 +622,12 @@ func update_surface_physics(dt:=0.0) -> void:
         var frozen:=atlas_water and road_ice>=0.45 and Vector2(point.x,point.z).distance_squared_to(ice_hole)>16
         var submerged := 0.0 if frozen else clampf(depth,0,1)
         var soft := road_wet if kind in [1,4] else 0.0
+        if not frozen and depth<.025:
+            if kind==4: softness[index]=1.
+            elif kind in [1,2,3] and road_snow>.65: softness[index]=road_snow
+            elif kind==0 and road_wet>.25 and road_ice<.3 and terrain.has_method("rut_water"):
+                softness[index]=.56*road_wet*terrain.rut_water(point.x,point.z)
+        resistance+=softness[index]*(.18*sinkage*sinkage+.035*sinkage)
         resistance += 0.04*road_snow + 0.035*soft + submerged*0.12
         wheel.wheel_friction_slip = 10.5 * ice_factor(kind) * (1.0-0.28*road_snow-0.15*soft-0.32*submerged) * SurfaceProfile.GRIP[kind] * weather_grip * tyre_grip * transmission.grip(kind)
         if frozen:
@@ -609,8 +650,6 @@ func update_surface_physics(dt:=0.0) -> void:
         if counts[i] > counts[dominant]:
             dominant = i
     surface_name = "ICE" if ice_support else SurfaceProfile.NAMES[dominant]
-    if surface_name=="MUD" or road_snow>0.65 and dominant in [1,2,3]:
-        resistance+=grounded*0.18*sinkage*sinkage
     var velocity := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
     if velocity.length() > 0.1:
         apply_central_force(-velocity.normalized() * mass * 9.81 * resistance / 4.0 * minf(velocity.length(), 1.0))

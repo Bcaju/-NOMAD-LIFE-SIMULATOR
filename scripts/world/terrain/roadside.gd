@@ -12,7 +12,19 @@ static func bridge(parent:Node3D) -> void:
     deck.position=Vector3(-360,-2.49,0)
     parent.add_child(deck)
     var f=Forms.new()
-    f.box(Vector3(0,-.19,0),Vector3(28,.36,7.4),STEEL)
+    var slab:=CollisionShape3D.new()
+    slab.name="Deck"
+    slab.shape=BoxShape3D.new()
+    slab.shape.size=Vector3(28,.36,7.4)
+    slab.position.y=-.18
+    deck.add_child(slab)
+    f.box(Vector3(0,-.18,0),slab.shape.size,STEEL)
+    f.box(Vector3(0,.006,0),Vector3(28,.012,6.6),Color("#41454a"))
+    for lane in [-3,0,3]:
+        f.box(Vector3(0,.018,lane),Vector3(28,.012,.13),WHITE)
+    for pier in [-9,9]:
+        f.box(Vector3(pier,-1.55,0),Vector3(.74,2.4,6.5),STEEL)
+
     for side in [-1,1]:
         var z:float=side*3.39
         for i in 15:

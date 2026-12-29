@@ -62,6 +62,11 @@ func _ready() -> void:
     w.terrain.update_chunks(pos)
     var tile=w.terrain.chunks[w.terrain.get_chunk_position(pos)]
     check(tile.has_node("RiverSurface") and tile.get_node("RiverSurface").material_override==w.terrain.ford_water,"ford visible in low detail")
+    var channel_open:=false
+    for vertex in tile.get_node("TerrainVisual").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+        var q:Vector3=tile.position+vertex
+        if absf(q.x+360)<.01 and absf(q.z)<.01 and q.y< -3.8: channel_open=true
+    check(channel_open and w.has_node("ValleyBridge/Deck"),"open water below separate bridge collider")
     var submerged:=0
     for k in [Vector2i(96,100),Vector2i(96,101)]:
         var body=terrain.chunks[k]

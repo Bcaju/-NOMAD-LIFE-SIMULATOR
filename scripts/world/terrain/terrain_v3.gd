@@ -403,6 +403,11 @@ func build_mesh(key: Vector2i, resolution: int) -> ArrayMesh:
                 else:
                     height = lerpf(terrain_height(origin_x + lo, wz), terrain_height(origin_x + hi, wz), t)
 
+            # The road query returns deck level for spawning. The mesh under
+            # the separate bridge collider follows the channel instead.
+            if absf(wz)<31. and absf(wx+360.)<22.:
+                var bank:=absf(wx+360.-12.*sin(wz*.015))
+                height=lerpf(height,-5.,(1.-smoothstep(5.,10.,bank))*(1.-smoothstep(22.,31.,absf(wz))))
             var normal := Vector3(
                 terrain_height(wx - 0.5, wz)
                 - terrain_height(wx + 0.5, wz),

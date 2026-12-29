@@ -1064,9 +1064,9 @@ func ford_gallery() -> void:
     if gallery:
         trip.life.clock=36.
         trip.climate()
-        suv.position=trip.ground(Vector2(-360,0))+Vector3.UP*.65
+        suv.position=trip.ground(Vector2(-360,1.4))+Vector3.UP*.65
         trip.terrain.update_chunks(suv.position)
-        lens.position=suv.position+Vector3(12,5,-4)
+        lens.position=suv.position+Vector3(15,6,-12)
         lens.look_at(suv.position)
         await capture("v95-bridge")
         var z:=-3582.

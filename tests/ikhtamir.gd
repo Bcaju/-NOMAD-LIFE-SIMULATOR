@@ -44,6 +44,14 @@ func _ready() -> void:
     w.terrain.update_chunks(pos)
     var tile=w.terrain.chunks[w.terrain.get_chunk_position(pos)]
     check(tile.has_node("RiverSurface") and tile.get_node("RiverSurface").material_override==w.terrain.ford_water,"ford visible in low detail")
+    var submerged:=0
+    for k in [Vector2i(96,100),Vector2i(96,101)]:
+        var body=terrain.chunks[k]
+        for vertex in body.get_node("TerrainVisual").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+            var point:Vector3=body.position+vertex
+            if is_equal_approx(point.z,100.) and absf(point.x+348.)<=4. and point.y< -3.8:
+                submerged+=1
+    check(submerged>=6,"both chunk edges preserve submerged channel")
     Settings.values.performance_mode=low
     w.terrain.update_chunks(v.position)
     r.buy()

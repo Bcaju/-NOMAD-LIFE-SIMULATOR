@@ -309,6 +309,8 @@ func update_chunks(pos: Vector3) -> void:
 
             var ring := maxi(absi(x - center.x), absi(z - center.y))
             var resolution := RESOLUTION if ring <= 1 else (5 if quality <= 1 else 25)
+            # Keep the two banks of the z=100 mesh seam at the same sample spacing.
+            if trip_road and key.x==96 and key.y in [100,101]: resolution=RESOLUTION
             if not chunks.has(key):
                 chunks[key] = create_chunk(key, resolution)
             var body: StaticBody3D = chunks[key]
@@ -384,7 +386,8 @@ func build_mesh(key: Vector2i, resolution: int) -> ArrayMesh:
 
             var height := terrain_height(wx, wz)
             # Match fine-grid edges to coarse-grid interpolation to avoid LOD cracks.
-            if resolution == RESOLUTION and (x == 0 or x == resolution or z == 0 or z == resolution):
+            var ford_edge:=trip_road and key.x==96 and is_equal_approx(wz,100.) and absf(wx+348.)<16.
+            if not ford_edge and resolution == RESOLUTION and (x == 0 or x == resolution or z == 0 or z == resolution):
                 var along := lz if x == 0 or x == resolution else lx
                 var lo := floorf(along / 20.0) * 20.0
                 var hi := minf(lo + 20.0, CHUNK_SIZE)

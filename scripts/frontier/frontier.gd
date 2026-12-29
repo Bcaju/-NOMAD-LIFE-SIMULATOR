@@ -232,11 +232,58 @@ func choose(action: String) -> void:
             rider.locked = false
     refresh = 0
 
+var thunder:AudioStreamPlayer
+var thunder_delay:=-1.
+var strike_wait:=8.
+var flash:=0.
+
+func rumble() -> AudioStreamWAV:
+    var clip:=AudioStreamWAV.new()
+    clip.format=AudioStreamWAV.FORMAT_16_BITS
+    clip.mix_rate=12000
+    var pcm:=PackedByteArray()
+    pcm.resize(72000)
+    var rng:=RandomNumberGenerator.new()
+    rng.seed=102
+    var bass:=0.
+    var deep:=0.
+    for i in 36000:
+        var t:=float(i)/12000.
+        bass=lerpf(bass,rng.randf_range(-1.,1.),.085)
+        deep=lerpf(deep,bass,.055)
+        var env:=smoothstep(0.,.04,t)*exp(-1.32*t)*(1.-smoothstep(2.5,3.,t))
+        pcm.encode_s16(i*2,int(clampf((deep*2.6+bass*.43)*env,-1.,1.)*32767))
+    clip.data=pcm
+    return clip
+
+func update_storm(dt:float) -> void:
+    if not valley_sky: return
+    var before:=flash
+    if life.weather()!=1 or Settings.values.performance_mode:
+        flash=0.
+        strike_wait=8.
+        thunder_delay=-1.
+        if thunder.playing: thunder.stop()
+    else:
+        flash=maxf(0.,flash-dt*1.8)
+        strike_wait-=dt
+        if strike_wait<=0.:
+            strike_wait=19.+4.*sin(life.clock)
+            flash=1.
+            thunder_delay=1.7
+        elif thunder_delay>=0.:
+            thunder_delay-=dt
+            if thunder_delay<=0.:
+                thunder_delay=-1.
+                if thunder.stream: thunder.play()
+    if flash!=before: valley_sky.set_shader_parameter("lightning",flash)
+
 var wind_time:=0.
 var valley_breeze:=0.
 
 func _process(delta: float) -> void:
     super(delta)
+    update_storm(delta)
     if valley_sky and valley_breeze>0.:
         wind_time+=delta*valley_breeze
         valley_sky.set_shader_parameter("wind_time",wind_time)
@@ -287,6 +334,10 @@ var valley_sky:ShaderMaterial
 func valley_light(brightness:float,twilight:float) -> void:
     var holder:WorldEnvironment=$World/WorldEnvironment
     if valley_sky==null:
+        thunder=AudioStreamPlayer.new()
+        add_child(thunder)
+        thunder.volume_db=-10.
+        if DisplayServer.get_name()!="headless": thunder.stream=rumble()
         holder.environment=holder.environment.duplicate()
         var dome:=Sky.new()
         dome.radiance_size=Sky.RADIANCE_SIZE_64
@@ -323,10 +374,22 @@ func valley_light(brightness:float,twilight:float) -> void:
 func climate() -> void:
     super()
     storm = life.weather() == 3 and life.clock > 2400
+    if terrain.trip_road:
+        var gust:=sin(life.clock*1.32)
+        if life.weather()==2:
+            $World/WorldEnvironment.environment.fog_density=.012+.002*sin(life.clock*.25)
+        if life.weather()==1:
+            precipitation.gravity=Vector3(2.+gust*1.5,-20.,.7)
+        elif life.weather()==3:
+            precipitation.gravity=Vector3(1.+gust,-8.,0.)
     if storm:
         $UAZ.weather_grip *= 0.85
         $World/WorldEnvironment.environment.fog_density = 0.026
         precipitation.gravity = Vector3(8, -9, 0)
+        if terrain.trip_road:
+            var gust:=sin(life.clock*1.32)
+            precipitation.gravity=Vector3(8.+gust*4.,-9.,gust*2.)
+            $World/WorldEnvironment.environment.fog_density=.026+.005*gust
     sun_time = fmod(life.clock / 240.0 + 0.35, 1)
     var brightness := smoothstep(0.18,0.32,minf(sun_time,1.0 - sun_time))
     var twilight := 1.0-smoothstep(0.0,0.095,absf(minf(sun_time,1.0-sun_time)-0.25))

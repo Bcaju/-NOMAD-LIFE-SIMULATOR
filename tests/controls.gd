@@ -307,6 +307,11 @@ func _ready() -> void:
     w.life.clock=65
     ui.windshield._process(0.2)
     check(ui.windshield.wet and ui.windshield.sweeping,"rain starts automatic wipers")
+    var wet_screen=ui.windshield
+    var pivot_point:=Vector2(wet_screen.size.x*.44,wet_screen.size.y*.565)
+    check(wet_screen.blade_crosses(pivot_point+Vector2.LEFT.rotated(.6)*wet_screen.size.y*.3,.2,.5),"sweep reaches wet glass")
+    check(not wet_screen.blade_crosses(Vector2.ZERO,.2,.5),"windshield corners stay wet")
+    check(wet_screen.delay.has(0.) and wet_screen.delay.count(0.)<wet_screen.beads.size(),"sweep clears only crossed beads")
     await capture("11-wipers")
     Settings.values.wipers=1
     ui.windshield._process(2)
@@ -1014,6 +1019,14 @@ func ford_gallery() -> void:
     for frame in 4: await get_tree().process_frame
     check(trip.drive_hud.fleet.visible and not trip.drive_hud.models.visible,"LC80 at ford in cabin")
     await capture("v9-ford-interior")
+    if gallery:
+        var weather_clock:float=trip.life.clock
+        trip.life.clock=70.
+        trip.climate()
+        trip.drive_hud.windshield.phase=.23
+        await capture("v102-rain")
+        trip.life.clock=weather_clock
+        trip.climate()
     for style in [1,2,0]:
         trip.household.s.lc_cabin=style
         for frame in 3: await get_tree().process_frame

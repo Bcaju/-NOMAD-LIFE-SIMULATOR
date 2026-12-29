@@ -85,6 +85,31 @@ func _ready() -> void:
         for horse in w.pasture.paddock:
             if horse.position.z<=85 or horse.position.z>=97: contained=false
     check(contained and w.pasture.paddock.size()==3,"horses remain in paddock")
+    var old_time:float=w.life.clock
+    var old_low:bool=Settings.values.performance_mode
+    Settings.values.performance_mode=false
+    w.life.clock=70.
+    w.climate()
+    w.update_storm(9.)
+    check(w.flash==1. and w.thunder_delay>1.,"lightning precedes thunder")
+    w.update_storm(.7)
+    check(w.flash==0 and w.thunder_delay>0,"single brief flash")
+    w.update_storm(1.2)
+    check(w.thunder_delay<0 and w.rumble().data.size()==72000,"delayed thunder PCM")
+    w.life.clock=180.
+    w.climate()
+    check(w.get_node("World/WorldEnvironment").environment.fog_density>=.009,"valley mist")
+    w.life.clock=2580.
+    w.climate()
+    check(w.storm and w.precipitation.gravity.x>3 and w.precipitation.gravity.z!=0,"gusting blizzard")
+    Settings.values.performance_mode=true
+    w.life.clock=70.
+    w.climate()
+    w.update_storm(9.)
+    check(not w.precipitation.emitting and w.flash==0,"light mode avoids storm effects")
+    Settings.values.performance_mode=old_low
+    w.life.clock=old_time
+    w.climate()
     var street=w.get_node("District/SoumStreet")
     check(street.lights.size()==2 and w.get_node("District/Сургууль").get_child(0).shape.size.y>7,"school and street lighting")
     street.set_night(true)

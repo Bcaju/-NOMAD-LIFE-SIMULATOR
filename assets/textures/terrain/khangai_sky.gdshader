@@ -6,6 +6,7 @@ uniform vec3 sunlight : source_color;
 uniform float daylight;
 uniform float overcast;
 uniform bool detailed;
+uniform float lightning=0.;
 uniform float wind_time=0.;
 
 void sky(){
@@ -33,6 +34,12 @@ void sky(){
         vec3 stone=mix(vec3(.022,.035,.066),vec3(.23,.34,.43),daylight);
         air=mix(air,mix(stone,horizon,.64+.15*overcast),1.-smoothstep(ridge-.002,ridge+.002,up));
         air=mix(air,mix(stone,horizon,.32+.24*overcast),1.-smoothstep(near_ridge-.002,near_ridge+.002,up));
+    }
+    if(lightning>0. && up>.06){
+        float d=dot(EYEDIR.xz,vec2(.28,-.96));
+        float crack=dot(EYEDIR.xz,vec2(.96,.28))+.027*sin(up*43.)+.009*sin(up*143.);
+        float bolt=(1.-smoothstep(.001,.004,abs(crack)))*smoothstep(.07,.15,up)*(1.-smoothstep(.32,.46,up));
+        air+=vec3(.61,.76,1.)*lightning*(.18*pow(max(0.,d),8.)+bolt*smoothstep(.6,.76,d));
     }
     COLOR=air;
 }

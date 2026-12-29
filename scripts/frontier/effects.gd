@@ -2,6 +2,9 @@ extends Node3D
 
 var stars := MultiMeshInstance3D.new()
 var bow_wave:Array[CPUParticles3D]=[]
+var mud_drop:SphereMesh
+var wet_mask:=0
+var rut_mask:=0
 var water_drop:SphereMesh
 var dry_drop:BoxMesh
 var spray := CPUParticles3D.new()
@@ -108,11 +111,13 @@ func setup(world) -> void:
     water_drop=droplet
     dry_drop=drop
     if world.terrain.trip_road:
-        for side in 2:
+        mud_drop=water_drop.duplicate()
+        mud_drop.material=mud
+        for side in 4:
             var foam:=spray.duplicate() as CPUParticles3D
             foam.mesh=water_drop
             foam.mesh.material=water
-            foam.amount=18
+            foam.amount=12
             foam.spread=32
             foam.lifetime=0.36
             foam.scale_amount_min=0.26
@@ -139,6 +144,52 @@ func setup(world) -> void:
         bike.add_child(wheel)
     bike.hide()
 
+# Update at frame rate, independent of the slower map and weather refresh.
+func ford_contact(world) -> void:
+    var car=world.vehicle
+    var terrain=world.terrain
+    var had_wake:=wet_mask!=0
+    var positions:=PackedVector3Array()
+    wet_mask=0
+    rut_mask=0
+    var velocity:Vector3=car.linear_velocity
+    velocity.y=0
+    var speed:=velocity.length()
+    var enabled:=not bool(Settings.values.performance_mode) and speed>1.2
+    var wheels:=[car.front_left,car.front_right,car.rear_left,car.rear_right]
+    for i in 4:
+        var wheel:VehicleWheel3D=wheels[i]
+        var jet:=bow_wave[i]
+        var strength:=0.
+        var point:=Vector3.ZERO
+        var muddy:=false
+        if enabled and wheel.is_in_contact():
+            point=wheel.get_contact_point()
+            var depth:float=terrain.SurfaceProfile.water_depth(point)
+            if depth>.025 and car.water_depth>0.:
+                wet_mask|=1<<i
+                strength=smoothstep(.025,.38,depth)*smoothstep(1.2,9.,speed)
+            elif depth==0 and car.road_wet>.25 and car.road_snow<.2 and car.road_ice<.3:
+                var offset:=absf(point.z-terrain.trip_center(point.x))
+                muddy=point.x< -26 and point.x> -457 and absf(offset-.81)<.43 and sin(point.x*.39)>.35 and not terrain.SurfaceProfile.paved(point.x,point.z)
+                if muddy: rut_mask|=1<<i
+        positions.append(Vector3(point.x,point.z,strength))
+        jet.emitting=strength>0 or muddy
+        if not jet.emitting: continue
+        var drop:=mud_drop if muddy else water_drop
+        if jet.mesh!=drop: jet.mesh=drop
+        var outward:Vector3=car.basis.x*signf(wheel.position.x)
+        jet.global_position=point+outward*.15+Vector3.UP*(.05 if muddy else minf(.65,terrain.SurfaceProfile.water_depth(point)))
+        jet.direction=(Vector3.UP+outward*.84-velocity.normalized()*.72).normalized()
+        jet.initial_velocity_min=1. if muddy else 2.
+        jet.initial_velocity_max=2.3 if muddy else 3.+4.*strength
+    if wet_mask==0:
+        if had_wake: terrain.ford_water.set_shader_parameter("active_wake",false)
+        return
+    terrain.ford_water.set_shader_parameter("tyres",positions)
+    terrain.ford_water.set_shader_parameter("motion",Vector2(velocity.x,velocity.z).normalized())
+    terrain.ford_water.set_shader_parameter("active_wake",wet_mask!=0)
+
 func update(world, detailed: bool) -> void:
     var car = world.vehicle
     var p: Vector3 = car.position
@@ -150,16 +201,6 @@ func update(world, detailed: bool) -> void:
     var speed:float=car.linear_velocity.length()
     var wake:float=smoothstep(0.0,0.45,car.water_depth)*smoothstep(0.0,12.0,speed)
     var travel:float=signf(car.linear_velocity.dot(car.basis.z))
-    for i in bow_wave.size():
-        var foam:=bow_wave[i]
-        var wheel:VehicleWheel3D=car.front_left if i==0 else car.front_right
-        if travel<0: wheel=car.rear_left if i==0 else car.rear_right
-        foam.emitting=detailed and wet and speed>2 and wheel.is_in_contact()
-        if foam.emitting:
-            var outward:Vector3=car.basis.x*signf(wheel.position.x)
-            foam.global_position=wheel.global_position+outward*0.16
-            foam.direction=(Vector3.UP+outward-car.basis.z*travel*0.6).normalized()
-            foam.initial_velocity_max=3.0+5.0*wake
     spray.position = p - car.basis.z * (1.5*travel if wet else 1.5)
     spray.initial_velocity_max=4.0+3.0*wake
     spray.direction=(Vector3.UP-car.basis.z*travel*wake).normalized()
@@ -171,7 +212,7 @@ func update(world, detailed: bool) -> void:
     spray.scale_amount_max=3.2 if loose else 1.2
     spray.gravity=Vector3(0.52,0.15,0.08) if loose else Vector3.DOWN*9.8
     var spin:float=car.ground_slip(car.linear_velocity.length()).y
-    spray.emitting=detailed and (wet or loose or car.surface_name=="MUD") and maxf(car.linear_velocity.length(),spin)>(5 if loose else 2) and (car.rear_left.is_in_contact() or car.rear_right.is_in_contact())
+    spray.emitting=detailed and not (world.terrain.trip_road and wet) and (wet or loose or car.surface_name=="MUD") and maxf(car.linear_velocity.length(),spin)>(5 if loose else 2) and (car.rear_left.is_in_contact() or car.rear_right.is_in_contact())
     var motorcycle: bool = world.career.data.model == 5
     tracks.visible = detailed
     for i in 2:

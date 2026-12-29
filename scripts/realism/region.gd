@@ -139,7 +139,7 @@ func update(dt: float) -> void:
     var low: bool = Settings.values.performance_mode or Settings.values.quality==0
     var raining:bool = w.life.weather()==1
     wetness = move_toward(wetness,1.0 if raining else 0.0,elapsed*(0.25 if raining else 0.035))
-    w.terrain.material.set_shader_parameter("rain",0.0 if low else wetness)
+    w.terrain.material.set_shader_parameter("rain",0.0 if low and (not w.terrain.trip_road or Settings.values.performance_mode) else wetness)
     w.vehicle.road_snow = clampf(d.snow,0,1)
     var frost:float=clampf(-w.household.temperature(w.household.day())/8.0,0,1)
     var ice_target:float=frost*maxf(wetness,w.vehicle.road_snow*0.78)

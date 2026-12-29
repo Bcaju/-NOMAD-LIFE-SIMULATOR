@@ -25,8 +25,15 @@ func _ready() -> void:
     v.transmission.switch(v,true)
     v.motor.start_engine()
     v.transmission.select_range(v,"D")
+    var touched:=0
+    var partial:=false
+    var muddy:=false
     for frame in 9000:
         await get_tree().physics_frame
+        var mask:int=w.effects.wet_mask
+        touched|=mask
+        if mask!=0 and mask!=15: partial=true
+        if w.effects.rut_mask!=0: muddy=true
         var offset:Vector2=w.map.destination-r.position()
         if r.stage==r.Stage.EAST and r.position().x> -315:
             var ahead:float=minf(-26,r.position().x-12)
@@ -45,6 +52,9 @@ func _ready() -> void:
             v.motor.start_engine()
             v.transmission.select_range(v,"D")
         if r.stage==r.Stage.DONE: break
+    check(touched==15 and partial,"individual wheels enter and leave water")
+    check(w.effects.wet_mask==0 and not w.terrain.ford_water.get_shader_parameter("active_wake"),"wake stops on shore")
+    check(muddy,"wet approach throws mud")
     print("Trip distance ",r.driven," m")
     check(r.stage==r.Stage.DONE,"LC80 drives to camp using pedals and steering")
     check(r.driven>480 and r.driven<650,"LC80 trip within expected distance")

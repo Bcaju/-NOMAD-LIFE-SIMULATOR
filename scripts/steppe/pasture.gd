@@ -425,6 +425,16 @@ func riverbank(bank:Node3D,rng:RandomNumberGenerator) -> void:
                     f.part("box",base+Vector3((stem-2)*0.063,h*0.38,rng.randf_range(-0.08,0.08)),
                         Vector3(0.028,h,0.024),Color("#ae8c49").darkened(stem*0.06),
                         Vector3(rng.randf_range(-0.3,0.3),0,(2-stem)*0.24),true)
+        # Keep gravel in the existing bank batch, away from the wheel path.
+        for patch in (5 if Settings.values.performance_mode else 14):
+            var z:=90.+rng.randf_range(2.6,15.)*(1 if patch%2 else -1)
+            for pebble in 6:
+                var y:=z+rng.randf_range(-.45,.45)
+                var x:float=-360+12*sin(y*.015)+side*rng.randf_range(3.76,4.65)
+                var p:Vector3=w.ground(Vector2(x,y))
+                p.y=maxf(-3.82,p.y)
+                var d:=rng.randf_range(.075,.28)
+                f.oval(p,Vector3(d,d*.55,d*.86),Color("#a08e79").darkened(.09*pebble))
         var shore:=f.finish(bank,"shore"+str(side),90)
         if not Settings.values.performance_mode: shore.material_override=wind
 

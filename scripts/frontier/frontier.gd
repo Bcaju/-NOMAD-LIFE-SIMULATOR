@@ -253,6 +253,7 @@ func _process(delta: float) -> void:
                 offset = maxf(offset,4.0*(1.0-smoothstep(7,23,absf(z-obstacle.position.z))))
         traffic[i].position = ground(Vector2(lane+direction*offset,z))
         traffic[i].rotation.y = atan(terrain.road_center(z+1)-terrain.road_center(z)) + (PI if direction<0 else 0.0)
+    if terrain.trip_road: effects.ford_contact(self)
     if refresh < 0.199: return
     effects.update(self, not Settings.values.performance_mode)
     map.title = career.target if gps else "Job"
@@ -317,6 +318,8 @@ func climate() -> void:
     var twilight := 1.0-smoothstep(0.0,0.095,absf(minf(sun_time,1.0-sun_time)-0.25))
     if terrain.ford_water:
         terrain.ford_water.set_shader_parameter("daylight",brightness)
+        terrain.ford_water.set_shader_parameter("overcast",0. if life.weather()==0 else .84)
+        terrain.ford_water.set_shader_parameter("detailed",not Settings.values.performance_mode)
         terrain.ford_water.set_shader_parameter("vehicle_xz",Vector2(vehicle.position.x,vehicle.position.z))
     var glass:StandardMaterial3D=terrain.window_glass
     glass.albedo_color=Color("#ffc574").lerp(Color("#416078"),brightness)

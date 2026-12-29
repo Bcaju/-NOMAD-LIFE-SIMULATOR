@@ -1039,6 +1039,18 @@ func ford_gallery() -> void:
     lens.position=suv.position+Vector3(12,4,-4)
     lens.look_at(suv.position+Vector3(0,3,0))
     await capture("v93-sky")
+    if gallery:
+        var center:Vector3=suv.position
+        suv.position=center+Vector3(2.4,.25,0)
+        suv.rotation.y=-PI/2
+        suv.freeze=false
+        for i in 24: await get_tree().physics_frame
+        suv.linear_velocity=Vector3(-7,0,0)
+        for i in 15: await get_tree().physics_frame
+        lens.position=center+Vector3(-5.5,2.8,-6)
+        lens.look_at(center+Vector3.UP*.55)
+        await capture("v94-splash")
+        suv.freeze=true
     trip.life.clock=saved_clock
     trip.climate()
     var junction:Vector3=trip.ground(Vector2(-26,-76))

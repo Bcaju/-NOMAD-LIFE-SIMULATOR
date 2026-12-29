@@ -164,10 +164,11 @@ void fragment() {
         vec3 soil=mix(vec3(.49,.371,.214),vec3(.305,.204,.115),worn);
         float trail=1.-smoothstep(1.17,1.9,offset+drift*.46+detail*.14);
         ALBEDO=mix(ALBEDO,soil*(1.+.32*detail+drift*.48),blend*trail*(.36+.64*worn));
-        puddle=blend*worn*rain*(1.-snow)*smoothstep(.07,.31,drift+.08*detail);
-        ALBEDO=mix(ALBEDO,vec3(.115,.125,.129),puddle);
+        puddle=blend*worn*rain*(1.-snow)*smoothstep(.16,.62,sin(coord.x*.39)+.21*drift+.08*detail);
+        ALBEDO=mix(ALBEDO,vec3(.164,.139,.105),puddle);
     }
     ALBEDO = mix(ALBEDO, vec3(0.85,0.9,0.95),snow*(0.83-road*0.45));
+    EMISSION=vec3(.14,.21,.29)*sky_light*puddle;
     float wet = max(puddle,rain * (1.0 - snow) * road);
     ALBEDO *= 1.0 - 0.26 * wet;
     ROUGHNESS = 1.0 - 0.71 * wet;

@@ -162,7 +162,14 @@ func animal(root:Node3D,kind:String) -> void:
     rest_y.append(skull.position.y)
     grazing.append(root)
 
+var stray:Node3D
+var patrol:=0.
+
 func _process(dt:float) -> void:
+    if stray:
+        patrol+=dt*.22
+        stray.position=w.ground(Vector2(62.8,-94+11*sin(patrol)))
+        stray.rotation.y=PI if cos(patrol)>0 else 0.
     var rider=w.rider
     beacon.visible=w.household.s.lamp and w.household.s.power>0 and not w.household.inside
     if not crossing.is_empty(): cross_road(dt)
@@ -200,14 +207,14 @@ func _process(dt:float) -> void:
     for i in grazing.size():
         var root:Node3D=grazing[i]
         if root==rider.horse or not root.visible or root.position.distance_squared_to(w.actor().position)>3600: continue
-        var moving:bool=(w.following and i<w.life.herd) or root==w.dog or root==w.wild
+        var moving:bool=(w.following and i<w.life.herd) or root==w.dog or root==w.wild or root==stray
         var t:float=w.life.clock+i*3.42
         heads[i].rotation.x=lerpf(heads[i].rotation.x,0.08 if moving else minf(0,sin(t*0.69))*1.06,0.23)
         var drink:=Vector2(root.position.x+120,root.position.z-220).length()<36
         var bend:=0.0 if moving else (1.0 if drink else maxf(0,-sin(t*0.69)))
         heads[i].position.y=lerpf(heads[i].position.y,rest_y[i]*(1.0-0.58*bend),minf(1,elapsed*4))
         if drink and not moving: heads[i].rotation.x=-0.93
-        if moving and root!=w.wild:
+        if moving and root!=w.wild and root!=stray:
             var to:Vector3=w.actor().position-root.position
             if to.length_squared()>0.3: root.rotation.y=atan2(-to.x,-to.z)
         for k in 4: joints[i][k].rotation.x=sin(t*9)*(0.47 if k in [0,3] else -0.47) if moving else 0.0
@@ -348,6 +355,9 @@ func valley() -> void:
         f.finish(tree,"pine",125)
 
 func ford() -> void:
+    stray=pivot(self,w.ground(Vector2(62.8,-94)))
+    stray.name="StreetDog"
+    animal(stray,"dog")
     var bank:=pivot(self,Vector3.ZERO)
     bank.name="IkhtamirFord"
     for i in 4:

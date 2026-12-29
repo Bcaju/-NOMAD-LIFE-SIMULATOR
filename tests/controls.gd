@@ -1071,6 +1071,12 @@ func ford_gallery() -> void:
         lens.position=town_base+Vector3(-9,6,10)
         lens.look_at(town_base+Vector3(11,2,-7))
         await capture("v96-school")
+        lens.position=trip.ground(Vector2(24,-105.6))+Vector3.UP*1.56
+        lens.look_at(trip.ground(Vector2(24,-110))+Vector3.UP*1.35)
+        await capture("v97-shop")
+        lens.position=trip.ground(Vector2(44,-112.5))+Vector3.UP*2.6
+        lens.look_at(trip.ground(Vector2(57,-120))+Vector3.UP*.9)
+        await capture("v97-street")
         lens.position=town_base+Vector3(11,18,80)
         lens.look_at(town_base+Vector3(21,1,29))
         await capture("v96-houses")

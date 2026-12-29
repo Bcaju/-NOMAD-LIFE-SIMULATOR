@@ -431,6 +431,10 @@ func perform(action:String) -> void:
     if action=="Context":
         action=w.journey.context()
         if action=="": return
+    if w.ikhtamir and action in ["Groceries","Clinic","HandPump"]:
+        w.ikhtamir.serve(action)
+        refresh()
+        return
     if action=="DemoFuel" and w.ikhtamir:
         w.ikhtamir.buy()
         return
@@ -591,7 +595,9 @@ func refresh() -> void:
     var context:String=w.journey.context()
     nearby.visible=not w.rider.seated and context!="" and w.actor_speed()<0.55 and (walking or context in ["Supplies","DemoFuel"]) and not w.household.inside
     nearby.text=title(context)
-    if context=="DemoFuel": nearby.text="20 L • ₮%d"%w.household.fuel_price()
+    if context=="Groceries": nearby.text="Хүнс +1 • ₮500"
+    if context=="Clinic": nearby.text="Эмчилгээ • ₮500"
+    if context in ["DemoFuel","HandPump"]: nearby.text="20 L • ₮%d"%w.household.fuel_price()
     if context=="Ride": nearby.text="Сум руу • 2 цаг" if w.household.near("Plot",32) else "Гэр рүү • 2 цаг"
     if context=="Key": nearby.text="Түгжээ тайлах" if w.journey.locked() else "Машин түгжих"
     if context=="Milk run": nearby.text="Сүү хүргэх" if w.journey.delivery else "Сүү авах  •  ₮2500"

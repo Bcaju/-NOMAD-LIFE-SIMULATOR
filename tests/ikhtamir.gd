@@ -106,6 +106,37 @@ func _ready() -> void:
     v.linear_velocity=Vector3.ZERO
     v.motor.stop_engine()
     var initial_fuel:float=v.condition.fuel
+    var food_before:int=w.career.data.food
+    w.rider.set_walking(true)
+    w.rider.velocity=Vector3.ZERO
+    w.rider.position=w.ground(Vector2(24,-105))
+    r.serve("Groceries")
+    check(w.life.cash==10000,"shop rejects purchase outside")
+    w.rider.position=w.ground(Vector2(24,-108))
+    r.tick()
+    w.drive_hud.perform("Context")
+    check(w.rider.first_person and w.career.data.food==food_before+1 and w.life.cash==9500 and w.career.target=="Fuel","shop food and route")
+    w.rider.position=w.ground(Vector2(58,-131.5))
+    r.tick()
+    w.progress.d.health=55.
+    w.life.cash=500
+    w.drive_hud.perform("Context")
+    check(w.life.cash==500 and w.progress.d.health==55,"clinic reserves fuel money")
+    w.life.cash=9500
+    w.drive_hud.perform("Context")
+    w.drive_hud.perform("Context")
+    check(w.life.cash==9000 and w.progress.d.health==100 and not r.shop_view,"clinic charges once")
+    w.rider.position=w.ground(Vector2(6,-64))
+    var price:int=w.household.fuel_price()
+    w.drive_hud.perform("Context")
+    r.serve("HandPump")
+    check(w.life.cash==9000-price and is_equal_approx(v.condition.fuel,initial_fuel+20) and r.stage==r.Stage.EAST,"foot pump charges once")
+    w.rider.set_walking(false)
+    v.condition.fuel=initial_fuel
+    w.career.data.food=food_before
+    w.life.cash=10000
+    r.stage=r.Stage.PUMP
+    r.guide()
     var sample:=ConfigFile.new()
     var path:="user://trip_isolation_test.cfg"
     sample.set_value("vehicle","fuel",2.0)

@@ -350,6 +350,12 @@ func climate() -> void:
 
 func build_service(site:String, p:Vector3) -> void:
     # GPS coordinates mark the open forecourt. Keep a chase camera length clear.
+    if site=="Town" and terrain.trip_road:
+        var shop:=preload("res://scripts/realism/soum_shop.gd").new()
+        add_child(shop)
+        shop.position=p+Vector3(0,0,-14)
+        shop.build()
+        return
     if site in ["Garage","Town"]:
         p.z -= 14
         var wall := StaticBody3D.new()

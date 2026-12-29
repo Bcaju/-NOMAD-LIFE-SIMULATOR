@@ -42,8 +42,44 @@ func position() -> Vector2:
 func at_pump() -> bool:
     return stage==Stage.PUMP and not w.rider.walking and w.career.data.model==1 and position().distance_to(w.career.SITES.Fuel)<10
 
-func buy() -> void:
-    if not at_pump(): return
+var shop_view:=false
+var old_view:=false
+
+func foot_service() -> String:
+    if not w.rider.walking or w.rider.mounted or w.rider.seated or w.household.inside: return ""
+    var p:=Vector2(w.rider.position.x,w.rider.position.z)
+    if absf(p.x-24)<3.4 and p.y< -106.2 and p.y> -109.7: return "Groceries"
+    if p.distance_to(Vector2(58,-131.5))<2.8: return "Clinic"
+    if stage==Stage.PUMP and w.vehicle.parked and position().distance_to(w.career.SITES.Fuel)<7 and w.career.data.model==1:
+        for side in [-1,1]:
+            if p.distance_to(w.career.SITES.Fuel+Vector2(2*side,0))<2.6: return "HandPump"
+    return ""
+
+func serve(action:String) -> void:
+    if action!=foot_service() or w.actor_speed()>=.5: return
+    if action=="HandPump":
+        buy(true)
+        return
+    if w.life.cash<500+(w.household.fuel_price() if stage==Stage.PUMP else 0):
+        w.tell("Шатахууны мөнгөө үлдээнэ үү" if stage==Stage.PUMP else "₮500 хэрэгтэй")
+        return
+    if action=="Groceries":
+        var target:String=w.career.target
+        var before:int=w.career.data.food
+        var result:String=w.career.perform("Shop",Vector2(w.rider.position.x,w.rider.position.z),0.,true)
+        w.career.target=target
+        w.tell("Хүнс +1  •  ₮%d үлдлээ"%w.life.cash if w.career.data.food>before else result)
+    elif action=="Clinic":
+        if w.progress.d.health>=100:
+            w.tell("Биеийн байдал хэвийн")
+        elif w.career.pay(500):
+            w.progress.d.health=100.
+            w.tell("Эмчилгээ дууслаа  •  Эрүүл мэнд 100%")
+
+func buy(on_foot:=false) -> void:
+    if on_foot:
+        if foot_service()!="HandPump": return
+    elif not at_pump(): return
     var car=w.vehicle
     if car.motor.running or w.actor_speed()>=0.5:
         w.tell("Зогсоод хөдөлгүүрээ унтраана уу" if w.language=="mn" else "Stop and turn off the engine")
@@ -95,6 +131,11 @@ func hint() -> String:
     return ["Fuel • Buy 20 L","Ford • East bank","Cross the river","West bank","Park at camp"][stage]+suffix
 
 func tick() -> void:
+    var inside:bool=w.rider.walking and not w.rider.mounted and absf(w.rider.position.x-24)<5. and absf(w.rider.position.z+109)<3.6
+    if inside!=shop_view:
+        if inside: old_view=w.rider.first_person
+        w.rider.set_view(true if inside else old_view)
+        shop_view=inside
     if stage==Stage.DONE: return
     var p:=position()
     var old:=stage

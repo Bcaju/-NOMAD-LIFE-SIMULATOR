@@ -81,6 +81,33 @@ func setup(scene) -> void:
                 w.block(bot,Vector3(s*0.86,0.32,end*1.28),Vector3(0.27,0.57,0.55),Color.BLACK)
                 w.block(bot,Vector3(s*0.61,0.65,end*2.02),Vector3(0.35,0.16,0.05),Color.RED if end<0 else Color.IVORY)
 
+    if w.terrain.trip_road:
+        for x in [52,60]:
+            var car:=StaticBody3D.new()
+            car.name="Parked%d"%x
+            add_child(car)
+            car.position=w.ground(Vector2(x,-115.7))
+            car.rotation.y=PI/2 if x==52 else -PI/2
+            var hull:=CollisionShape3D.new()
+            hull.shape=BoxShape3D.new()
+            hull.shape.size=Vector3(1.88,1.58,4.12)
+            hull.position.y=.82
+            car.add_child(hull)
+            var f=preload("res://scripts/steppe/forms.gd").new()
+            var paint:=Color("#e9e6db") if x==52 else Color("#34516b")
+            f.box(Vector3.UP*.72,Vector3(1.82,.65,4.12),paint)
+            f.box(Vector3(0,1.32,-.2),Vector3(1.65,.56,2.72),STEEL)
+            f.box(Vector3(0,1.63,-.2),Vector3(1.68,.09,2.76),paint)
+            for side in [-1,1]:
+                f.box(Vector3(.83*side,1.32,-.2),Vector3(.05,.56,.11),paint)
+                f.box(Vector3(.61*side,.84,2.07),Vector3(.47,.19,.05),Color.IVORY)
+                f.box(Vector3(.71*side,.84,-2.07),Vector3(.27,.29,.05),Color.FIREBRICK)
+                f.box(Vector3(0,.54,2.07*side),Vector3(1.8,.14,.1),STEEL)
+                for axle in [-1,1]:
+                    f.part("tube",Vector3(.84*side,.37,1.31*axle),Vector3(.74,.29,.74),Color("#16191c"),Vector3(0,0,PI/2))
+                    f.part("tube",Vector3(.99*side,.37,1.31*axle),Vector3(.44,.03,.44),Color.SILVER,Vector3(0,0,PI/2))
+            f.finish(car,car.name,135)
+
 func civic_building(title: String, location: Vector2, trim: Color, bays: int) -> void:
     var building := StaticBody3D.new()
     building.name = title
@@ -167,5 +194,10 @@ func _process(dt:float) -> void:
         person.visible=i<Settings.values.pedestrian_count
         person.position=center+Vector3(16 if i%2 else 7,0,10*sin(a))
         person.rotation.y=PI if cos(a)<0 else 0.0
+        if w.terrain.trip_road and i<2:
+            var t:=phase*.13+i*PI
+            person.position=w.ground(Vector2(70+11*sin(t),-129.4-i*1.2))
+            person.rotation.y=PI/2 if cos(t)>0 else -PI/2
+            a=t
         for j in 2: person.get_child(j+2).rotation.x=sin(phase*6+j*PI)*0.46*cos(a)
         lamps[i].visible=not Settings.values.performance_mode and w.get_node("World/Sun").light_energy<0.32

@@ -17,9 +17,9 @@ void sky(){
     }
     if(detailed && up>.01){
         // Project onto a horizontal cloud layer; the terrain uses the same wind.
-        vec2 uv=EYEDIR.xz*(.22/max(.045,up))+TIME*vec2(.003,.001);
+        vec2 uv=EYEDIR.xz*(.047/max(.045,up))+TIME*vec2(.00072,.00024);
         float vapor=texture(grain_map,uv).r*.72+texture(grain_map,uv*2.7).r*.28;
-        float mask=smoothstep(.48,.66,vapor+.13*overcast)*smoothstep(.01,.14,up);
+        float mask=smoothstep(.43,.68,vapor+.13*overcast)*smoothstep(.01,.14,up);
         vec3 shade=mix(vec3(.48,.58,.69),vec3(.24,.31,.40),overcast);
         vec3 cloud=mix(shade,sunlight,smoothstep(.44,.72,vapor)+.09*pow(sun,8.));
         air=mix(air,cloud*(.07+.93*daylight),mask);

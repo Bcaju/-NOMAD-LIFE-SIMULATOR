@@ -382,24 +382,25 @@ func ford() -> void:
     f.finish(bank,"paddock",145)
     var rng:=RandomNumberGenerator.new()
     rng.seed=8026
-    for i in 36:
+    var grove:=MultiMesh.new()
+    grove.transform_format=MultiMesh.TRANSFORM_3D
+    grove.use_colors=true
+    grove.mesh=w.terrain.khangai.meshes[1]
+    grove.instance_count=36
+    for i in grove.instance_count:
         var x:=rng.randf_range(-456,-359)
         var z:float=w.terrain.trip_center(x)+rng.randf_range(23,46)*(1 if i%2 else -1)
         var base:Vector3=w.ground(Vector2(x,z))
-        var h:=rng.randf_range(4,10)
-        f.box(base+Vector3.UP*h*0.31,Vector3(0.23,h*0.68,0.23),WOOD)
-        var tint:Color=[Color("#b77821"),Color("#566330"),GOLD][i%3]
-        var tiers:=4 if Settings.values.performance_mode else 7
-        for j in tiers:
-            var t:=float(j)/(tiers-1)
-            var d:=h*lerpf(0.43,0.105,t)*rng.randf_range(0.81,1.14)
-            var center:=base+Vector3.UP*h*(0.37+t*0.57)
-            var tilt:=Vector3(rng.randf_range(-0.12,0.12),j*1.17,rng.randf_range(-0.17,0.17))
-            f.part("cone",center,Vector3(d,h*0.3,d*0.87),tint.darkened(0.32*(1-t)),tilt)
-            if tiers>4 and j<5:
-                var branch:=Vector3(cos(j*2.4),-0.28,sin(j*2.4))*d*0.34
-                f.part("cone",center+branch,Vector3(d*0.54,h*0.17,d*0.51),tint.lightened(t*0.12),tilt)
-    f.finish(bank,"autumn",180)
+        var h:=rng.randf_range(.54,1.18)
+        var b:=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(h,h,h))
+        grove.set_instance_transform(i,Transform3D(b,base))
+        grove.set_instance_color(i,[Color(1.6,.86,.32),Color(.65,.85,.72),Color(1.48,1.15,.47)][i%3])
+    var trees:=MultiMeshInstance3D.new()
+    trees.name="AutumnLarches"
+    trees.multimesh=grove
+    trees.visibility_range_end=180
+    trees.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    bank.add_child(trees)
     riverbank(bank,rng)
 
 func riverbank(bank:Node3D,rng:RandomNumberGenerator) -> void:

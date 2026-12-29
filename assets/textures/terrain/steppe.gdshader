@@ -189,9 +189,9 @@ void fragment() {
         SPECULAR=.83;
     }
     if(autumn_trip && sky_light>0.){
-        vec2 uv=coord*.001+TIME*vec2(.003,.001);
+        vec2 uv=coord*.000214+TIME*vec2(.00072,.00024);
         float cloud=texture(grain_map,uv).r*.72+texture(grain_map,uv*2.7).r*.28;
-        ALBEDO*=1.-sky_light*.19*smoothstep(.48,.66,cloud+.13*cloud_cover);
+        ALBEDO*=1.-sky_light*.19*smoothstep(.43,.68,cloud+.13*cloud_cover);
         float haze=smoothstep(65.,260.,length(VERTEX))*sky_light;
         ALBEDO=mix(ALBEDO,vec3(.32,.48,.64),.52*haze);
     }

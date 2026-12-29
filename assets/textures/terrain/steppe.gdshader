@@ -90,14 +90,14 @@ void fragment() {
         // Feather the categorical surface boundaries with the existing grain tile.
         float moisture=texture(grain_map,world_pos.xz*.018).r;
         float straw=smoothstep(.3,.77,.49*patchiness+.37*moisture+.14*strata);
-        ground=mix(vec3(.128,.255,.061),vec3(.525,.462,.166),straw);
+        ground=mix(vec3(.196,.346,.085),vec3(.525,.462,.166),straw);
         float bank=abs(world_pos.x+360.-12.*sin(world_pos.z*.015));
-        ground=mix(ground,vec3(.104,.218,.072),.62*(1.-smoothstep(7.,42.,bank)));
+        ground=mix(ground,vec3(.149,.313,.086),.62*(1.-smoothstep(7.,42.,bank)));
         ground=mix(ground,vec3(.41,.345,.205),.56*smoothstep(.58,.96,-field+.11*detail));
         ground=mix(ground,stone,.48*smoothstep(.62,1.,field+.16*detail));
         float wetland=sin(world_pos.x*.017+world_pos.z*.023);
         ground=mix(ground,vec3(.20,.158,.082),.45*smoothstep(.78,1.1,wetland+.19*moisture-.09));
-        ground*=.79+.43*moisture+.13*detail;
+        ground*=.88+.36*moisture+.13*detail;
         exposure=smoothstep(.056,.215,steepness+.085*(strata-.5));
     }
     ground = mix(ground,stone*(.94+.12*detail),exposure);

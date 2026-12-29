@@ -27,6 +27,7 @@ var shared_rock := SphereMesh.new()
 var shared_blade := PrismMesh.new()
 
 var tuft:ArrayMesh
+var khangai:RefCounted
 
 # One shared, double-sided fan of tapered blades for all valley chunks.
 func make_tuft() -> ArrayMesh:
@@ -81,6 +82,7 @@ var trip_road:=false
 func _ready() -> void:
     trip_road=get_tree().get_meta("showroom_launch",{}).get("kind","")=="ikhtamir"
     if trip_road: tuft=make_tuft()
+    if trip_road: khangai=preload("res://scripts/world/terrain/khangai.gd").new()
     SurfaceProfile.Roads.build()
     # Cache the grade at both ends. A shared junction has one elevation.
     for edge in SurfaceProfile.Roads.links:
@@ -358,6 +360,7 @@ func create_chunk(key: Vector2i, resolution: int) -> StaticBody3D:
 
     add_child(body)
     add_wayposts(body,key)
+    if trip_road: khangai.scatter(self,body,key.x*1009+key.y,Settings.values.performance_mode or OS.has_feature("mobile"))
     if trip_road or not Settings.values.performance_mode: add_river(body,key-Vector2i(95,95))
     if not Settings.values.performance_mode: decorate_chunk(body, key)
 

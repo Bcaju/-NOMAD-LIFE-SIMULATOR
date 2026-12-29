@@ -176,6 +176,20 @@ void fragment() {
         if((abs(coord.y)<.07 && mod(coord.x,8.)<4.) || abs(abs(coord.y)-3.)<.08) ALBEDO=vec3(.86);
         if(abs(abs(coord.x+360.)-14.2)<.065) ALBEDO=vec3(.05);
     }
+    if(coord.x>=27. && coord.x<93. && coord.y>=-126.5 && coord.y< -54.){
+        bool north=coord.y< -119.5;
+        bool link=coord.x>=35. && coord.x<68. && coord.y>=-79.5 && coord.y< -72.5;
+        bool west=coord.x>=38.5 && coord.x<45.5 && coord.y< -72.5;
+        bool east=coord.x>=64.5 && coord.x<71.5 && coord.y>=-123.;
+        if(north || link || west || east){
+            road=1.;
+            layer=0.;
+            vec2 lane=(north || link)?vec2(coord.y+(north?123.:76.),coord.x):vec2(coord.x-(west?42.:68.),coord.y);
+            ALBEDO=pavement(lane,detail,fade);
+            if(abs(lane.x)<.075 && mod(lane.y,6.)<2.8) ALBEDO=vec3(.89);
+            if(north && abs(coord.x-49.)<1.75 && abs(lane.x)<2.94 && mod(lane.x,1.)<.55) ALBEDO=vec3(.93);
+        }
+    }
     float puddle=0.;
     if(autumn_trip && coord.x < -26. && coord.x > -510.) {
         float center=90.+max(0.,-coord.x-348.)*.18-max(0.,coord.x+336.)*.45;

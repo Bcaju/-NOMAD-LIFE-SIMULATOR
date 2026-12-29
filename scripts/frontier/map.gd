@@ -205,6 +205,8 @@ func draw_local(canvas:Control,origin:Vector2,k:float) -> void:
     canvas.draw_circle(origin+Vector2(-120,220)*k,34*k,WATER)
     canvas.draw_circle(origin+Vector2(-460,20)*k,78*k,Color("#aed5a6"))
     canvas.draw_rect(Rect2(origin+Vector2(1,-114)*k,Vector2(38,56)*k),Color("#ccd0ce"))
+    for street:Rect2 in preload("res://scripts/world/surfaces/surface_profile.gd").STREETS:
+        canvas.draw_rect(Rect2(origin+street.position*k,street.size*k),Color.WHITE)
     canvas.draw_line(origin+Vector2(world.terrain.road_center(-76),-76)*k,origin+Vector2(2,-76)*k,Color.WHITE,maxf(4,k*6))
     for key in ["Garage","Town"]:
         canvas.draw_rect(Rect2(origin+(world.career.SITES[key]-Vector2(5,17))*k,Vector2(10,6)*k),Color("#98a6ad"))

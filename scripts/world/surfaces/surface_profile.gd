@@ -14,7 +14,16 @@ static func road_distance(x: float, z: float) -> float:
 static func yard(x:float,z:float) -> bool:
     return absf(x-20)<=19 and z>=-114 and z<=-58
 
+const STREETS:=[Rect2(38.5,-126.5,7,54),Rect2(27,-126.5,66,7),Rect2(64.5,-123,7,69),Rect2(35,-79.5,33,7)]
+
+static func street(x:float,z:float) -> bool:
+    if x<27 or x>93 or z< -127 or z> -54: return false
+    for rect:Rect2 in STREETS:
+        if rect.has_point(Vector2(x,z)): return true
+    return false
+
 static func paved(x:float,z:float) -> bool:
+    if street(x,z): return true
     if absf(x+360.)<=93. and absf(z)<=3.15: return true
     return Roads.near(Vector2(x,z)) or Geo.playable(x,z)==127 or yard(x,z) or (z< -100 and absf(x-sin(z*0.005)*40-sin(z*0.012)*12)<3.1) or (x>=-26 and x<=1 and absf(z+76)<3)
 

@@ -386,7 +386,15 @@ func build_service(site:String, p:Vector3) -> void:
             block(self,p+Vector3(x,3.53,3.14),Vector3(1.88,0.095,0.136),Color.LIGHT_YELLOW)
     if site=="Fuel":
         block(self,p+Vector3(0,height-0.34,3.24),Vector3(10.5,0.14,0.09),Color.WHITE)
-    sign.text = {"Town":"STORE","Fuel":"FUEL","Garage":"GARAGE"}[site]
+    sign.text = {"Town":"ХҮНСНИЙ ДЭЛГҮҮР","Fuel":"ШТС","Garage":"ЗАСВАР"}[site]
+    if site=="Fuel":
+        var back:=Label3D.new()
+        back.text="ШТС   •   АИ-92   ДИЗЕЛЬ"
+        back.rotation.y=PI
+        back.position=p+Vector3(0,height,-3.31)
+        back.pixel_size=.012
+        back.visibility_range_end=90
+        add_child(back)
     sign.position = p+Vector3(0,height,3.3)
     sign.font_size = 48
     sign.pixel_size = 0.011

@@ -1064,6 +1064,23 @@ func ford_gallery() -> void:
     if gallery:
         trip.life.clock=36.
         trip.climate()
+        suv.position=trip.ground(Vector2(54,-121.5))+Vector3.UP*.65
+        suv.rotation.y=PI/2
+        trip.terrain.update_chunks(suv.position)
+        var town_base:Vector3=trip.ground(Vector2(42,-123))
+        lens.position=town_base+Vector3(-9,6,10)
+        lens.look_at(town_base+Vector3(11,2,-7))
+        await capture("v96-school")
+        lens.position=town_base+Vector3(11,18,80)
+        lens.look_at(town_base+Vector3(21,1,29))
+        await capture("v96-houses")
+        trip.life.clock=150.
+        trip.climate()
+        lens.position=town_base+Vector3(-9,4,7)
+        lens.look_at(town_base+Vector3(15,1,-3))
+        await capture("v96-night")
+        trip.life.clock=36.
+        trip.climate()
         suv.position=trip.ground(Vector2(-360,1.4))+Vector3.UP*.65
         trip.terrain.update_chunks(suv.position)
         lens.position=suv.position+Vector3(15,6,-12)

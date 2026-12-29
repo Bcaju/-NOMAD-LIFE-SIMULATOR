@@ -1,6 +1,7 @@
 extends Node3D
 
 var w
+var street:=preload("res://scripts/realism/soum_street.gd").new()
 var people: Array[Node3D] = []
 var lamps: Array[OmniLight3D] = []
 var phase := 0.0
@@ -10,6 +11,8 @@ const JADE := Color("#20837c")
 
 func setup(scene) -> void:
     w=scene
+    add_child(street)
+    street.build(w)
     center=w.ground(Vector2(20,-85))
     var arch:Vector3 = w.ground(w.career.SITES.Wash)
     for s in [-1,1]:
@@ -121,6 +124,20 @@ func civic_building(title: String, location: Vector2, trim: Color, bays: int) ->
     else:
         for column in bays:
             facade.box(Vector3(column*2-width/2+0.1,1.65,3.69),Vector3(0.17,3.3,0.25),trim)
+    if title=="Сургууль":
+        facade.box(Vector3(0,5.88,0),Vector3(width,3.1,7),Color("#edcc9a"))
+        for bay in bays:
+            var win:=Vector3(2.*bay-width/2+1,5.91,3.55)
+            facade.box(win,Vector3(1.6,1.8,.14),Color.WHITE)
+            for side in [-1,1]:
+                facade.box(win+Vector3(side*.355,0,.09),Vector3(.62,1.57,.07),Color("#436582"))
+        facade.box(Vector3(0,7.53,0),Vector3(width+.5,.24,7.6),trim)
+        shell.size.y=7.5
+        collision.position.y=3.75
+    elif title=="Эмнэлэг":
+        for side in [-1,1]:
+            facade.part("box",Vector3(0,4.97,side*1.9),Vector3(width+.75,.22,4.1),trim,Vector3(side*.28,0,0))
+        facade.box(Vector3(0,4.81,0),Vector3(width,.76,2.35),trim)
     facade.finish(building,"facade",210)
     var sign := Label3D.new()
     sign.text = title
@@ -134,6 +151,7 @@ func _process(dt:float) -> void:
     if w==null: return
     visible=w.actor().position.distance_squared_to(center)<220*220
     if not visible: return
+    street.set_night(w.get_node("World/Sun").light_energy<.32)
     phase+=dt
     for i in people.size():
         var a:=phase*0.21+i*1.74

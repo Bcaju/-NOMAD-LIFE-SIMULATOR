@@ -24,6 +24,18 @@ func _ready() -> void:
     check(flora.meshes.size()==5 and flora.habitat(terrain,-340,90)==-1,"shared flora and clear ford")
     check(flora.habitat(terrain,-215,terrain.trip_center(-215)+6)==4,"verge wildflowers")
     check(flora.habitat(terrain,-457,110)==-1 and flora.habitat(terrain,-120,220)==-1,"camp and lake exclusions")
+    var street=w.get_node("District/SoumStreet")
+    check(street.lights.size()==2 and w.get_node("District/Сургууль").get_child(0).shape.size.y>7,"school and street lighting")
+    street.set_night(true)
+    check(street.lights[0].visible==(not Settings.values.performance_mode),"street light at night")
+    street.set_night(false)
+    check(not street.lights[0].visible,"street light off by day")
+    var level:=true
+    for rect:Rect2 in terrain.SurfaceProfile.STREETS:
+        for i in 20:
+            var point:=rect.position+rect.size*Vector2((i+.5)/20.,(i+.5)/20.)
+            if not terrain.SurfaceProfile.paved(point.x,point.y) or absf(terrain.terrain_height(point.x,point.y)-street.position.y)>.01: level=false
+    check(level,"level paved town streets")
     var clear_deck:=true
     for x in range(-374,-345):
         var h:float=terrain.terrain_height(x,0)

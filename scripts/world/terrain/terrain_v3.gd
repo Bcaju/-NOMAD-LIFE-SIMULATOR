@@ -224,6 +224,7 @@ func base_height(x: float, z: float) -> float:
         height-=5.8*banks*smoothstep(3150,3250,-z)*(1.0-smoothstep(3880,3980,-z))
     # A level service yard, eased into the hills outside the marked bays.
     var edge := maxf(absf(x-20)-20,maxf(-z-116,z+56))
+    edge=minf(edge,maxf(maxf(22-x,x-100),maxf(-z-148,z+48)))
     if edge < 25:
         var grade := mountains.get_noise_2d(20,-80)*35.0 + hills.get_noise_2d(20,-80)*4.0
         height = lerpf(grade,height,smoothstep(0,25,edge))
@@ -455,6 +456,7 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
         var wx := origin.x + x
         var wz := origin.z + z
         if trip_road and -465<wx and wx< -26 and absf(wz-trip_center(wx))<4: continue
+        if wx>20 and wx<100 and wz> -148 and wz< -48: continue
         if SurfaceProfile.road_distance(wx, wz) < 8.0 or SurfaceProfile.paved(wx,wz):
             continue
         var size := rng.randf_range(0.3, 1.1)

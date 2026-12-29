@@ -169,12 +169,12 @@ void fragment() {
             if(nearest<.1 && mod(along,9.)<4.) ALBEDO=vec3(.99,.76,.18);
         }
     }
-    if(abs(coord.x+360.)<=93. && abs(coord.y)<3.15){
+    if(abs(coord.x+360.)>=14. && abs(coord.x+360.)<=93. && abs(coord.y)<3.15){
         road=1.;
         layer=0.;
         ALBEDO=pavement(vec2(coord.y,coord.x),detail,fade);
-        if((abs(coord.y)<.07 && (abs(coord.x+360.)<14. || mod(coord.x,8.)<4.)) || abs(abs(coord.y)-3.)<.08) ALBEDO=vec3(.86);
-        if(abs(abs(coord.x+360.)-12.)<.065) ALBEDO=vec3(.05);
+        if((abs(coord.y)<.07 && mod(coord.x,8.)<4.) || abs(abs(coord.y)-3.)<.08) ALBEDO=vec3(.86);
+        if(abs(abs(coord.x+360.)-14.2)<.065) ALBEDO=vec3(.05);
     }
     float puddle=0.;
     if(autumn_trip && coord.x < -26. && coord.x > -510.) {

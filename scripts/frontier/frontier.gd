@@ -232,8 +232,14 @@ func choose(action: String) -> void:
             rider.locked = false
     refresh = 0
 
+var wind_time:=0.
+var valley_breeze:=0.
+
 func _process(delta: float) -> void:
     super(delta)
+    if valley_sky and valley_breeze>0.:
+        wind_time+=delta*valley_breeze
+        valley_sky.set_shader_parameter("wind_time",wind_time)
     var d: Dictionary = career.data
     if following:
         for i in life.herd:
@@ -302,6 +308,9 @@ func valley_light(brightness:float,twilight:float) -> void:
         env.fog_density=.0015+.0011*twilight+.0006*cloud
     env.ambient_light_color=env.ambient_light_color.lerp(Color("#a2b9d1"),.17*brightness)
     sun.light_color=sun.light_color.lerp(Color("#ffbb79"),.38*twilight*(1.-cloud))
+    var breeze:=0. if not detailed else (.72+cloud*.86)
+    terrain.khangai.canopy.set_shader_parameter("breeze",breeze)
+    valley_breeze=breeze
     valley_sky.set_shader_parameter("zenith",top)
     valley_sky.set_shader_parameter("horizon",edge)
     valley_sky.set_shader_parameter("sunlight",sun.light_color)

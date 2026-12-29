@@ -6,6 +6,7 @@ uniform vec3 sunlight : source_color;
 uniform float daylight;
 uniform float overcast;
 uniform bool detailed;
+uniform float wind_time=0.;
 
 void sky(){
     float up=max(EYEDIR.y,0.);
@@ -17,7 +18,7 @@ void sky(){
     }
     if(detailed && up>.01){
         // Project onto a horizontal cloud layer; the terrain uses the same wind.
-        vec2 uv=EYEDIR.xz*(.047/max(.045,up))+TIME*vec2(.00072,.00024);
+        vec2 uv=EYEDIR.xz*(.047/max(.045,up))+wind_time*vec2(.00072,.00024);
         float vapor=texture(grain_map,uv).r*.72+texture(grain_map,uv*2.7).r*.28;
         float mask=smoothstep(.43,.68,vapor+.13*overcast)*smoothstep(.01,.14,up);
         vec3 shade=mix(vec3(.48,.58,.69),vec3(.24,.31,.40),overcast);

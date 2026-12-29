@@ -61,6 +61,30 @@ func _ready() -> void:
     for batch in lite.get_children(): budget+=batch.multimesh.instance_count
     check(budget<=38,"light terrain stays within scatter budget")
     for tile in [full,lite,repeat]: tile.free()
+    var wildlife=w.pasture.get_node("ValleyLife")
+    var water=wildlife.sound(false)
+    var chirp=wildlife.sound(true)
+    check(water.loop_end==36000 and water.data.size()==72000 and water.data.decode_s16(500)!=0,"looped river PCM")
+    check(chirp.loop_mode==AudioStreamWAV.LOOP_DISABLED and chirp.data.size()==12000 and chirp.data.decode_s16(3000)!=0,"one shot bird call")
+    var hour:float=w.sun_time
+    var parked_before:Vector3=v.position
+    v.position=wildlife.position
+    w.sun_time=.5
+    wildlife._process(.1)
+    var point_before:Vector3=wildlife.flock[0].position
+    wildlife._process(.2)
+    check(wildlife.visible and wildlife.flock[0].position!=point_before,"daylight flight")
+    w.sun_time=.9
+    wildlife._process(.1)
+    check(not wildlife.visible,"flock rests at night")
+    w.sun_time=hour
+    v.position=parked_before
+    var contained:=true
+    for step in 60:
+        w.pasture.forage(.5)
+        for horse in w.pasture.paddock:
+            if horse.position.z<=85 or horse.position.z>=97: contained=false
+    check(contained and w.pasture.paddock.size()==3,"horses remain in paddock")
     var street=w.get_node("District/SoumStreet")
     check(street.lights.size()==2 and w.get_node("District/Сургууль").get_child(0).shape.size.y>7,"school and street lighting")
     street.set_night(true)

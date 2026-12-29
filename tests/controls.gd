@@ -1042,6 +1042,9 @@ func ford_gallery() -> void:
     lens.position=suv.position+Vector3(4.7,1.46,9)
     lens.look_at(suv.position+Vector3(-2,.9,0))
     await capture("v100-river")
+    lens.position=suv.position+Vector3(9,2.,25)
+    lens.look_at(suv.position+Vector3(0,6,0))
+    await capture("v101-flight")
     if gallery:
         var center:Vector3=suv.position
         suv.position=center+Vector3(2.4,.25,0)

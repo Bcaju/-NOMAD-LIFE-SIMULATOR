@@ -162,11 +162,28 @@ func animal(root:Node3D,kind:String) -> void:
     rest_y.append(skull.position.y)
     grazing.append(root)
 
+var paddock:Dictionary={}
+var walking_horses:Dictionary={}
+var forage_time:=0.
+
+func forage(dt:float) -> void:
+    forage_time+=dt
+    walking_horses.clear()
+    for horse in paddock:
+        var origin:Vector2=paddock[horse]
+        var phase:=forage_time*.24+origin.x
+        var offset:=clampf(sin(phase)*2.,-1.,1.)
+        if absf(offset)<1.:
+            walking_horses[horse]=true
+            horse.rotation.y=PI if cos(phase)>0 else 0.
+        horse.position=w.ground(origin+Vector2(0,offset*1.75))
+
 var stray:Node3D
 var patrol:=0.
 
 func _process(dt:float) -> void:
     if stray:
+        if w.actor().position.distance_squared_to(Vector3(-419,0,91))<110.*110.: forage(dt)
         patrol+=dt*.22
         stray.position=w.ground(Vector2(62.8,-94+11*sin(patrol)))
         stray.rotation.y=PI if cos(patrol)>0 else 0.
@@ -207,14 +224,14 @@ func _process(dt:float) -> void:
     for i in grazing.size():
         var root:Node3D=grazing[i]
         if root==rider.horse or not root.visible or root.position.distance_squared_to(w.actor().position)>3600: continue
-        var moving:bool=(w.following and i<w.life.herd) or root==w.dog or root==w.wild or root==stray
+        var moving:bool=(w.following and i<w.life.herd) or root==w.dog or root==w.wild or root==stray or walking_horses.has(root)
         var t:float=w.life.clock+i*3.42
         heads[i].rotation.x=lerpf(heads[i].rotation.x,0.08 if moving else minf(0,sin(t*0.69))*1.06,0.23)
         var drink:=Vector2(root.position.x+120,root.position.z-220).length()<36
         var bend:=0.0 if moving else (1.0 if drink else maxf(0,-sin(t*0.69)))
         heads[i].position.y=lerpf(heads[i].position.y,rest_y[i]*(1.0-0.58*bend),minf(1,elapsed*4))
         if drink and not moving: heads[i].rotation.x=-0.93
-        if moving and root!=w.wild and root!=stray:
+        if moving and root!=w.wild and root!=stray and not paddock.has(root):
             var to:Vector3=w.actor().position-root.position
             if to.length_squared()>0.3: root.rotation.y=atan2(-to.x,-to.z)
         for k in 4: joints[i][k].rotation.x=sin(t*9)*(0.47 if k in [0,3] else -0.47) if moving else 0.0
@@ -360,6 +377,10 @@ func ford() -> void:
     animal(stray,"dog")
     var bank:=pivot(self,Vector3.ZERO)
     bank.name="IkhtamirFord"
+    var wildlife:=preload("res://scripts/steppe/valley_life.gd").new()
+    wildlife.name="ValleyLife"
+    add_child(wildlife)
+    wildlife.setup(w)
     for i in 4:
         var x:float=-284.0+i*1.6
         var ewe:=pivot(bank,w.ground(Vector2(x,w.terrain.trip_center(x)-8-i)))
@@ -378,6 +399,7 @@ func ford() -> void:
     f.finish(ger,"fordGer",170)
     for p in [Vector2(-413,91),Vector2(-419,94),Vector2(-425,89)]:
         var horse:=pivot(bank,w.ground(p))
+        paddock[horse]=p
         horse.rotation.y=sin(p.x)*PI
         animal(horse,"horse")
     for z in [85,97]:

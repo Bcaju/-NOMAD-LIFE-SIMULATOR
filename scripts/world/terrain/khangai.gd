@@ -5,7 +5,10 @@ const TYPES:=["Pines","Larches","Willows","Granite","Meadow"]
 const RANGE:=[285.,260.,135.,175.,62.]
 var meshes:Array[ArrayMesh]=[]
 
+var canopy:=ShaderMaterial.new()
+
 func _init() -> void:
+    canopy.shader=preload("res://assets/textures/terrain/canopy.gdshader")
     var mat:=StandardMaterial3D.new()
     mat.vertex_color_use_as_albedo=true
     mat.roughness=1.
@@ -143,6 +146,7 @@ func scatter(t,body:StaticBody3D,seed_value:int,light:bool) -> void:
         var node:=MultiMeshInstance3D.new()
         node.name=TYPES[k]
         node.multimesh=batch
+        if k<2 and not light: node.material_override=canopy
         node.visibility_range_end=RANGE[k]
         node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         body.add_child(node)

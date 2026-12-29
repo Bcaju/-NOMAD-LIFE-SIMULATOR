@@ -16,8 +16,37 @@ var SITES := {
     "Pass":Vector2(20,-3600), "Gobi":Vector2(20,3800), "Khangai":Vector2(150,-3100)}
 var data := {"savings":0,"fleet":1,"model":0,"debt":0,"food":0,"animals":[0,0,0,0],
     "business":false,"land":false,"camp":false,"trip":"","birth":-1,"fish":-1,
-    "hunt":-1,"paid":-1,"flat":false,"dirt":0.0,"graze":-1,"fed":-1}
+    "hunt":-1,"paid":-1,"flat":false,"dirt":0.0,"tyre_mud":0.0,"coat_snow":0.0,"graze":-1,"fed":-1}
 var priced_start:=false
+
+var rinse_time:=0.
+var parked_coats:Dictionary={}
+
+func select_vehicle(model:int) -> void:
+    if model==data.model or model<0 or model>=FLEET.size(): return
+    parked_coats[data.model]=Vector3(data.dirt,data.tyre_mud,data.coat_snow)
+    var coat:Vector3=parked_coats.get(model,Vector3.ZERO)
+    data.model=model
+    data.dirt=coat.x
+    data.tyre_mud=coat.y
+    data.coat_snow=coat.z
+    rinse_time=0.
+
+
+# Dirt is a percentage; snow and tyre coverage are fractions.
+func deposits(dt:float,speed:float,weather:int,muddy:bool,submerged:bool) -> void:
+    rinse_time=maxf(0.,rinse_time-dt)
+    var moving:=speed>2.
+    var rain:=weather==1
+    var snowing:=weather==3
+    var pickup:=clampf(speed*.6,2.,10.) if moving and muddy and not submerged else 0.
+    var wash:=2. if moving and submerged else (1.1 if rain else 0.)
+    data.dirt=clampf(data.dirt+dt*(pickup-wash),0.,100.)
+    var shed:=.28 if submerged else (.06 if rain else (.009 if moving else 0.))
+    data.tyre_mud=clampf(data.tyre_mud+dt*(pickup*.038-shed),0.,1.)
+    var buildup:=.043 if snowing and rinse_time<=0. else 0.
+    var melt:=.09 if rain else (.0 if snowing else .012)
+    data.coat_snow=clampf(data.coat_snow+dt*(buildup-melt-minf(.055,speed*.0018)),0.,1.)
 
 func cost(index:int) -> int:
     return 5000 if priced_start and index==0 else PRICE[index]
@@ -43,9 +72,20 @@ func place_homestead() -> void:
 
 func save(config: ConfigFile) -> void:
     config.set_value("frontier", "career", data.duplicate(true))
+    config.set_value("frontier","parked_coats",parked_coats.duplicate())
 
 func restore(config: ConfigFile) -> void:
+    parked_coats.clear()
+    var parked=config.get_value("frontier","parked_coats",{})
+    if parked is Dictionary:
+        for i in FLEET.size():
+            var coat=parked.get(i)
+            if coat is Vector3 and coat.is_finite():
+                parked_coats[i]=coat.clamp(Vector3.ZERO,Vector3(100,1,1))
     data.savings = 0
+    data.tyre_mud=0.
+    data.coat_snow=0.
+    rinse_time=0.
     var saved = config.get_value("frontier", "career", {})
     if not saved is Dictionary:
         return
@@ -55,6 +95,8 @@ func restore(config: ConfigFile) -> void:
                 if saved[key].size() != 4 or not saved[key].all(func(n): return n is int and n >= 0 and n <= 99):
                     continue
             data[key] = saved[key]
+    data.tyre_mud=clampf(data.tyre_mud,0.,1.)
+    data.coat_snow=clampf(data.coat_snow,0.,1.)
     data.model = clampi(data.model, 0, FLEET.size()-1)
     data.savings = clampi(data.savings,0,100000000)
     data.debt = clampi(data.debt, 0, 22000)
@@ -117,7 +159,7 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
             if not pay(cost(model)):
                 return "Need ₮%d" % cost(model)
             data.fleet |= 1 << model
-        data.model = model
+        select_vehicle(model)
         apply_car()
         return action
     if action in SPECIES:
@@ -146,11 +188,13 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
         "Build ger","Move ger":
             if not data.land: return "Buy plot first"
             data.camp = action == "Build ger"
-        "Shop":
+        "Shop","FoodPack":
             var hour := fposmod(life.clock/240.0+0.35,1.0)*24
             if priced_start and (hour<8 or hour>=21): return "Дэлгүүр • 08:00–21:00"
-            if data.food >= 50 or not pay(500): return "Full or need ₮500"
-            data.food += 1
+            var count:=3 if action=="FoodPack" else 1
+            if data.food+count>50: return "Хүнсний багтаамж хүрэлцэхгүй"
+            if not pay(500*count): return "₮%d хэрэгтэй"%(500*count)
+            data.food += count
         "Cook":
             if not data.food: return "Need food"
             data.food -= 1
@@ -193,8 +237,13 @@ func perform(action: String, pos: Vector2, speed: float, walking: bool) -> Strin
             if car is VehicleBody3D: car.transmission.service()
             apply_car()
         "Wash":
+            if data.dirt<.5 and data.tyre_mud<.005 and data.coat_snow<.005: return "Машин цэвэр байна"
             if not pay(200): return "Need ₮200"
             data.dirt = 0.0
+            data.tyre_mud=0.
+            data.coat_snow=0.
+            rinse_time=5.
+            return "Машин угаалаа • −₮200"
         _: return "Unknown action"
     return action + " • OK"
 

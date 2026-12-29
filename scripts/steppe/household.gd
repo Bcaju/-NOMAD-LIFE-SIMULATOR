@@ -5,9 +5,9 @@ const AUTO := "user://steppe_auto.cfg"
 var auto_path:=AUTO
 const EVENTS := ["Tsagaan Sar","Flood","Clear","Naadam","Drought","Fire","Clear","Flood","Clear","Dzud","Blizzard","Clear"]
 const COST := {"Winter pen":1800,"Fence":600,"Barn":1200,"House":3000,"Garage+":2500,"Solar":1600,"Chair":300,"Bankhar":800,"Deel":500,"Boots":300,"Hat":200}
-const SAT_DEFAULTS:={"kit":false,"mount":0,"sat_model":-1,"until":0,"switched":false,"auto_power":100.0}
+const SAT_DEFAULTS:={"kit":false,"mount":0,"sat_model":-1,"until":0,"switched":false}
 const DOG_NAMES := ["Банхар","Асар","Хүдэр","Галтар","Шарик"]
-const ESTATE := {"winter_feed":-1,"spring":-1,"lamb":-1,"station_day":-1,"freight_day":-1,"covered":false,"dog_name":0,"dog_meal":-1,"lamp":false}
+const ESTATE := {"auto_power":100.0,"oil_stock":1,"repair_stock":1,"winter_feed":-1,"spring":-1,"lamb":-1,"station_day":-1,"freight_day":-1,"covered":false,"dog_name":0,"dog_meal":-1,"lamp":false}
 var s := {"hunger":100.0,"water":100.0,"warmth":100.0,"wood":2,"hay":2,
     "milk":0,"wool":0,"female":false,"plate":2026,"lc_grade":0,"lc_cabin":0,"paint":0,"trailer":false,
     "heat":0.0,"milk_day":-1,"wool_day":-1,"work_day":-1,"daily":-1,"badge":0,
@@ -96,6 +96,8 @@ func restore(config: ConfigFile) -> void:
             if value is bool: s[key] = value
             elif value is int: s[key] = clampi(value,-1,100000000)
             elif is_finite(value): s[key] = clampf(value,0,100)
+    s.oil_stock=clampi(s.oil_stock,0,3)
+    s.repair_stock=clampi(s.repair_stock,0,3)
     if not s.kit: s.merge(SAT_DEFAULTS,true)
     if s.mount not in [0,1,2] or (s.mount==1 and (s.sat_model not in [0,1,2,3,4,6] or not (career.data.fleet & (1<<s.sat_model)))):
         s.mount=0
@@ -208,10 +210,33 @@ func in_workshop() -> bool:
 func act(key: String) -> String:
     var rider = world.rider
     var v = world.vehicle
+    if key in ["Oil","Field repair","Buy oil","Buy kit"]:
+        if rider.walking or v.linear_velocity.length()>.1 or v.motor.running or not v.parking_brake:
+            return "Зогсоод гар тоормос татаж, мотороо унтраа"
+        if key in ["Buy oil","Buy kit"]:
+            if not near("Garage"): return "Сумын гараашаас авна уу"
+            var item:="oil_stock" if key=="Buy oil" else "repair_stock"
+            var price:=350 if key=="Buy oil" else 600
+            if s[item]>=3: return "Дээд хэмжээ 3 ширхэг"
+            if not career.pay(price): return "₮%d хэрэгтэй"%price
+            s[item]+=1
+            return "Авлаа • %d/3 • −₮%d"%[s[item],price]
+        if v.condition.temperature>98.: return "Мотор хөрөхийг хүлээнэ үү"
+        if key=="Oil":
+            if v.condition.oil()>=99.: return "Тос солих шаардлагагүй"
+            if s.oil_stock<=0: return "Тос дууссан"
+            s.oil_stock-=1
+            v.condition.change_oil()
+            return "Тос солилоо • 100%"
+        if v.condition.health>=65.: return "Түр засвар шаардлагагүй"
+        if s.repair_stock<=0: return "Засварын иж бүрдэл дууссан"
+        s.repair_stock-=1
+        v.condition.health=minf(65.,v.condition.health+35.)
+        return "Түр засвар • Мотор %d%%"%v.condition.health
     if key=="Workshop":
         if not in_workshop(): return "Хувийн гараашдаа машинаа оруулна уу"
         if v.motor.running or world.actor_speed()>0.5: return "Зогсоод хөдөлгүүрээ унтраана уу"
-        if v.condition.health>=100 and not career.data.flat and v.transmission.spare and s.wear<=0 and v.transmission.damage<=0 and v.transmission.wear<=0 and is_equal_approx(v.transmission.pressure,2.2):
+        if v.condition.oil()>=99. and v.condition.health>=100 and not career.data.flat and v.transmission.spare and s.wear<=0 and v.transmission.damage<=0 and v.transmission.wear<=0 and is_equal_approx(v.transmission.pressure,2.2):
             return "Засвар шаардлагагүй"
         if not career.pay(500): return "₮500 хэрэгтэй"
         v.condition.repair()

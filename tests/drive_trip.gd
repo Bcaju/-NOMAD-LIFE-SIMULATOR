@@ -25,8 +25,33 @@ func _ready() -> void:
     v.transmission.switch(v,true)
     v.motor.start_engine()
     v.transmission.select_range(v,"D")
+    var touched:=0
+    var partial:=false
+    var muddy:=false
+    var checked_dust:=false
     for frame in 9000:
         await get_tree().physics_frame
+        var mask:int=w.effects.wet_mask
+        touched|=mask
+        if mask!=0 and mask!=15: partial=true
+        if w.effects.rut_mask!=0: muddy=true
+        if not checked_dust and v.position.x< -85 and v.position.x> -220 and v.rear_left.is_in_contact() and v.rear_right.is_in_contact() and v.linear_velocity.length()>5 and not w.terrain.SurfaceProfile.paved(v.position.x,v.position.z) and absf(v.position.z-w.terrain.trip_center(v.position.x))<2:
+            var previous_wet:float=v.road_wet
+            var previous_ice:float=v.road_ice
+            v.road_wet=0.
+            v.road_ice=1.
+            w.effects.update(w,true)
+            check(not w.effects.plumes[0].emitting and not w.effects.plumes[1].emitting,"ice suppresses dust")
+            v.road_ice=0.
+            w.effects.update(w,true)
+            var clouds=w.effects.plumes
+            check(clouds[0].emitting and clouds[1].emitting and clouds[0].global_position.distance_to(clouds[1].global_position)>1.,"dust from separate rear contacts")
+            v.road_wet=.8
+            w.effects.update(w,true)
+            check(not clouds[0].emitting and not clouds[1].emitting,"wet track suppresses dust")
+            v.road_wet=previous_wet
+            v.road_ice=previous_ice
+            checked_dust=true
         var offset:Vector2=w.map.destination-r.position()
         if r.stage==r.Stage.EAST and r.position().x> -315:
             var ahead:float=minf(-26,r.position().x-12)
@@ -45,6 +70,10 @@ func _ready() -> void:
             v.motor.start_engine()
             v.transmission.select_range(v,"D")
         if r.stage==r.Stage.DONE: break
+    check(touched==15 and partial,"individual wheels enter and leave water")
+    check(w.effects.wet_mask==0 and not w.terrain.ford_water.get_shader_parameter("active_wake"),"wake stops on shore")
+    check(checked_dust,"tested dry and wet road")
+    check(muddy,"wet approach throws mud")
     print("Trip distance ",r.driven," m")
     check(r.stage==r.Stage.DONE,"LC80 drives to camp using pedals and steering")
     check(r.driven>480 and r.driven<650,"LC80 trip within expected distance")

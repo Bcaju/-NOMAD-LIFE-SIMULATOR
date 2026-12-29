@@ -48,17 +48,22 @@ func _physics_process(dt:float) -> void:
     var state = world.household.s
     var speed:float = car.linear_velocity.length()
     car.sinkage=0.0 if remaining>0 else (1.0 if state.stuck else bog)
-    var soft:bool = car.surface_name=="MUD" or (car.road_snow>0.65 and car.surface_name in ["GRASS","SAND","ROCK"])
+    var soil:float=maxf(car.softness.z,car.softness.w)
+    if car.drive_mode!=0: soil=maxf(soil,maxf(car.softness.x,car.softness.y))
+    var soft:=soil>.25
     if remaining <= 0:
         var slip:float = car.ground_slip(speed).y
-        var spinning:bool = allowed() and not state.stuck and speed<1.5 and car.brake<1 and car.motor.throttle>0.65 and absf(car.engine_force)>500 and (slip>1 or absf(car.engine_force)>car.mass*1.8)
-        update_bog(dt,soft,spinning,car.drive_mode==2 or car.transmission.locked or car.transmission.pressure<=1.8)
+        var spinning:bool = allowed() and not state.stuck and speed<1.5 and car.brake<1 and car.motor.throttle>0.65 and absf(car.engine_force)>500 and (slip>1 or car.wheelspin>.12)
+        var digging:=dt*soil if spinning and soft else dt
+        if soft and not spinning and speed<.25: digging*=.08
+        if spinning and car.drive_mode==1: digging*=.72
+        update_bog(digging,soft,spinning,car.drive_mode==2 or car.transmission.locked or car.transmission.pressure<=1.8)
         if bog>=1:
             state.stuck=true
             bog=0
         return
     var span:Vector3 = anchor-car.global_position
-    if not allowed() or model!=world.career.data.model or car.parking_brake or span.length()>13 or span.length()<4 or speed>4:
+    if not allowed() or model!=world.career.data.model or car.parking_brake or (car.transmission.automatic and car.transmission.selector=="P") or span.length()>13 or span.length()<4 or speed>4:
         cancel()
         return
     remaining-=dt
@@ -73,7 +78,9 @@ func _physics_process(dt:float) -> void:
     if car.brake>1: return
     var direction := span.normalized()
     var pace:float = car.linear_velocity.dot(direction)
-    car.apply_central_force(direction*car.mass*clampf((1.8-pace)*5,0,8))
+    # Compensate gravity along the cable, without exceeding rated pull.
+    var grade:=direction.y*float(ProjectSettings.get_setting("physics/3d/default_gravity"))
+    car.apply_central_force(direction*car.mass*clampf((1.8-pace)*5+grade,0,8))
     if (car.global_position-origin).dot(direction)>1.2:
         state.stuck=false
         bog=0

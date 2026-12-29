@@ -1,6 +1,7 @@
 extends Node3D
 
 var w
+var street:=preload("res://scripts/realism/soum_street.gd").new()
 var people: Array[Node3D] = []
 var lamps: Array[OmniLight3D] = []
 var phase := 0.0
@@ -10,6 +11,8 @@ const JADE := Color("#20837c")
 
 func setup(scene) -> void:
     w=scene
+    add_child(street)
+    street.build(w)
     center=w.ground(Vector2(20,-85))
     var arch:Vector3 = w.ground(w.career.SITES.Wash)
     for s in [-1,1]:
@@ -48,7 +51,7 @@ func setup(scene) -> void:
             person.add_child(hip)
             w.block(hip,Vector3.DOWN*0.39,Vector3(0.193,0.78,0.227),STEEL)
     for i in 3:
-        var base:Vector3=w.ground(Vector2(54,-101+i*18))
+        var base:Vector3=w.ground(Vector2(54,[-104,-85,-65][i]))
         for j in 3:
             var ger := MeshInstance3D.new()
             var mesh := CylinderMesh.new()
@@ -63,6 +66,8 @@ func setup(scene) -> void:
             add_child(ger)
         w.block(self,base+Vector3(-4.28,0.92,0),Vector3(0.23,1.84,1.31),Color.CHOCOLATE)
         for s in [-1,1]:
+            # The two former fence lines at -76 and -72 straddle the new link.
+            if absf(base.z+s*7+76)<5: continue
             for y in [0.48,1.06]:
                 w.block(self,base+Vector3(0,y,s*7),Vector3(15,0.14,0.14),Color.SADDLE_BROWN)
             for x in range(-7,8,3):
@@ -76,6 +81,45 @@ func setup(scene) -> void:
                 w.block(bot,Vector3(s*0.86,0.32,end*1.28),Vector3(0.27,0.57,0.55),Color.BLACK)
                 w.block(bot,Vector3(s*0.61,0.65,end*2.02),Vector3(0.35,0.16,0.05),Color.RED if end<0 else Color.IVORY)
 
+    if w.terrain.trip_road:
+        for x in [52,60]:
+            var car:=StaticBody3D.new()
+            car.name="Parked%d"%x
+            add_child(car)
+            car.position=w.ground(Vector2(x,-115.7))
+            car.rotation.y=PI/2 if x==52 else -PI/2
+            var hull:=CollisionShape3D.new()
+            hull.shape=BoxShape3D.new()
+            car.add_child(hull)
+            var f=preload("res://scripts/steppe/forms.gd").new()
+            var shell:=preload("res://scripts/vehicles/coach.gd").new()
+            shell.name="ParkedShell"
+            shell.process_mode=Node.PROCESS_MODE_DISABLED
+            shell.position.y=.47
+            car.add_child(shell)
+            shell.assemble(null,0 if x==52 else 6,null)
+            shell.shader.set_shader_parameter("paint",Color("#646948") if x==52 else Color("#194079"))
+            for part in shell.find_children("*","MeshInstance3D",true,false):
+                part.visibility_range_end=115
+            hull.shape.size=Vector3(2.1,2.04,4.3 if x==52 else 4.9)
+            hull.position.y=1.07
+            for side in [-1,1]:
+                for axle in [-1,1]:
+                    var hub:=Vector3(.94*side,.425,1.35*axle)
+                    for ring in [[.84,.29,0.,Color("#202122")],[.49,.04,.15,Color.SILVER],[.22,.05,.18,STEEL]]:
+                        f.part("tube",hub+Vector3.RIGHT*side*ring[2],Vector3(ring[0],ring[1],ring[0]),ring[3],Vector3(0,0,PI/2))
+            f.finish(car,car.name,115)
+            var pad:=Vector3(0,.019,0)
+            f.box(pad,Vector3(5.75,.032,8),Color("#a48765"))
+            for side in [-1,1]:
+                f.box(pad+Vector3(side,.02,0),Vector3(.33,.01,8),Color("#917557"))
+            var rng:=RandomNumberGenerator.new()
+            rng.seed=x
+            for i in 86:
+                var stone:=pad+Vector3(rng.randf_range(-2.8,2.8),.023,rng.randf_range(-3.95,3.95))
+                f.box(stone,Vector3(.07,.019,.11)*rng.randf_range(.5,1.6),Color("#c2ab8c") if i%2 else Color("#806950"))
+            f.finish(car,"Gravel%d"%x,180)
+
 func civic_building(title: String, location: Vector2, trim: Color, bays: int) -> void:
     var building := StaticBody3D.new()
     building.name = title
@@ -83,6 +127,7 @@ func civic_building(title: String, location: Vector2, trim: Color, bays: int) ->
     building.position = w.ground(location)
     var width := bays * 2.0
     var size := Vector3(width, 4, 7)
+    var windows=preload("res://scripts/steppe/forms.gd").new()
     var facade=preload("res://scripts/steppe/forms.gd").new()
     facade.box(Vector3.UP*2,size,Color("#e2d7bb"))
     facade.box(Vector3.UP*0.25,Vector3(width+0.08,0.5,7.08),STEEL)
@@ -99,6 +144,8 @@ func civic_building(title: String, location: Vector2, trim: Color, bays: int) ->
         if bay == 0:
             facade.box(Vector3(x,1.1,3.53),Vector3(1.25,2.2,0.12),trim)
         else:
+            if bay%2==1:
+                windows.box(Vector3(x,1.95,3.596),Vector3(1.39,1.19,.01),Color.WHITE)
             facade.box(Vector3(x,1.95,3.53),Vector3(1.45,1.25,0.12),Color("#536d79"))
             facade.box(Vector3(x,1.95,3.61),Vector3(0.055,1.29,0.06),Color.WHITE)
             facade.box(Vector3(x,2.24,3.61),Vector3(1.47,0.055,0.06),Color.WHITE)
@@ -121,6 +168,23 @@ func civic_building(title: String, location: Vector2, trim: Color, bays: int) ->
     else:
         for column in bays:
             facade.box(Vector3(column*2-width/2+0.1,1.65,3.69),Vector3(0.17,3.3,0.25),trim)
+    if title=="Сургууль":
+        facade.box(Vector3(0,5.88,0),Vector3(width,3.1,7),Color("#edcc9a"))
+        for bay in bays:
+            var win:=Vector3(2.*bay-width/2+1,5.91,3.55)
+            facade.box(win,Vector3(1.6,1.8,.14),Color.WHITE)
+            for side in [-1,1]:
+                facade.box(win+Vector3(side*.355,0,.09),Vector3(.62,1.57,.07),Color("#436582"))
+        facade.box(Vector3(0,7.53,0),Vector3(width+.5,.24,7.6),trim)
+        shell.size.y=7.5
+        collision.position.y=3.75
+    elif title=="Эмнэлэг":
+        for side in [-1,1]:
+            facade.part("box",Vector3(0,4.97,side*1.9),Vector3(width+.75,.22,4.1),trim,Vector3(side*.28,0,0))
+        facade.box(Vector3(0,4.81,0),Vector3(width,.76,2.35),trim)
+    var panes:=windows.finish(self,"panes",145)
+    panes.position=building.position
+    panes.material_override=w.terrain.window_glass
     facade.finish(building,"facade",210)
     var sign := Label3D.new()
     sign.text = title
@@ -134,6 +198,7 @@ func _process(dt:float) -> void:
     if w==null: return
     visible=w.actor().position.distance_squared_to(center)<220*220
     if not visible: return
+    street.set_night(w.get_node("World/Sun").light_energy<.32)
     phase+=dt
     for i in people.size():
         var a:=phase*0.21+i*1.74
@@ -141,5 +206,10 @@ func _process(dt:float) -> void:
         person.visible=i<Settings.values.pedestrian_count
         person.position=center+Vector3(16 if i%2 else 7,0,10*sin(a))
         person.rotation.y=PI if cos(a)<0 else 0.0
+        if w.terrain.trip_road and i<2:
+            var t:=phase*.13+i*PI
+            person.position=w.ground(Vector2(70+11*sin(t),-129.4-i*1.2))
+            person.rotation.y=PI/2 if cos(t)>0 else -PI/2
+            a=t
         for j in 2: person.get_child(j+2).rotation.x=sin(phase*6+j*PI)*0.46*cos(a)
         lamps[i].visible=not Settings.values.performance_mode and w.get_node("World/Sun").light_energy<0.32

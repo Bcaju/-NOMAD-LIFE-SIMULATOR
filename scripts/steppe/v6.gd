@@ -25,11 +25,13 @@ var enemy_day := -1
 var language := "mn"
 const Labels = preload("res://scripts/steppe/labels.gd")
 var tow_target := -1
+var rope = preload("res://scripts/vehicles/tow_rope.gd").new()
 var flood := Node3D.new()
 var previous_event := ""
 
 func _ready() -> void:
     super()
+    add_child(rope)
     language = str(Settings.values.get("language","mn"))
     household = preload("res://scripts/steppe/household.gd").new(self)
     garage.setup(self)
@@ -267,18 +269,7 @@ func choose(action: String) -> void:
             var tabs: TabContainer = menu.get_child(0).get_child(1)
             tabs.current_tab = 1 if action=="Listings" else 3
         "Tow":
-            if rider.walking or actor_speed() > 0.5 or household.s.trailer:
-                tell("Stop beside car • detach trailer")
-                return
-            if tow_target >= 0:
-                tow_target = -1
-                tell("Released")
-            else:
-                for i in traffic.size():
-                    if traffic[i].visible and vehicle.position.distance_to(traffic[i].position)<10:
-                        tow_target = i
-                        break
-                tell("Towing" if tow_target >= 0 else "Move within 10 m")
+            rope.toggle()
         _: tell(household.act(action))
 
 func update_flock(dt: float) -> void:
@@ -335,14 +326,7 @@ func _process(delta: float) -> void:
     for i in sheep.size():
         var target:=0.58 if i==household.s.lamb else 1.0
         if not is_equal_approx(sheep[i].scale.x,target): sheep[i].scale=Vector3.ONE*target
-    if tow_target >= 0:
-        if not traffic[tow_target].visible or household.s.trailer or career.data.model==5: tow_target = -1
-        else:
-            var towed: Node3D = traffic[tow_target]
-            var back: Vector3 = vehicle.position-vehicle.basis.z*5.4
-            towed.position = ground(Vector2(back.x,back.z))
-            towed.rotation.y = vehicle.rotation.y
-            $UAZ.drive_power *= 0.58
+    if tow_target >= 0 and not rope.rescue: vehicle.drive_power *= 0.58
     household.sync_fittings()
     garage.update(delta,household.s)
     porch.visible = household.s.lamp and household.s.power>0

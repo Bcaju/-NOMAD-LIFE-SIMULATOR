@@ -26,10 +26,63 @@ var grass_material := ShaderMaterial.new()
 var shared_rock := SphereMesh.new()
 var shared_blade := PrismMesh.new()
 
+var tuft:ArrayMesh
+var khangai:RefCounted
+
+# One shared, double-sided fan of tapered blades for all valley chunks.
+func make_tuft() -> ArrayMesh:
+    var st:=SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for i in 12:
+        var a:=i*2.39996
+        var outwards:=Vector3(cos(a),0,sin(a))
+        var root:=outwards*(.035+.024*i)
+        var width:=Vector3(-outwards.z,0,outwards.x)*.032
+        st.set_uv(Vector2(0,1))
+        st.add_vertex(root-width-Vector3.UP*.065)
+        st.add_vertex(root+width-Vector3.UP*.065)
+        st.set_uv(Vector2(0,0))
+        st.add_vertex(root+outwards*.14+Vector3.UP*(.23+.12*cos(3.*a)))
+    st.generate_normals()
+    var mat:=ShaderMaterial.new()
+    var shader:=Shader.new()
+    shader.code="""shader_type spatial;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+varying float warmth;
+void vertex(){
+    vec2 p=MODEL_MATRIX[3].xz;
+    warmth=.5+.5*sin(dot(p,vec2(.42,.27)));
+    float gust=sin(TIME*1.65+dot(p,vec2(.18,.32)));
+    VERTEX.x+=max(VERTEX.y,0.)*(.15+.24*gust);
+    NORMAL=vec3(0.,1.,0.);
+}
+void fragment(){
+    vec3 tip=mix(vec3(.29,.43,.105),vec3(.62,.54,.22),warmth);
+    ALBEDO=mix(tip,vec3(.075,.119,.032),UV.y);
+}"""
+    mat.shader=shader
+    st.set_material(mat)
+    return st.commit()
+
+# Leave the track, crossing, service yard and lake shores at their original grades.
+func valley_rise(x:float,z:float) -> float:
+    if x< -820 or x> -40 or absf(z)>500: return 0.
+    var lateral:=absf(z-trip_center(x))
+    var mask:=smoothstep(46.,175.,lateral)*(1.-smoothstep(330.,500.,absf(z)))
+    mask*=smoothstep(40.,155.,-x)*(1.-smoothstep(570.,820.,-x))
+    mask*=smoothstep(22.,86.,absf(x+360.-12.*sin(z*.015)))
+    mask*=smoothstep(48.,100.,Vector2(x+120,z-220).length())
+    if mask<=0.: return 0.
+    var fold:=hills.get_noise_2d(x*.75,z*.52)
+    var crest:=1.-absf(mountains.get_noise_2d(x*1.7+fold*55.,z*2.))
+    return mask*(19.+36.*crest*crest+fold*12.)
+
 var ford_water:ShaderMaterial
 var trip_road:=false
 func _ready() -> void:
     trip_road=get_tree().get_meta("showroom_launch",{}).get("kind","")=="ikhtamir"
+    if trip_road: tuft=make_tuft()
+    if trip_road: khangai=preload("res://scripts/world/terrain/khangai.gd").new()
     SurfaceProfile.Roads.build()
     # Cache the grade at both ends. A shared junction has one elevation.
     for edge in SurfaceProfile.Roads.links:
@@ -149,15 +202,20 @@ func base_height(x: float, z: float) -> float:
         + hills.get_noise_2d(center, z) * 4.0
     )
 
-    var height := lerpf(road_height, natural_height(x, z), smoothstep(4.0, 55.0, distance))
-    var bridge := maxf(absf(x + 360) - 14, absf(z) - 3.5)
+    var rise:=valley_rise(x,z) if trip_road else 0.
+    var height := lerpf(road_height, natural_height(x, z)+rise, smoothstep(4.0, 55.0, distance))
     var lake_distance := Vector2(x + 120.0, z - 220.0).length()
     height = lerpf(-4.0, height, smoothstep(22.0, 48.0, lake_distance))
     if z >= -400.0 and z <= 400.0:
         var river_x := -360.0 + 12.0 * sin(z * 0.015)
         var bed := lerpf(-4.15,-5.0,smoothstep(4,16,absf(z-90)))
         height = lerpf(bed, height, smoothstep(4.0, 18.0, absf(x - river_x)))
-    height = lerpf(-2.49, height, smoothstep(0, 10, bridge))
+    # Grade the embankments too. A short blend here used to leave a cliff at each end.
+    var approach:=maxf(0.,absf(x+360.)-18.)
+    if approach<155. and absf(z)<31.:
+        var weight:=(1.-smoothstep(5.,31.,absf(z)))*(1.-smoothstep(75.,155.,approach))
+        var roadbed:=-2.49-.082*approach*smoothstep(0.,24.,approach)
+        height=lerpf(height,roadbed,weight)
     height += 135.0 * smoothstep(2650.0, 3600.0, -z) * (1.0 - smoothstep(3700.0, 4750.0, -z))
     # A winding seasonal wash east of the northern pass, clear of the road.
     if z < -3150 and z > -3980 and x > 85 and x < 360:
@@ -166,6 +224,7 @@ func base_height(x: float, z: float) -> float:
         height-=5.8*banks*smoothstep(3150,3250,-z)*(1.0-smoothstep(3880,3980,-z))
     # A level service yard, eased into the hills outside the marked bays.
     var edge := maxf(absf(x-20)-20,maxf(-z-116,z+56))
+    edge=minf(edge,maxf(maxf(22-x,x-100),maxf(-z-148,z+48)))
     if edge < 25:
         var grade := mountains.get_noise_2d(20,-80)*35.0 + hills.get_noise_2d(20,-80)*4.0
         height = lerpf(grade,height,smoothstep(0,25,edge))
@@ -193,6 +252,7 @@ func base_height(x: float, z: float) -> float:
         if x > -240:
             var start:=mountains.get_noise_2d(20,-80)*35.+hills.get_noise_2d(20,-80)*4.
             grade=lerpf(start,grade,smoothstep(26,240,-x))
+        grade+=trail_relief(x,z-track)
         height=lerpf(height,grade,blend*(1-smoothstep(10,32,absf(z-track))))
     return SurfaceProfile.Geo.height(x,z,height)
 
@@ -255,6 +315,8 @@ func update_chunks(pos: Vector3) -> void:
 
             var ring := maxi(absi(x - center.x), absi(z - center.y))
             var resolution := RESOLUTION if ring <= 1 else (5 if quality <= 1 else 25)
+            # Keep the two banks of the z=100 mesh seam at the same sample spacing.
+            if key.x==96 and (key.y in [99,100] or (trip_road and key.y==101)): resolution=RESOLUTION
             if not chunks.has(key):
                 chunks[key] = create_chunk(key, resolution)
             var body: StaticBody3D = chunks[key]
@@ -306,6 +368,8 @@ func create_chunk(key: Vector2i, resolution: int) -> StaticBody3D:
 
     add_child(body)
     add_wayposts(body,key)
+    preload("res://scripts/world/terrain/roadside.gd").build(self,body,key)
+    if trip_road: khangai.scatter(self,body,key.x*1009+key.y,Settings.values.performance_mode or OS.has_feature("mobile"))
     if trip_road or not Settings.values.performance_mode: add_river(body,key-Vector2i(95,95))
     if not Settings.values.performance_mode: decorate_chunk(body, key)
 
@@ -329,7 +393,9 @@ func build_mesh(key: Vector2i, resolution: int) -> ArrayMesh:
 
             var height := terrain_height(wx, wz)
             # Match fine-grid edges to coarse-grid interpolation to avoid LOD cracks.
-            if resolution == RESOLUTION and (x == 0 or x == resolution or z == 0 or z == resolution):
+            var ford_edge:=trip_road and key.x==96 and is_equal_approx(wz,100.) and absf(wx+348.)<16.
+            var deck_edge:=key.x==96 and is_zero_approx(wz) and wx> -400. and wx< -300.
+            if not ford_edge and not deck_edge and resolution == RESOLUTION and (x == 0 or x == resolution or z == 0 or z == resolution):
                 var along := lz if x == 0 or x == resolution else lx
                 var lo := floorf(along / 20.0) * 20.0
                 var hi := minf(lo + 20.0, CHUNK_SIZE)
@@ -339,6 +405,11 @@ func build_mesh(key: Vector2i, resolution: int) -> ArrayMesh:
                 else:
                     height = lerpf(terrain_height(origin_x + lo, wz), terrain_height(origin_x + hi, wz), t)
 
+            # The road query returns deck level for spawning. The mesh under
+            # the separate bridge collider follows the channel instead.
+            if absf(wz)<31. and absf(wx+360.)<22.:
+                var bank:=absf(wx+360.-12.*sin(wz*.015))
+                height=lerpf(height,-5.,(1.-smoothstep(5.,10.,bank))*(1.-smoothstep(22.,31.,absf(wz))))
             var normal := Vector3(
                 terrain_height(wx - 0.5, wz)
                 - terrain_height(wx + 0.5, wz),
@@ -386,6 +457,7 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
         var wx := origin.x + x
         var wz := origin.z + z
         if trip_road and -465<wx and wx< -26 and absf(wz-trip_center(wx))<4: continue
+        if wx>20 and wx<100 and wz> -148 and wz< -48: continue
         if SurfaceProfile.road_distance(wx, wz) < 8.0 or SurfaceProfile.paved(wx,wz):
             continue
         var size := rng.randf_range(0.3, 1.1)
@@ -400,14 +472,40 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
     body.add_child(scatter)
     var grass := MultiMesh.new()
     grass.transform_format = MultiMesh.TRANSFORM_3D
-    grass.mesh=shared_blade
+    grass.mesh=tuft if trip_road else shared_blade
     var plants: Array[Transform3D] = []
-    for i in range(12 if OS.has_feature("mobile") or Settings.values.performance_mode else [36,74,135,216][Settings.values.quality]):
+    var samples:int=12 if OS.has_feature("mobile") else [36,74,135,216][Settings.values.quality]
+    if trip_road: samples=64 if OS.has_feature("mobile") else samples*2
+    for i in range(samples):
         var x := rng.randf_range(4.0, 96.0)
         var z := rng.randf_range(4.0, 96.0)
+        if trip_road:
+            if absf(origin.x+x+360.-12.*sin((origin.z+z)*.015))<7: continue
+            if Vector2(origin.x+x+120,origin.z+z-220).length()<28: continue
         if surface_at(origin.x + x, origin.z + z) != 1:
             continue
-        plants.append(Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*rng.randf_range(0.7,1.45)), Vector3(x, terrain_height(origin.x + x, origin.z + z) + 0.12, z)))
+        plants.append(Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*rng.randf_range(0.7,1.45)), Vector3(x, terrain_height(origin.x + x, origin.z + z) + (0.0 if trip_road else 0.12), z)))
+    # Sparse verge bands share the same draw call as open pasture.
+    if trip_road and origin.x>=-500 and origin.x<0 and absf(origin.z)<=200:
+        var spacing:=3 if OS.has_feature("mobile") else 1
+        for i in range(0,100,spacing):
+            var x:=i+rng.randf_range(.1,.9)
+            var wx:=origin.x+x
+            if wx< -450 or wx> -37: continue
+            for side in [-1.,1.]:
+                var wz:float=trip_center(wx)+side*rng.randf_range(2.15,4.7)
+                if wz<origin.z or wz>=origin.z+100: continue
+                if absf(wx+360.-12.*sin(wz*.015))<9 or SurfaceProfile.paved(wx,wz): continue
+                var basis:=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*rng.randf_range(.8,1.5))
+                plants.append(Transform3D(basis,Vector3(x,terrain_height(wx,wz),wz-origin.z)))
+                if not OS.has_feature("mobile") and not Settings.values.performance_mode:
+                    # Wind-swept clumps on the outer edge, never towards the wheel track.
+                    for j in 2:
+                        var dz:float=side*(.23+.29*j)
+                        if wz+dz<origin.z or wz+dz>=origin.z+100 or SurfaceProfile.paved(wx,wz+dz): continue
+                        if absf(wx+360.-12.*sin((wz+dz)*.015))<9: continue
+                        var tuft_pos:=Vector3(x,terrain_height(wx,wz+dz),wz+dz-origin.z)
+                        plants.append(Transform3D(basis.rotated(Vector3.UP,2.4+j).scaled(Vector3.ONE*(.68+j*.21)),tuft_pos))
     grass.instance_count = plants.size()
     for i in range(plants.size()):
         grass.set_instance_transform(i, plants[i])
@@ -471,26 +569,48 @@ func build_atlas_index() -> void:
             if not sites_by_chunk.has(key): sites_by_chunk[key]=[]
             sites_by_chunk[key].append([region,place[0],p])
 
+# Broad rolls sampled by the same 4 m grid for visuals and collision.
+func trail_relief(x:float,side:float) -> float:
+    var weight:=smoothstep(40.,64.,-x)*(1.-smoothstep(308.,326.,-x))*(1.-smoothstep(3.,9.,absf(side)))
+    if weight==0.: return 0.
+    return weight*(.077*sin(.36*x+.21*side)+.043*sin(.61*x-.27*side))
+
+# Keep the wet patches aligned with steppe.gdshader.
+func rut_water(x:float,z:float) -> float:
+    if not trip_road or x<=-457 or x>=-26: return 0.
+    var side:=z-trip_center(x)
+    var gap:=absf(absf(side)-.81+.08*sin(.57*x))
+    if gap>=.44 or SurfaceProfile.paved(x,z): return 0.
+    return (1.-smoothstep(.08,.44,gap))*smoothstep(.16,.62,sin(x*.39+signf(side)*.9)+.28*sin(x*.81))
+
 func trip_center(x:float) -> float:
     if x > -240:
         var t:=clampf((-x-26.)/214.,0.,1.)
         return -76.+122.8*smoothstep(0.,1.,t)+96.3*t*t*(t-1.)+5.*sin(TAU*t)*sin(PI*t)
     return 90.0 + maxf(0,-x-348)*0.18 - maxf(0,x+336)*0.45
 
+func show_waypost(p:Vector2) -> bool:
+    if not trip_road: return true
+    var x:=clampf(p.x,-457.,-26.)
+    return Vector2(x,trip_center(x)).distance_to(p)>220.
+
 func add_wayposts(body:StaticBody3D,key:Vector2i) -> void:
     if not sites_by_chunk.has(key): return
     for site in sites_by_chunk[key]:
         var p:Vector2=site[2]
         var local:=Vector3(p.x,terrain_height(p.x,p.y),p.y)-body.position
-        var signboard:=Label3D.new()
-        signboard.text=site[0]+"\n"+site[1]
-        signboard.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-        signboard.position=local+Vector3.UP*4
-        signboard.pixel_size=0.023
-        signboard.font_size=32
-        signboard.outline_size=10
-        signboard.visibility_range_end=160
-        body.add_child(signboard)
+        # The standalone valley overlays the national map. Keep unrelated
+        # province labels out of sight of the route without removing houses.
+        if show_waypost(p):
+            var signboard:=Label3D.new()
+            signboard.text=site[0]+"\n"+site[1]
+            signboard.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+            signboard.position=local+Vector3.UP*4
+            signboard.pixel_size=0.023
+            signboard.font_size=32
+            signboard.outline_size=10
+            signboard.visibility_range_end=160
+            body.add_child(signboard)
         var seed_value:int=absi(str(site[0],site[1]).hash())
         var town:bool=site[0]=="Улаанбаатар"
         var count:=4 if Settings.values.performance_mode else (8 if town else 4+seed_value%3)

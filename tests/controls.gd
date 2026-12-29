@@ -120,6 +120,10 @@ func _ready() -> void:
             if rect.intersects(area): clean=false
     check(clean,"shortcuts clear pedals, gearbox and wheel")
     await capture("01-manual")
+    ui.perform("Service")
+    check(ui.sheet_title.text.contains("ACC") and ui.grid.get_child_count()==9,"field service panel")
+    await capture("v105-service")
+    ui.perform("Close")
     ui.perform("Menu")
     await get_tree().create_timer(0.2).timeout
     await capture("00-menu")
@@ -307,6 +311,11 @@ func _ready() -> void:
     w.life.clock=65
     ui.windshield._process(0.2)
     check(ui.windshield.wet and ui.windshield.sweeping,"rain starts automatic wipers")
+    var wet_screen=ui.windshield
+    var pivot_point:=Vector2(wet_screen.size.x*.44,wet_screen.size.y*.565)
+    check(wet_screen.blade_crosses(pivot_point+Vector2.LEFT.rotated(.6)*wet_screen.size.y*.3,.2,.5),"sweep reaches wet glass")
+    check(not wet_screen.blade_crosses(Vector2.ZERO,.2,.5),"windshield corners stay wet")
+    check(wet_screen.delay.has(0.) and wet_screen.delay.count(0.)<wet_screen.beads.size(),"sweep clears only crossed beads")
     await capture("11-wipers")
     Settings.values.wipers=1
     ui.windshield._process(2)
@@ -509,9 +518,24 @@ func _ready() -> void:
             check(lc.shader.get_shader_parameter("lamps")>0.5,"LC80 illuminated lamps")
         elif idx==2:
             check(ui.models.models[1].wheels.all(func(wheel):return not wheel.visible),"LC100 excludes LC80 wheels")
+        w.career.data.tyre_mud=.8
         w.career.data.dirt=50
         v.brake=8
         ui.models.update()
+        var stained:=true
+        if idx==1:
+            stained=is_equal_approx(ui.models.models[idx].tires.get_shader_parameter("dirt"),.8)
+        elif idx in [3,4]:
+            for rim in ui.models.models[idx].rims:
+                var found:=false
+                var wheel_mesh=rim.get_child(0)
+                for slot in wheel_mesh.mesh.get_surface_count():
+                    if wheel_mesh.get_surface_override_material(slot)==ui.models.rubber: found=true
+                stained=stained and found
+        else:
+            stained=v.rear_left.get_node("Mesh").material_override==ui.models.rubber and ui.models.rubber.albedo_color.r>.3
+        check(stained,"tyre deposits "+str(idx))
+        w.career.data.tyre_mud=0.
         check(ui.models.stop_lights[0].visible and ui.models.mud_marks[0].visible,"brake and dirt "+str(idx))
         w.career.data.dirt=0
         v.brake=0
@@ -525,17 +549,17 @@ func _ready() -> void:
                     var pane=window_panel.mesh.surface_get_material(slot)
                     if pane.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA and pane.albedo_color.a<1: found_glass=true
                 check(found_glass,"Prius hinged glass "+str(idx)+window_panel.name)
-            var snow_before:float=v.road_snow
-            v.road_snow=0.7
+            var snow_before:float=w.career.data.coat_snow
+            w.career.data.coat_snow=0.7
             w.career.data.dirt=40
             ui.models.update()
             var paint=body.panels.Hood.get_surface_override_material(0)
             check(paint.next_pass==body.film and is_equal_approx(body.film.get_shader_parameter("dirt"),0.4) and is_equal_approx(body.film.get_shader_parameter("snow"),0.7),"Prius road deposits "+str(idx))
-            v.road_snow=0
+            w.career.data.coat_snow=0
             w.career.data.dirt=0
             ui.models.update()
             check(paint.next_pass==null,"clean Prius skips overlay "+str(idx))
-            v.road_snow=snow_before
+            w.career.data.coat_snow=snow_before
             for panel_name in ["Door","Passenger","Hood"]:
                 ui.perform(panel_name)
                 w.garage.update(0.5,w.household.s)
@@ -678,6 +702,17 @@ func _ready() -> void:
         var hud_layers:=get_viewport().canvas_cull_mask
         get_viewport().canvas_cull_mask=0
         await capture("16-expedition")
+        var deposits_before:=Vector3(w.career.data.dirt,w.career.data.tyre_mud,w.career.data.coat_snow)
+        w.career.data.dirt=95.
+        w.career.data.tyre_mud=.95
+        ui.models.update()
+        await capture("v103-mud")
+        w.career.data.coat_snow=.93
+        ui.models.update()
+        await capture("v103-snow")
+        w.career.data.dirt=deposits_before.x
+        w.career.data.tyre_mud=deposits_before.y
+        w.career.data.coat_snow=deposits_before.z
         get_viewport().canvas_cull_mask=hud_layers
         cam.make_current()
         hero.queue_free()
@@ -940,6 +975,12 @@ func _ready() -> void:
     line.toggle()
     line._physics_process(0.02)
     check(line.cable.visible and line.remaining>0,"ground anchor deploys")
+    tx.automatic=true
+    tx.selector="P"
+    line._physics_process(.02)
+    check(not line.cable.visible and line.remaining==0 and w.household.s.stuck,"park cancels winch without freeing car")
+    tx.automatic=false
+    line.toggle()
     for frame in 120:
         await get_tree().physics_frame
         if not w.household.s.stuck: break
@@ -948,6 +989,37 @@ func _ready() -> void:
     line._physics_process(0.02)
     check(not line.cable.visible and line.remaining==0,"winch stops with engine")
     v.linear_velocity=Vector3.ZERO
+    var helper:Node3D=w.traffic[0]
+    helper.show()
+    helper.position=v.position+Vector3.BACK*5
+    w.household.s.stuck=true
+    v.parking_brake=true
+    w.choose("Tow")
+    w.rope._physics_process(.02)
+    check(w.rope.visible and w.rope.rescue and helper.has_meta("on_rope"),"motor off connects rescue vehicle")
+    check(helper.position.distance_to(v.position+Vector3.BACK*5)<.01 and w.household.s.stuck,"handbrake holds rescue")
+    v.parking_brake=false
+    for frame in 300:
+        await get_tree().physics_frame
+        if not w.household.s.stuck: break
+    check(not w.household.s.stuck and v.position.z>w.rope.start.z+1.2,"neutral rescue physically pulls disabled car free")
+    w.choose("Tow")
+    check(not w.rope.visible and not helper.has_meta("on_rope"),"detach returns helper to traffic")
+    v.linear_velocity=Vector3.ZERO
+    v.motor.start_engine()
+    helper.position=v.position-Vector3.BACK*5
+    w.choose("Tow")
+    var slack_pos:Vector3=helper.position
+    w.rope._physics_process(.02)
+    check(not w.rope.rescue and w.rope.visible and helper.position==slack_pos,"slack rope does not teleport a towed car")
+    helper.position.z-=4
+    var old_z:float=helper.position.z
+    w.rope._physics_process(.02)
+    check(helper.position.z>old_z and helper.position.z<old_z+0.5,"taut rope follows with bounded speed")
+    helper.position.z-=10
+    w.rope._physics_process(.02)
+    check(w.tow_target==-1 and not w.rope.visible,"excessive span detaches safely")
+    v.motor.stop_engine()
     v.dry_bank=v.global_position+Vector3.RIGHT*8
     v.water_depth=1.0
     v.condition.tick_ford(2,1,0,true)
@@ -1014,6 +1086,14 @@ func ford_gallery() -> void:
     for frame in 4: await get_tree().process_frame
     check(trip.drive_hud.fleet.visible and not trip.drive_hud.models.visible,"LC80 at ford in cabin")
     await capture("v9-ford-interior")
+    if gallery:
+        var weather_clock:float=trip.life.clock
+        trip.life.clock=70.
+        trip.climate()
+        trip.drive_hud.windshield.phase=.23
+        await capture("v102-rain")
+        trip.life.clock=weather_clock
+        trip.climate()
     for style in [1,2,0]:
         trip.household.s.lc_cabin=style
         for frame in 3: await get_tree().process_frame
@@ -1033,6 +1113,36 @@ func ford_gallery() -> void:
     lens.position=suv.position+Vector3(6,2.2,-2)
     lens.look_at(suv.position+Vector3.UP*0.66)
     await capture("v9-ford-bank")
+    var saved_clock:float=trip.life.clock
+    trip.life.clock=36.
+    trip.climate()
+    lens.position=suv.position+Vector3(12,4,-4)
+    lens.look_at(suv.position+Vector3(0,3,0))
+    await capture("v93-sky")
+    lens.position=suv.position+Vector3(4.7,1.46,9)
+    lens.look_at(suv.position+Vector3(-2,.9,0))
+    await capture("v100-river")
+    var birds=trip.pasture.get_node("ValleyLife")
+    await get_tree().process_frame
+    var flock_center:Vector3=birds.flock[2].global_position
+    var radial:=Vector3(flock_center.x-birds.position.x,0.,flock_center.z-birds.position.z).normalized()
+    lens.position=flock_center+radial*23.+Vector3.UP*8.
+    lens.look_at(flock_center-Vector3.UP*2.)
+    await capture("v101-flight")
+    if gallery:
+        var center:Vector3=suv.position
+        suv.position=center+Vector3(2.4,.25,0)
+        suv.rotation.y=-PI/2
+        suv.freeze=false
+        for i in 24: await get_tree().physics_frame
+        suv.linear_velocity=Vector3(-7,0,0)
+        for i in 15: await get_tree().physics_frame
+        lens.position=center+Vector3(-5.5,2.8,-6)
+        lens.look_at(center+Vector3.UP*.55)
+        await capture("v94-splash")
+        suv.freeze=true
+    trip.life.clock=saved_clock
+    trip.climate()
     var junction:Vector3=trip.ground(Vector2(-26,-76))
     # Keep streaming centered on the camera during the capture frames.
     suv.position=junction+Vector3.UP*.65
@@ -1041,6 +1151,59 @@ func ford_gallery() -> void:
     lens.position=junction+Vector3(12,28,-17)
     lens.look_at(trip.ground(Vector2(-40,trip.terrain.trip_center(-40))))
     await capture("ikhtamir-turnoff")
+    if gallery:
+        trip.life.clock=36.
+        trip.climate()
+        suv.position=trip.ground(Vector2(54,-121.5))+Vector3.UP*.65
+        suv.rotation.y=PI/2
+        trip.terrain.update_chunks(suv.position)
+        var town_base:Vector3=trip.ground(Vector2(42,-123))
+        lens.position=town_base+Vector3(-9,6,10)
+        lens.look_at(town_base+Vector3(11,2,-7))
+        await capture("v96-school")
+        lens.position=trip.ground(Vector2(24,-105.6))+Vector3.UP*1.56
+        lens.look_at(trip.ground(Vector2(24,-110))+Vector3.UP*1.35)
+        await capture("v97-shop")
+        await capture("v98-shop")
+        lens.position=trip.ground(Vector2(44,-112.5))+Vector3.UP*2.6
+        lens.look_at(trip.ground(Vector2(57,-120))+Vector3.UP*.9)
+        await capture("v97-street")
+        lens.position=trip.ground(Vector2(56,-110.4))+Vector3.UP*1.65
+        lens.look_at(trip.ground(Vector2(56,-116))+Vector3.UP*1.15)
+        await capture("v98-street")
+        lens.position=town_base+Vector3(11,18,80)
+        lens.look_at(town_base+Vector3(21,1,29))
+        await capture("v96-houses")
+        trip.life.clock=150.
+        trip.climate()
+        lens.position=town_base+Vector3(-9,4,7)
+        lens.look_at(town_base+Vector3(15,1,-3))
+        await capture("v96-night")
+        trip.life.clock=36.
+        trip.climate()
+        suv.position=trip.ground(Vector2(-360,1.4))+Vector3.UP*.65
+        trip.terrain.update_chunks(suv.position)
+        lens.position=suv.position+Vector3(15,6,-12)
+        lens.look_at(suv.position)
+        await capture("v95-bridge")
+        var z:=-3582.
+        suv.position=trip.ground(Vector2(trip.terrain.road_center(z)+1.4,z))+Vector3.UP*.65
+        suv.rotation.y=PI
+        trip.terrain.update_chunks(suv.position)
+        lens.position=suv.position+Vector3(1.5,2.5,6)
+        lens.look_at(trip.ground(Vector2(trip.terrain.road_center(z-13),z-13))+Vector3.UP*.9)
+        await capture("v95-pass")
+        var bend:=Vector2(-170,trip.terrain.trip_center(-170))
+        suv.position=trip.ground(bend)+Vector3.UP*.65
+        suv.rotation.y=-1.
+        trip.terrain.update_chunks(suv.position)
+        lens.position=trip.ground(Vector2(-158,trip.terrain.trip_center(-158)))+Vector3.UP*1.52
+        lens.look_at(suv.position+Vector3.UP*.12)
+        await capture("v99-trail")
+        lens.position=trip.ground(Vector2(-159,trip.terrain.trip_center(-159)+3))+Vector3.UP*1.3
+        lens.look_at(suv.position+Vector3(0,1.7,4))
+        await capture("v100-valley")
+        suv.position=junction+Vector3.UP*.65
     trip.life.clock=147
     var camp_point:Vector3=trip.camp.global_position
     trip.terrain.update_chunks(camp_point)

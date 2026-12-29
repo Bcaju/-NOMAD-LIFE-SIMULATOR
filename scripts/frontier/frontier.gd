@@ -87,7 +87,7 @@ func build_town() -> void:
     forest.multimesh=crowns
     forest.visibility_range_end=195
     add_child(forest)
-    block(self, Vector3(-360, -2.65, 0), Vector3(28, 0.3, 7), Color.SADDLE_BROWN)
+    preload("res://scripts/world/terrain/roadside.gd").bridge(self)
     for i in range(5):
         var bot := Node3D.new()
         add_child(bot)
@@ -232,8 +232,61 @@ func choose(action: String) -> void:
             rider.locked = false
     refresh = 0
 
+var thunder:AudioStreamPlayer
+var thunder_delay:=-1.
+var strike_wait:=8.
+var flash:=0.
+
+func rumble() -> AudioStreamWAV:
+    var clip:=AudioStreamWAV.new()
+    clip.format=AudioStreamWAV.FORMAT_16_BITS
+    clip.mix_rate=12000
+    var pcm:=PackedByteArray()
+    pcm.resize(72000)
+    var rng:=RandomNumberGenerator.new()
+    rng.seed=102
+    var bass:=0.
+    var deep:=0.
+    for i in 36000:
+        var t:=float(i)/12000.
+        bass=lerpf(bass,rng.randf_range(-1.,1.),.085)
+        deep=lerpf(deep,bass,.055)
+        var env:=smoothstep(0.,.04,t)*exp(-1.32*t)*(1.-smoothstep(2.5,3.,t))
+        pcm.encode_s16(i*2,int(clampf((deep*2.6+bass*.43)*env,-1.,1.)*32767))
+    clip.data=pcm
+    return clip
+
+func update_storm(dt:float) -> void:
+    if not valley_sky: return
+    var before:=flash
+    if life.weather()!=1 or Settings.values.performance_mode:
+        flash=0.
+        strike_wait=8.
+        thunder_delay=-1.
+        if thunder.playing: thunder.stop()
+    else:
+        flash=maxf(0.,flash-dt*1.8)
+        strike_wait-=dt
+        if strike_wait<=0.:
+            strike_wait=19.+4.*sin(life.clock)
+            flash=1.
+            thunder_delay=1.7
+        elif thunder_delay>=0.:
+            thunder_delay-=dt
+            if thunder_delay<=0.:
+                thunder_delay=-1.
+                if thunder.stream: thunder.play()
+    if flash!=before: valley_sky.set_shader_parameter("lightning",flash)
+
+var wind_time:=0.
+var valley_breeze:=0.
+
 func _process(delta: float) -> void:
     super(delta)
+    update_storm(delta)
+    if valley_sky and valley_breeze>0.:
+        wind_time+=delta*valley_breeze
+        valley_sky.set_shader_parameter("wind_time",wind_time)
     var d: Dictionary = career.data
     if following:
         for i in life.herd:
@@ -242,7 +295,7 @@ func _process(delta: float) -> void:
             sheep[i].position = ground(Vector2(step.x,step.z))
     for i in traffic.size():
         traffic[i].visible=i<Settings.values.traffic_count
-        if not traffic[i].visible: continue
+        if not traffic[i].visible or traffic[i].has_meta("on_rope"): continue
         var direction := 1.0 if i%2==0 else -1.0
         var z := fposmod(direction*life.clock*8+i*150+65,750)-350
         var lane: float = terrain.road_center(z)+direction*1.6
@@ -253,6 +306,17 @@ func _process(delta: float) -> void:
                 offset = maxf(offset,4.0*(1.0-smoothstep(7,23,absf(z-obstacle.position.z))))
         traffic[i].position = ground(Vector2(lane+direction*offset,z))
         traffic[i].rotation.y = atan(terrain.road_center(z+1)-terrain.road_center(z)) + (PI if direction<0 else 0.0)
+    if terrain.trip_road: effects.ford_contact(self)
+    var speed:=0. if rider.walking else vehicle.linear_velocity.length()
+    var muddy:bool=vehicle.surface_name=="MUD" or (vehicle.surface_name=="GRASS" and vehicle.road_wet>.5)
+    if terrain.trip_road and speed>2. and vehicle.road_wet>.25 and vehicle.road_ice<.3 and vehicle.road_snow<.2:
+        for tyre in [vehicle.rear_left,vehicle.rear_right]:
+            if not tyre.is_in_contact(): continue
+            var point:Vector3=tyre.get_contact_point()
+            if terrain.rut_water(point.x,point.z)>.15:
+                muddy=true
+                break
+    career.deposits(delta,speed,life.weather(),muddy,vehicle.water_depth>.12)
     if refresh < 0.199: return
     effects.update(self, not Settings.values.performance_mode)
     map.title = career.target if gps else "Job"
@@ -262,29 +326,97 @@ func _process(delta: float) -> void:
         career.FLEET[d.model],life.cash,d.debt,d.food,d.trip,d.dirt,"FLAT" if d.flat else "",d.animals[0],d.animals[1],d.animals[2],d.animals[3]]
     camp.visible = d.camp
     for i in animals.size(): animals[i].visible = d.animals[i] > 0
-    if not rider.walking and vehicle.linear_velocity.length() > 2:
-        if $UAZ.water_depth>0.12: d.dirt=maxf(0,d.dirt-0.4)
-        elif $UAZ.surface_name=="MUD" or ($UAZ.surface_name=="GRASS" and $UAZ.road_wet>0.5):
-            d.dirt=minf(100,d.dirt+clampf(vehicle.linear_velocity.length()*0.12,0.4,2.0))
-        if $UAZ.surface_name == "ROCK" and vehicle.linear_velocity.length() > 21: d.flat = true
+    if not rider.walking and d.model!=5 and vehicle.transmission.flat<0:
+        vehicle.transmission.rock_strike(vehicle.rock_contacts,vehicle.linear_velocity.length())
+        d.flat=vehicle.transmission.flat>=0 or d.flat
     career.apply_car()
     var visual := $UAZ/Visual
     var tint: Color = [Color("#596344"),Color.TAN,Color.SILVER,Color.BLUE,Color.WHITE,Color.RED,Color.WHITE][d.model]
     visual.scale = [Vector3.ONE,Vector3(1.03,1,1.04),Vector3(1.04,1.04,1.08),Vector3(0.92,0.75,0.98),Vector3(0.96,0.8,1),Vector3(0.34,0.67,0.59),Vector3.ONE][d.model]
     for part in ["Roof","Cabin","LowerBody"]:
         var coat:Color=tint.lerp(Color.SADDLE_BROWN,d.dirt*0.008)
-        visual.get_node(part).material_override.albedo_color=coat.lerp(Color.ALICE_BLUE,vehicle.road_snow if part=="Roof" else 0.0)
+        visual.get_node(part).material_override.albedo_color=coat.lerp(Color.ALICE_BLUE,d.coat_snow if part=="Roof" else 0.0)
+
+var valley_sky:ShaderMaterial
+
+func valley_light(brightness:float,twilight:float) -> void:
+    var holder:WorldEnvironment=$World/WorldEnvironment
+    if valley_sky==null:
+        thunder=AudioStreamPlayer.new()
+        add_child(thunder)
+        thunder.volume_db=-10.
+        if DisplayServer.get_name()!="headless": thunder.stream=rumble()
+        holder.environment=holder.environment.duplicate()
+        var dome:=Sky.new()
+        dome.radiance_size=Sky.RADIANCE_SIZE_64
+        valley_sky=ShaderMaterial.new()
+        valley_sky.shader=preload("res://assets/textures/terrain/khangai_sky.gdshader")
+        valley_sky.set_shader_parameter("grain_map",terrain.material.get_shader_parameter("grain_map"))
+        dome.sky_material=valley_sky
+        holder.environment.sky=dome
+    var env:=holder.environment
+    var sun:DirectionalLight3D=$World/Sun
+    var cloud:=0. if life.weather()==0 else .84
+    var top:=Color("#080f29").lerp(Color("#317bc1").lerp(Color("#687f95"),cloud),brightness)
+    var edge:=Color("#152540").lerp(Color("#c4e0f4"),brightness).lerp(Color("#ffa36b"),twilight*(1.-cloud*.65))
+    sun.light_color=sun.light_color.lerp(Color("#ffd7aa"),brightness*(1.-cloud)*.32)
+    env.fog_light_color=edge.lerp(Color("#799ccc"),brightness*.52)
+    var detailed:=not bool(Settings.values.performance_mode)
+    # Preserve storm and dense weather fog, increase aerial perspective near sunset.
+    if detailed and env.fog_enabled and not storm and life.weather()!=2:
+        env.fog_density=.0015+.0011*twilight+.0006*cloud
+    env.ambient_light_color=env.ambient_light_color.lerp(Color("#a2b9d1"),.17*brightness)
+    sun.light_color=sun.light_color.lerp(Color("#ffbb79"),.38*twilight*(1.-cloud))
+    var breeze:=0. if not detailed else (.72+cloud*.86)
+    terrain.khangai.canopy.set_shader_parameter("breeze",breeze)
+    valley_breeze=breeze
+    valley_sky.set_shader_parameter("zenith",top)
+    valley_sky.set_shader_parameter("horizon",edge)
+    valley_sky.set_shader_parameter("sunlight",sun.light_color)
+    valley_sky.set_shader_parameter("daylight",brightness)
+    valley_sky.set_shader_parameter("overcast",cloud)
+    valley_sky.set_shader_parameter("detailed",detailed)
+    terrain.material.set_shader_parameter("sky_light",brightness if detailed else 0.)
+    terrain.material.set_shader_parameter("cloud_cover",cloud)
 
 func climate() -> void:
     super()
     storm = life.weather() == 3 and life.clock > 2400
+    if terrain.trip_road:
+        var gust:=sin(life.clock*1.32)
+        if life.weather()==2:
+            $World/WorldEnvironment.environment.fog_density=.012+.002*sin(life.clock*.25)
+        if life.weather()==1:
+            precipitation.gravity=Vector3(2.+gust*1.5,-20.,.7)
+        elif life.weather()==3:
+            precipitation.gravity=Vector3(1.+gust,-8.,0.)
     if storm:
         $UAZ.weather_grip *= 0.85
         $World/WorldEnvironment.environment.fog_density = 0.026
         precipitation.gravity = Vector3(8, -9, 0)
-    var sky: ProceduralSkyMaterial = $World/WorldEnvironment.environment.sky.sky_material
+        if terrain.trip_road:
+            var gust:=sin(life.clock*1.32)
+            precipitation.gravity=Vector3(8.+gust*4.,-9.,gust*2.)
+            $World/WorldEnvironment.environment.fog_density=.026+.005*gust
     sun_time = fmod(life.clock / 240.0 + 0.35, 1)
     var brightness := smoothstep(0.18,0.32,minf(sun_time,1.0 - sun_time))
+    var twilight := 1.0-smoothstep(0.0,0.095,absf(minf(sun_time,1.0-sun_time)-0.25))
+    if terrain.ford_water:
+        terrain.ford_water.set_shader_parameter("daylight",brightness)
+        terrain.ford_water.set_shader_parameter("overcast",0. if life.weather()==0 else .84)
+        terrain.ford_water.set_shader_parameter("detailed",not Settings.values.performance_mode)
+        terrain.ford_water.set_shader_parameter("vehicle_xz",Vector2(vehicle.position.x,vehicle.position.z))
+    var glass:StandardMaterial3D=terrain.window_glass
+    glass.albedo_color=Color("#ffc574").lerp(Color("#416078"),brightness)
+    glass.emission_enabled=brightness<0.96
+    if glass.emission_enabled: glass.emission=Color("#ffbc65")*(1.0-brightness)
+    if life.weather()==0:
+        $World/Sun.light_color = $World/Sun.light_color.lerp(Color("#ff965e"),twilight*0.8)
+    $World/Sun.rotation_degrees.x = -360.0 * fmod(life.clock / 240.0 + 0.1, 1)
+    if terrain.trip_road:
+        valley_light(brightness,twilight)
+        return
+    var sky: ProceduralSkyMaterial = $World/WorldEnvironment.environment.sky.sky_material
     if not Settings.values.performance_mode and sky.sky_cover==null:
         var clouds:=NoiseTexture2D.new()
         clouds.width=512
@@ -297,26 +429,18 @@ func climate() -> void:
         clouds.color_ramp.colors=PackedColorArray([Color(0.56,0.65,0.73,0),Color(0.72,0.78,0.85,0.56),Color(1,1,1,0.92)])
         sky.sky_cover=clouds
     sky.sky_cover_modulate=Color(1,0.54,0.33).lerp(Color.WHITE,brightness)*Color(brightness,brightness,brightness,0 if Settings.values.performance_mode else 0.83)
-    var twilight := 1.0-smoothstep(0.0,0.095,absf(minf(sun_time,1.0-sun_time)-0.25))
-    if terrain.ford_water:
-        terrain.ford_water.set_shader_parameter("daylight",brightness)
-        terrain.ford_water.set_shader_parameter("vehicle_xz",Vector2(vehicle.position.x,vehicle.position.z))
-    var glass:StandardMaterial3D=terrain.window_glass
-    glass.albedo_color=Color("#ffc574").lerp(Color("#416078"),brightness)
-    glass.emission_enabled=brightness<0.96
-    if glass.emission_enabled: glass.emission=Color("#ffbc65")*(1.0-brightness)
-    if life.weather()==0:
-        $World/Sun.light_color = $World/Sun.light_color.lerp(Color("#ff965e"),twilight*0.8)
     sky.sky_top_color = Color("#050a19").lerp(Color("#3075bf"), brightness)
     sky.sky_horizon_color = Color("#10142a").lerp(Color("#e98860"),brightness).lerp(Color("#c5daf0"),brightness * brightness)
     sky.sky_horizon_color = sky.sky_horizon_color.lerp(Color("#ff9666"),twilight*0.56)
-    if terrain.trip_road and life.weather()==0:
-        sky.sky_horizon_color=sky.sky_horizon_color.lerp(Color("#ffc48c"),brightness*0.64)
-        $World/Sun.light_color=$World/Sun.light_color.lerp(Color("#ffcf93"),brightness*0.55)
-    $World/Sun.rotation_degrees.x = -360.0 * fmod(life.clock / 240.0 + 0.1, 1)
 
 func build_service(site:String, p:Vector3) -> void:
     # GPS coordinates mark the open forecourt. Keep a chase camera length clear.
+    if site=="Town" and terrain.trip_road:
+        var shop:=preload("res://scripts/realism/soum_shop.gd").new()
+        add_child(shop)
+        shop.position=p+Vector3(0,0,-14)
+        shop.build()
+        return
     if site in ["Garage","Town"]:
         p.z -= 14
         var wall := StaticBody3D.new()
@@ -353,7 +477,15 @@ func build_service(site:String, p:Vector3) -> void:
             block(self,p+Vector3(x,3.53,3.14),Vector3(1.88,0.095,0.136),Color.LIGHT_YELLOW)
     if site=="Fuel":
         block(self,p+Vector3(0,height-0.34,3.24),Vector3(10.5,0.14,0.09),Color.WHITE)
-    sign.text = {"Town":"STORE","Fuel":"FUEL","Garage":"GARAGE"}[site]
+    sign.text = {"Town":"ХҮНСНИЙ ДЭЛГҮҮР","Fuel":"ШТС","Garage":"ЗАСВАР"}[site]
+    if site=="Fuel":
+        var back:=Label3D.new()
+        back.text="ШТС   •   АИ-92   ДИЗЕЛЬ"
+        back.rotation.y=PI
+        back.position=p+Vector3(0,height,-3.31)
+        back.pixel_size=.012
+        back.visibility_range_end=90
+        add_child(back)
     sign.position = p+Vector3(0,height,3.3)
     sign.font_size = 48
     sign.pixel_size = 0.011

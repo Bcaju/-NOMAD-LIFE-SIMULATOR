@@ -162,7 +162,31 @@ func animal(root:Node3D,kind:String) -> void:
     rest_y.append(skull.position.y)
     grazing.append(root)
 
+var paddock:Dictionary={}
+var walking_horses:Dictionary={}
+var forage_time:=0.
+
+func forage(dt:float) -> void:
+    forage_time+=dt
+    walking_horses.clear()
+    for horse in paddock:
+        var origin:Vector2=paddock[horse]
+        var phase:=forage_time*.24+origin.x
+        var offset:=clampf(sin(phase)*2.,-1.,1.)
+        if absf(offset)<1.:
+            walking_horses[horse]=true
+            horse.rotation.y=PI if cos(phase)>0 else 0.
+        horse.position=w.ground(origin+Vector2(0,offset*1.75))
+
+var stray:Node3D
+var patrol:=0.
+
 func _process(dt:float) -> void:
+    if stray:
+        if w.actor().position.distance_squared_to(Vector3(-419,0,91))<110.*110.: forage(dt)
+        patrol+=dt*.22
+        stray.position=w.ground(Vector2(62.8,-94+11*sin(patrol)))
+        stray.rotation.y=PI if cos(patrol)>0 else 0.
     var rider=w.rider
     beacon.visible=w.household.s.lamp and w.household.s.power>0 and not w.household.inside
     if not crossing.is_empty(): cross_road(dt)
@@ -200,14 +224,14 @@ func _process(dt:float) -> void:
     for i in grazing.size():
         var root:Node3D=grazing[i]
         if root==rider.horse or not root.visible or root.position.distance_squared_to(w.actor().position)>3600: continue
-        var moving:bool=(w.following and i<w.life.herd) or root==w.dog or root==w.wild
+        var moving:bool=(w.following and i<w.life.herd) or root==w.dog or root==w.wild or root==stray or walking_horses.has(root)
         var t:float=w.life.clock+i*3.42
         heads[i].rotation.x=lerpf(heads[i].rotation.x,0.08 if moving else minf(0,sin(t*0.69))*1.06,0.23)
         var drink:=Vector2(root.position.x+120,root.position.z-220).length()<36
         var bend:=0.0 if moving else (1.0 if drink else maxf(0,-sin(t*0.69)))
         heads[i].position.y=lerpf(heads[i].position.y,rest_y[i]*(1.0-0.58*bend),minf(1,elapsed*4))
         if drink and not moving: heads[i].rotation.x=-0.93
-        if moving and root!=w.wild:
+        if moving and root!=w.wild and root!=stray and not paddock.has(root):
             var to:Vector3=w.actor().position-root.position
             if to.length_squared()>0.3: root.rotation.y=atan2(-to.x,-to.z)
         for k in 4: joints[i][k].rotation.x=sin(t*9)*(0.47 if k in [0,3] else -0.47) if moving else 0.0
@@ -348,8 +372,15 @@ func valley() -> void:
         f.finish(tree,"pine",125)
 
 func ford() -> void:
+    stray=pivot(self,w.ground(Vector2(62.8,-94)))
+    stray.name="StreetDog"
+    animal(stray,"dog")
     var bank:=pivot(self,Vector3.ZERO)
     bank.name="IkhtamirFord"
+    var wildlife:=preload("res://scripts/steppe/valley_life.gd").new()
+    wildlife.name="ValleyLife"
+    add_child(wildlife)
+    wildlife.setup(w)
     for i in 4:
         var x:float=-284.0+i*1.6
         var ewe:=pivot(bank,w.ground(Vector2(x,w.terrain.trip_center(x)-8-i)))
@@ -368,6 +399,7 @@ func ford() -> void:
     f.finish(ger,"fordGer",170)
     for p in [Vector2(-413,91),Vector2(-419,94),Vector2(-425,89)]:
         var horse:=pivot(bank,w.ground(p))
+        paddock[horse]=p
         horse.rotation.y=sin(p.x)*PI
         animal(horse,"horse")
     for z in [85,97]:
@@ -382,24 +414,25 @@ func ford() -> void:
     f.finish(bank,"paddock",145)
     var rng:=RandomNumberGenerator.new()
     rng.seed=8026
-    for i in 36:
+    var grove:=MultiMesh.new()
+    grove.transform_format=MultiMesh.TRANSFORM_3D
+    grove.use_colors=true
+    grove.mesh=w.terrain.khangai.meshes[1]
+    grove.instance_count=36
+    for i in grove.instance_count:
         var x:=rng.randf_range(-456,-359)
         var z:float=w.terrain.trip_center(x)+rng.randf_range(23,46)*(1 if i%2 else -1)
         var base:Vector3=w.ground(Vector2(x,z))
-        var h:=rng.randf_range(4,10)
-        f.box(base+Vector3.UP*h*0.31,Vector3(0.23,h*0.68,0.23),WOOD)
-        var tint:Color=[Color("#b77821"),Color("#566330"),GOLD][i%3]
-        var tiers:=4 if Settings.values.performance_mode else 7
-        for j in tiers:
-            var t:=float(j)/(tiers-1)
-            var d:=h*lerpf(0.43,0.105,t)*rng.randf_range(0.81,1.14)
-            var center:=base+Vector3.UP*h*(0.37+t*0.57)
-            var tilt:=Vector3(rng.randf_range(-0.12,0.12),j*1.17,rng.randf_range(-0.17,0.17))
-            f.part("cone",center,Vector3(d,h*0.3,d*0.87),tint.darkened(0.32*(1-t)),tilt)
-            if tiers>4 and j<5:
-                var branch:=Vector3(cos(j*2.4),-0.28,sin(j*2.4))*d*0.34
-                f.part("cone",center+branch,Vector3(d*0.54,h*0.17,d*0.51),tint.lightened(t*0.12),tilt)
-    f.finish(bank,"autumn",180)
+        var h:=rng.randf_range(.54,1.18)
+        var b:=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(h,h,h))
+        grove.set_instance_transform(i,Transform3D(b,base))
+        grove.set_instance_color(i,[Color(1.6,.86,.32),Color(.65,.85,.72),Color(1.48,1.15,.47)][i%3])
+    var trees:=MultiMeshInstance3D.new()
+    trees.name="AutumnLarches"
+    trees.multimesh=grove
+    trees.visibility_range_end=180
+    trees.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    bank.add_child(trees)
     riverbank(bank,rng)
 
 func riverbank(bank:Node3D,rng:RandomNumberGenerator) -> void:
@@ -424,6 +457,21 @@ func riverbank(bank:Node3D,rng:RandomNumberGenerator) -> void:
                     f.part("box",base+Vector3((stem-2)*0.063,h*0.38,rng.randf_range(-0.08,0.08)),
                         Vector3(0.028,h,0.024),Color("#ae8c49").darkened(stem*0.06),
                         Vector3(rng.randf_range(-0.3,0.3),0,(2-stem)*0.24),true)
+                if i%4==1:
+                    var stalk:=base+Vector3(.04,0,.05)
+                    var h:=.76+.13*sin(i*2.4)
+                    f.part("box",stalk+Vector3.UP*h*.46,Vector3(.019,h,.019),Color("#7f893e"),Vector3.ZERO,true)
+                    f.part("tube",stalk+Vector3.UP*h,Vector3(.052,.19,.052),Color("#66391d"),Vector3.ZERO,true)
+        # Keep gravel in the existing bank batch, away from the wheel path.
+        for patch in (5 if Settings.values.performance_mode else 14):
+            var z:=90.+rng.randf_range(2.6,15.)*(1 if patch%2 else -1)
+            for pebble in 6:
+                var y:=z+rng.randf_range(-.45,.45)
+                var x:float=-360+12*sin(y*.015)+side*rng.randf_range(3.76,4.65)
+                var p:Vector3=w.ground(Vector2(x,y))
+                p.y=maxf(-3.82,p.y)
+                var d:=rng.randf_range(.075,.28)
+                f.oval(p,Vector3(d,d*.55,d*.86),Color("#a08e79").darkened(.09*pebble))
         var shore:=f.finish(bank,"shore"+str(side),90)
         if not Settings.values.performance_mode: shore.material_override=wind
 

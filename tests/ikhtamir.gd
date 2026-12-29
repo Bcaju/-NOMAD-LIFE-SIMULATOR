@@ -110,6 +110,34 @@ func _ready() -> void:
     Settings.values.performance_mode=old_low
     w.life.clock=old_time
     w.climate()
+    var c=w.career
+    var original_coat:Dictionary=c.data.duplicate(true)
+    c.deposits(10.,12.,0,true,false)
+    check(c.data.dirt>65 and c.data.tyre_mud==1.,"mud collects faster on rubber")
+    var dirt_before:float=c.data.dirt
+    c.deposits(5.,0.,1,false,false)
+    check(c.data.dirt<dirt_before and c.data.tyre_mud<1.,"rain rinses parked vehicle")
+    c.deposits(12.,0.,3,false,false)
+    check(c.data.coat_snow>.5,"snow accumulates on parked roof")
+    c.select_vehicle(6)
+    check(c.data.dirt==0 and c.data.tyre_mud==0 and c.data.coat_snow==0,"Porter starts clean after muddy LC80")
+    var parked_save:=ConfigFile.new()
+    c.save(parked_save)
+    c.parked_coats.clear()
+    c.restore(parked_save)
+    c.select_vehicle(1)
+    check(c.data.dirt>60 and c.data.tyre_mud>.5 and c.data.coat_snow>.5,"parked LC80 deposits survive reload")
+    var road_before:float=v.road_snow
+    v.motor.stop_engine()
+    c.perform("Wash",c.SITES.Wash,0.,false)
+    c.perform("Wash",c.SITES.Wash,0.,false)
+    c.deposits(1.,0.,3,false,false)
+    check(w.life.cash==9800 and c.data.dirt==0 and c.data.tyre_mud==0 and c.data.coat_snow==0 and v.road_snow==road_before,"one wash clears vehicle only and charges once")
+    c.parked_coats.clear()
+    c.data=original_coat
+    c.rinse_time=0.
+    c.target="Fuel"
+    w.life.cash=10000
     var street=w.get_node("District/SoumStreet")
     check(street.lights.size()==2 and w.get_node("District/Сургууль").get_child(0).shape.size.y>7,"school and street lighting")
     street.set_night(true)

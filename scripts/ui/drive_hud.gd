@@ -513,7 +513,7 @@ func perform(action:String) -> void:
         else:
             var idx: int = w.career.FLEET.find(action)
             if testing<0: testing = w.career.data.model
-            w.career.data.model = idx
+            w.career.select_vehicle(idx)
             if w.career.data.fleet & (1<<idx): testing = -1
             w.career.apply_car()
             if idx==5: w.household.s.trailer = false

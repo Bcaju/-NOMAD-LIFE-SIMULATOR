@@ -81,6 +81,8 @@ func update() -> void:
 var last_paint := -1
 var last_dirt := -1
 var last_snow := -1
+var last_tyres := -1
+var rubber:=StandardMaterial3D.new()
 var details := Node3D.new()
 var stop_lights: Array[Node3D] = []
 var mud_marks: Array[Node3D] = []
@@ -140,7 +142,26 @@ func update_trim(idx:int) -> void:
         models[idx].set_crush(car.transmission.damage)
         models[idx].sync_panels(world.garage.panels)
     for light in stop_lights: light.visible=car.brake>0.5
-    var snow:=roundi(car.road_snow*50)
+    var coat:float=world.career.data.coat_snow
+    var snow:=roundi(coat*100)
+    var mud:float=world.career.data.tyre_mud
+    var tyres:=roundi(mud*100)
+    if last_tyres!=tyres or last_paint<0:
+        last_tyres=tyres
+        rubber.albedo_color=Color("#242427").lerp(Color("#835537"),mud*.93)
+        if idx==1:
+            models[idx].tires.set_shader_parameter("dirt",mud)
+        elif idx in [3,4]:
+            for rim in models[idx].rims:
+                var wheel:MeshInstance3D=rim.get_child(0)
+                for slot in wheel.mesh.get_surface_count():
+                    if wheel.mesh.surface_get_material(slot).albedo_color.is_equal_approx(models[idx].RUBBER):
+                        wheel.set_surface_override_material(slot,rubber)
+        else:
+            for hub in [car.front_left,car.front_right,car.rear_left,car.rear_right]:
+                hub.get_node("Mesh").material_override=rubber
+            for rim in steel_rims:
+                rim.material_override.albedo_color=Color.WHITE.lerp(Color("#946440"),mud*.82)
     if snow==last_snow and last_paint==world.household.s.paint and last_dirt==int(world.career.data.dirt): return
     last_snow=snow
     last_paint=world.household.s.paint
@@ -151,13 +172,13 @@ func update_trim(idx:int) -> void:
     if idx==1: shade=models[idx].factory_color()
     if world.household.s.paint: shade=world.household.FINISHES[world.household.s.paint-1]
     if idx in [0,1,2,6]:
-        models[idx].shader.set_shader_parameter("snow",car.road_snow)
+        models[idx].shader.set_shader_parameter("snow",coat)
         models[idx].shader.set_shader_parameter("paint",shade)
         models[idx].shader.set_shader_parameter("dirt",world.career.data.dirt*0.01)
         return
     if models.has(idx):
         var film:ShaderMaterial=models[idx].film
-        film.set_shader_parameter("snow",car.road_snow)
+        film.set_shader_parameter("snow",coat)
         film.set_shader_parameter("dirt",world.career.data.dirt*0.01)
         for mesh in models[idx].get_children():
             if not mesh is MeshInstance3D: continue

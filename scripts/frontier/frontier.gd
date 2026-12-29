@@ -307,6 +307,16 @@ func _process(delta: float) -> void:
         traffic[i].position = ground(Vector2(lane+direction*offset,z))
         traffic[i].rotation.y = atan(terrain.road_center(z+1)-terrain.road_center(z)) + (PI if direction<0 else 0.0)
     if terrain.trip_road: effects.ford_contact(self)
+    var speed:=0. if rider.walking else vehicle.linear_velocity.length()
+    var muddy:bool=vehicle.surface_name=="MUD" or (vehicle.surface_name=="GRASS" and vehicle.road_wet>.5)
+    if terrain.trip_road and speed>2. and vehicle.road_wet>.25 and vehicle.road_ice<.3 and vehicle.road_snow<.2:
+        for tyre in [vehicle.rear_left,vehicle.rear_right]:
+            if not tyre.is_in_contact(): continue
+            var point:Vector3=tyre.get_contact_point()
+            if terrain.rut_water(point.x,point.z)>.15:
+                muddy=true
+                break
+    career.deposits(delta,speed,life.weather(),muddy,vehicle.water_depth>.12)
     if refresh < 0.199: return
     effects.update(self, not Settings.values.performance_mode)
     map.title = career.target if gps else "Job"
@@ -317,9 +327,6 @@ func _process(delta: float) -> void:
     camp.visible = d.camp
     for i in animals.size(): animals[i].visible = d.animals[i] > 0
     if not rider.walking and vehicle.linear_velocity.length() > 2:
-        if $UAZ.water_depth>0.12: d.dirt=maxf(0,d.dirt-0.4)
-        elif $UAZ.surface_name=="MUD" or ($UAZ.surface_name=="GRASS" and $UAZ.road_wet>0.5):
-            d.dirt=minf(100,d.dirt+clampf(vehicle.linear_velocity.length()*0.12,0.4,2.0))
         if $UAZ.surface_name == "ROCK" and vehicle.linear_velocity.length() > 21: d.flat = true
     career.apply_car()
     var visual := $UAZ/Visual
@@ -327,7 +334,7 @@ func _process(delta: float) -> void:
     visual.scale = [Vector3.ONE,Vector3(1.03,1,1.04),Vector3(1.04,1.04,1.08),Vector3(0.92,0.75,0.98),Vector3(0.96,0.8,1),Vector3(0.34,0.67,0.59),Vector3.ONE][d.model]
     for part in ["Roof","Cabin","LowerBody"]:
         var coat:Color=tint.lerp(Color.SADDLE_BROWN,d.dirt*0.008)
-        visual.get_node(part).material_override.albedo_color=coat.lerp(Color.ALICE_BLUE,vehicle.road_snow if part=="Roof" else 0.0)
+        visual.get_node(part).material_override.albedo_color=coat.lerp(Color.ALICE_BLUE,d.coat_snow if part=="Roof" else 0.0)
 
 var valley_sky:ShaderMaterial
 

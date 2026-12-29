@@ -514,9 +514,24 @@ func _ready() -> void:
             check(lc.shader.get_shader_parameter("lamps")>0.5,"LC80 illuminated lamps")
         elif idx==2:
             check(ui.models.models[1].wheels.all(func(wheel):return not wheel.visible),"LC100 excludes LC80 wheels")
+        w.career.data.tyre_mud=.8
         w.career.data.dirt=50
         v.brake=8
         ui.models.update()
+        var stained:=true
+        if idx==1:
+            stained=is_equal_approx(ui.models.models[idx].tires.get_shader_parameter("dirt"),.8)
+        elif idx in [3,4]:
+            for rim in ui.models.models[idx].rims:
+                var found:=false
+                var wheel_mesh=rim.get_child(0)
+                for slot in wheel_mesh.mesh.get_surface_count():
+                    if wheel_mesh.get_surface_override_material(slot)==ui.models.rubber: found=true
+                stained=stained and found
+        else:
+            stained=v.rear_left.get_node("Mesh").material_override==ui.models.rubber and ui.models.rubber.albedo_color.r>.3
+        check(stained,"tyre deposits "+str(idx))
+        w.career.data.tyre_mud=0.
         check(ui.models.stop_lights[0].visible and ui.models.mud_marks[0].visible,"brake and dirt "+str(idx))
         w.career.data.dirt=0
         v.brake=0
@@ -530,17 +545,17 @@ func _ready() -> void:
                     var pane=window_panel.mesh.surface_get_material(slot)
                     if pane.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA and pane.albedo_color.a<1: found_glass=true
                 check(found_glass,"Prius hinged glass "+str(idx)+window_panel.name)
-            var snow_before:float=v.road_snow
-            v.road_snow=0.7
+            var snow_before:float=w.career.data.coat_snow
+            w.career.data.coat_snow=0.7
             w.career.data.dirt=40
             ui.models.update()
             var paint=body.panels.Hood.get_surface_override_material(0)
             check(paint.next_pass==body.film and is_equal_approx(body.film.get_shader_parameter("dirt"),0.4) and is_equal_approx(body.film.get_shader_parameter("snow"),0.7),"Prius road deposits "+str(idx))
-            v.road_snow=0
+            w.career.data.coat_snow=0
             w.career.data.dirt=0
             ui.models.update()
             check(paint.next_pass==null,"clean Prius skips overlay "+str(idx))
-            v.road_snow=snow_before
+            w.career.data.coat_snow=snow_before
             for panel_name in ["Door","Passenger","Hood"]:
                 ui.perform(panel_name)
                 w.garage.update(0.5,w.household.s)
@@ -683,6 +698,17 @@ func _ready() -> void:
         var hud_layers:=get_viewport().canvas_cull_mask
         get_viewport().canvas_cull_mask=0
         await capture("16-expedition")
+        var deposits_before:=Vector3(w.career.data.dirt,w.career.data.tyre_mud,w.career.data.coat_snow)
+        w.career.data.dirt=95.
+        w.career.data.tyre_mud=.95
+        ui.models.update()
+        await capture("v103-mud")
+        w.career.data.coat_snow=.93
+        ui.models.update()
+        await capture("v103-snow")
+        w.career.data.dirt=deposits_before.x
+        w.career.data.tyre_mud=deposits_before.y
+        w.career.data.coat_snow=deposits_before.z
         get_viewport().canvas_cull_mask=hud_layers
         cam.make_current()
         hero.queue_free()

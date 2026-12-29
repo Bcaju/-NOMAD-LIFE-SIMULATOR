@@ -281,7 +281,6 @@ func _process(_delta:float) -> void:
             count+=1
     var squash:=clampf(0.021+(2.2-float(car.transmission.pressure))*0.018,0.009,0.048)
     tires.set_shader_parameter("compression",squash if count==4 else 0.0)
-    tires.set_shader_parameter("dirt",shader.get_shader_parameter("dirt"))
     contact.visible=count==4
     if count==4: contact.position.y=ground*0.25+0.026
     for key in panels:

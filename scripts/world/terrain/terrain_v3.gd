@@ -498,6 +498,14 @@ func decorate_chunk(body: StaticBody3D, key: Vector2i) -> void:
                 if absf(wx+360.-12.*sin(wz*.015))<9 or SurfaceProfile.paved(wx,wz): continue
                 var basis:=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*rng.randf_range(.8,1.5))
                 plants.append(Transform3D(basis,Vector3(x,terrain_height(wx,wz),wz-origin.z)))
+                if not OS.has_feature("mobile") and not Settings.values.performance_mode:
+                    # Wind-swept clumps on the outer edge, never towards the wheel track.
+                    for j in 2:
+                        var dz:float=side*(.23+.29*j)
+                        if wz+dz<origin.z or wz+dz>=origin.z+100 or SurfaceProfile.paved(wx,wz+dz): continue
+                        if absf(wx+360.-12.*sin((wz+dz)*.015))<9: continue
+                        var tuft_pos:=Vector3(x,terrain_height(wx,wz+dz),wz+dz-origin.z)
+                        plants.append(Transform3D(basis.rotated(Vector3.UP,2.4+j).scaled(Vector3.ONE*(.68+j*.21)),tuft_pos))
     grass.instance_count = plants.size()
     for i in range(plants.size()):
         grass.set_instance_transform(i, plants[i])

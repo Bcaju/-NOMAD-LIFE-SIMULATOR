@@ -297,6 +297,11 @@ func valley_light(brightness:float,twilight:float) -> void:
     sun.light_color=sun.light_color.lerp(Color("#ffd7aa"),brightness*(1.-cloud)*.32)
     env.fog_light_color=edge.lerp(Color("#799ccc"),brightness*.52)
     var detailed:=not bool(Settings.values.performance_mode)
+    # Preserve storm and dense weather fog, increase aerial perspective near sunset.
+    if detailed and env.fog_enabled and not storm and life.weather()!=2:
+        env.fog_density=.0015+.0011*twilight+.0006*cloud
+    env.ambient_light_color=env.ambient_light_color.lerp(Color("#a2b9d1"),.17*brightness)
+    sun.light_color=sun.light_color.lerp(Color("#ffbb79"),.38*twilight*(1.-cloud))
     valley_sky.set_shader_parameter("zenith",top)
     valley_sky.set_shader_parameter("horizon",edge)
     valley_sky.set_shader_parameter("sunlight",sun.light_color)

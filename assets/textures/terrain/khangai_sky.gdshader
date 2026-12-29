@@ -24,5 +24,14 @@ void sky(){
         vec3 cloud=mix(shade,sunlight,smoothstep(.44,.72,vapor)+.09*pow(sun,8.));
         air=mix(air,cloud*(.07+.93*daylight),mask);
     }
+    // Continuous directional sampling avoids a seam at the panorama wrap.
+    if(detailed && up<.16 && EYEDIR.y>-.06){
+        vec2 dir=EYEDIR.xz;
+        float ridge=.034+.052*texture(grain_map,dir*.81).r+.021*texture(grain_map,dir*3.7).r;
+        float near_ridge=.013+.058*texture(grain_map,dir*1.3+.37).r;
+        vec3 stone=mix(vec3(.022,.035,.066),vec3(.23,.34,.43),daylight);
+        air=mix(air,mix(stone,horizon,.64+.15*overcast),1.-smoothstep(ridge-.002,ridge+.002,up));
+        air=mix(air,mix(stone,horizon,.32+.24*overcast),1.-smoothstep(near_ridge-.002,near_ridge+.002,up));
+    }
     COLOR=air;
 }

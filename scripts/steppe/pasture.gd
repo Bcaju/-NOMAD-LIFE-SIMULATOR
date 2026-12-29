@@ -435,6 +435,11 @@ func riverbank(bank:Node3D,rng:RandomNumberGenerator) -> void:
                     f.part("box",base+Vector3((stem-2)*0.063,h*0.38,rng.randf_range(-0.08,0.08)),
                         Vector3(0.028,h,0.024),Color("#ae8c49").darkened(stem*0.06),
                         Vector3(rng.randf_range(-0.3,0.3),0,(2-stem)*0.24),true)
+                if i%4==1:
+                    var stalk:=base+Vector3(.04,0,.05)
+                    var h:=.76+.13*sin(i*2.4)
+                    f.part("box",stalk+Vector3.UP*h*.46,Vector3(.019,h,.019),Color("#7f893e"),Vector3.ZERO,true)
+                    f.part("tube",stalk+Vector3.UP*h,Vector3(.052,.19,.052),Color("#66391d"),Vector3.ZERO,true)
         # Keep gravel in the existing bank batch, away from the wheel path.
         for patch in (5 if Settings.values.performance_mode else 14):
             var z:=90.+rng.randf_range(2.6,15.)*(1 if patch%2 else -1)

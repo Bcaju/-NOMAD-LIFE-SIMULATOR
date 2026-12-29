@@ -36,6 +36,30 @@ func _ready() -> void:
     check(flora.meshes.size()==5 and flora.habitat(terrain,-340,90)==-1,"shared flora and clear ford")
     check(flora.habitat(terrain,-215,terrain.trip_center(-215)+6)==4,"verge wildflowers")
     check(flora.habitat(terrain,-457,110)==-1 and flora.habitat(terrain,-120,220)==-1,"camp and lake exclusions")
+    check(flora.meshes[3].get_surface_count()==1 and flora.meshes[3].get_faces().size()>4*9*9,"granite and talus share a single mesh")
+    var full:=StaticBody3D.new()
+    var lite:=StaticBody3D.new()
+    var repeat:=StaticBody3D.new()
+    for tile in [full,lite,repeat]:
+        tile.position=Vector3(-200,0,100)
+        flora.scatter(terrain,tile,73,tile==lite)
+    var forest_count:=0
+    var stable:=true
+    var clear:=true
+    for batch in full.get_children():
+        if batch.name not in ["Pines","Larches"]: continue
+        var clone=repeat.get_node(NodePath(str(batch.name)))
+        for j in batch.multimesh.instance_count:
+            var item:Transform3D=batch.multimesh.get_instance_transform(j)
+            stable=stable and item==clone.multimesh.get_instance_transform(j)
+            var point:=item.origin+full.position
+            clear=clear and flora.habitat(terrain,point.x,point.z) in [0,1]
+            forest_count+=1
+    check(forest_count>0 and stable and clear,"repeatable forest placement outside exclusions")
+    var budget:=0
+    for batch in lite.get_children(): budget+=batch.multimesh.instance_count
+    check(budget<=38,"light terrain stays within scatter budget")
+    for tile in [full,lite,repeat]: tile.free()
     var street=w.get_node("District/SoumStreet")
     check(street.lights.size()==2 and w.get_node("District/Сургууль").get_child(0).shape.size.y>7,"school and street lighting")
     street.set_night(true)

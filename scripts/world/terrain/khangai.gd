@@ -45,6 +45,11 @@ func _init() -> void:
                 var root:=Vector3(cos(j*2.4),0,sin(j*2.4))*.66
                 crown(st,root-Vector3.UP*.24,.83,1.68+.47*sin(j*4.),Color("#779348").darkened(j*.05),j)
         elif kind==3:
+            # Fractured talus shares the outcrop mesh and its visibility budget.
+            for j in 11:
+                var r:=.22+.16*cos(j*3.7)
+                var foot:=Vector3(cos(j*2.4),0,sin(j*2.4))*(1.95+.64*sin(j*4.6))
+                crown(st,foot-Vector3.UP*r*.46,r,r*1.7,Color("#827a70").lightened(.07*sin(j)),j,.57)
             for j in 4:
                 var base:=Vector3(cos(j*2.4)*j*.72,-.74,sin(j*2.4)*j*.63)
                 crown(st,base,2.-j*.28,3.7-j*.72,Color("#948a79").darkened(.06*j),j,.61)
@@ -113,6 +118,21 @@ func scatter(t,body:StaticBody3D,seed_value:int,light:bool) -> void:
         var size:=rng.randf_range(.65,1.32)
         var basis:=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(size,size*rng.randf_range(.8,1.2),size))
         groups[k].append(Transform3D(basis,Vector3(x,y,z)-o))
+    # Populate after the primary pass so a sapling never moves an existing tree.
+    if not light:
+        for kind in 2:
+            var adults:int=groups[kind].size()
+            for j in range(0,adults,2):
+                var anchor:Vector3=groups[kind][j].origin+o
+                for n in 2:
+                    var angle:=rng.randf_range(0.,TAU)
+                    var p:=anchor+Vector3(cos(angle),0,sin(angle))*rng.randf_range(2.8,5.5)
+                    if p.x<o.x or p.x>=o.x+100 or p.z<o.z or p.z>=o.z+100: continue
+                    var type:=habitat(t,p.x,p.z)
+                    if type!=0 and type!=1: continue
+                    p.y=t.terrain_height(p.x,p.z)
+                    var scale_:=rng.randf_range(.37,.76)
+                    groups[type].append(Transform3D(Basis(Vector3.UP,angle).scaled(Vector3.ONE*scale_),p-o))
     for k in groups.size():
         if groups[k].is_empty(): continue
         var batch:=MultiMesh.new()

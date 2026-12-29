@@ -12,6 +12,18 @@ func _ready() -> void:
     var w=preload("res://scenes/world/open_world_v7.tscn").instantiate()
     add_child(w)
     for i in 12: await get_tree().physics_frame
+    var road=w.terrain
+    check(road.trail_relief(-348.,0.)==0. and road.trail_relief(-26.,0.)==0. and road.trail_relief(-99.,12.)==0.,"flat ford, turnoff and unmodified fields")
+    var peak:=0.
+    var separate:=false
+    for x in range(-300,-60):
+        peak=maxf(peak,absf(road.trail_relief(x,0.)))
+        var z:float=road.trip_center(x)
+        if road.rut_water(x,z-.81)>.7 and road.rut_water(x,z+.81)<.1: separate=true
+        if road.rut_water(x,z)>0: check(false,"wet center strip")
+    check(peak>.09 and peak<=.121,"bounded track relief")
+    check(separate,"independent left and right pools")
+    check(w.effects.plumes.size()==2 and not w.effects.plumes[0].emitting,"two idle dust emitters")
     var r=w.ikhtamir
     var v=w.vehicle
     check(w.career.data.model==1 and not v.allow_save and r.position().distance_to(w.career.SITES.Town)<1,"isolated LC80 start")

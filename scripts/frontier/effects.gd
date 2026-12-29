@@ -2,6 +2,7 @@ extends Node3D
 
 var stars := MultiMeshInstance3D.new()
 var bow_wave:Array[CPUParticles3D]=[]
+var plumes:Array[CPUParticles3D]=[]
 var mud_drop:SphereMesh
 var wet_mask:=0
 var rut_mask:=0
@@ -111,6 +112,26 @@ func setup(world) -> void:
     water_drop=droplet
     dry_drop=drop
     if world.terrain.trip_road:
+        var puff:=SphereMesh.new()
+        puff.radius=.11
+        puff.height=.19
+        puff.radial_segments=6
+        puff.rings=3
+        puff.material=dust
+        for i in 2:
+            var plume:=spray.duplicate() as CPUParticles3D
+            plume.mesh=puff
+            plume.amount=16
+            plume.lifetime=.79
+            plume.gravity=Vector3(.24,.25,.08)
+            plume.initial_velocity_min=.4
+            plume.initial_velocity_max=1.3
+            var fade:=Gradient.new()
+            fade.colors=PackedColorArray([Color.WHITE,Color(1,1,1,0)])
+            plume.color_ramp=fade
+            add_child(plume)
+            plumes.append(plume)
+        dust.vertex_color_use_as_albedo=true
         mud_drop=water_drop.duplicate()
         mud_drop.material=mud
         for side in 4:
@@ -170,8 +191,9 @@ func ford_contact(world) -> void:
                 wet_mask|=1<<i
                 strength=smoothstep(.025,.38,depth)*smoothstep(1.2,9.,speed)
             elif depth==0 and car.road_wet>.25 and car.road_snow<.2 and car.road_ice<.3:
-                var offset:=absf(point.z-terrain.trip_center(point.x))
-                muddy=point.x< -26 and point.x> -457 and absf(offset-.81)<.43 and sin(point.x*.39)>.35 and not terrain.SurfaceProfile.paved(point.x,point.z)
+                strength=terrain.rut_water(point.x,point.z)*smoothstep(1.2,9.,speed)
+                muddy=strength>.04
+                if not muddy: strength=0.
                 if muddy: rut_mask|=1<<i
         positions.append(Vector3(point.x,point.z,strength))
         jet.emitting=strength>0 or muddy
@@ -182,7 +204,7 @@ func ford_contact(world) -> void:
         jet.global_position=point+outward*.15+Vector3.UP*(.05 if muddy else minf(.65,terrain.SurfaceProfile.water_depth(point)))
         jet.direction=(Vector3.UP+outward*.84-velocity.normalized()*.72).normalized()
         jet.initial_velocity_min=1. if muddy else 2.
-        jet.initial_velocity_max=2.3 if muddy else 3.+4.*strength
+        jet.initial_velocity_max=1.6+2.*strength if muddy else 3.+4.*strength
     if wet_mask==0:
         if had_wake: terrain.ford_water.set_shader_parameter("active_wake",false)
         return
@@ -213,6 +235,17 @@ func update(world, detailed: bool) -> void:
     spray.gravity=Vector3(0.52,0.15,0.08) if loose else Vector3.DOWN*9.8
     var spin:float=car.ground_slip(car.linear_velocity.length()).y
     spray.emitting=detailed and not (world.terrain.trip_road and wet) and (wet or loose or car.surface_name=="MUD") and maxf(car.linear_velocity.length(),spin)>(5 if loose else 2) and (car.rear_left.is_in_contact() or car.rear_right.is_in_contact())
+    if world.terrain.trip_road:
+        var trail:=p.x< -26. and p.x> -457. and absf(p.z-world.terrain.trip_center(p.x))<3.
+        if trail and not snow: spray.emitting=false
+        for i in plumes.size():
+            var tyre:VehicleWheel3D=car.rear_left if i==0 else car.rear_right
+            var plume:=plumes[i]
+            plume.emitting=detailed and trail and not wet and not snow and car.road_wet<.2 and car.road_ice<.3 and speed>4. and tyre.is_in_contact() and not world.terrain.SurfaceProfile.paved(p.x,p.z)
+            if plume.emitting:
+                plume.global_position=tyre.get_contact_point()+Vector3.UP*.13
+                plume.direction=(Vector3.UP-car.basis.z*travel).normalized()
+                plume.scale_amount_max=1.3+2.2*smoothstep(4.,17.,speed)
     var motorcycle: bool = world.career.data.model == 5
     tracks.visible = detailed
     for i in 2:

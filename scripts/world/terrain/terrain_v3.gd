@@ -252,6 +252,7 @@ func base_height(x: float, z: float) -> float:
         if x > -240:
             var start:=mountains.get_noise_2d(20,-80)*35.+hills.get_noise_2d(20,-80)*4.
             grade=lerpf(start,grade,smoothstep(26,240,-x))
+        grade+=trail_relief(x,z-track)
         height=lerpf(height,grade,blend*(1-smoothstep(10,32,absf(z-track))))
     return SurfaceProfile.Geo.height(x,z,height)
 
@@ -559,6 +560,20 @@ func build_atlas_index() -> void:
             var key:=get_chunk_position(Vector3(p.x,0,p.y))
             if not sites_by_chunk.has(key): sites_by_chunk[key]=[]
             sites_by_chunk[key].append([region,place[0],p])
+
+# Broad rolls sampled by the same 4 m grid for visuals and collision.
+func trail_relief(x:float,side:float) -> float:
+    var weight:=smoothstep(40.,64.,-x)*(1.-smoothstep(308.,326.,-x))*(1.-smoothstep(3.,9.,absf(side)))
+    if weight==0.: return 0.
+    return weight*(.077*sin(.36*x+.21*side)+.043*sin(.61*x-.27*side))
+
+# Keep the wet patches aligned with steppe.gdshader.
+func rut_water(x:float,z:float) -> float:
+    if not trip_road or x<=-457 or x>=-26: return 0.
+    var side:=z-trip_center(x)
+    var gap:=absf(absf(side)-.81+.08*sin(.57*x))
+    if gap>=.44 or SurfaceProfile.paved(x,z): return 0.
+    return (1.-smoothstep(.08,.44,gap))*smoothstep(.16,.62,sin(x*.39+signf(side)*.9)+.28*sin(x*.81))
 
 func trip_center(x:float) -> float:
     if x > -240:

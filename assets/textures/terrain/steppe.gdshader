@@ -201,7 +201,7 @@ void fragment() {
         float blend=(1.-smoothstep(46.,78.,offset))*smoothstep(-510.,-464.,coord.x)*(1.-road);
 
         float drift=texture(grain_map,coord*.029).r-.5;
-        float rut=abs(offset-.81+.19*drift+.048*detail);
+        float rut=abs(offset-.81+.08*sin(.57*coord.x));
         float worn=1.-smoothstep(.08,.44,rut);
         float lip=smoothstep(.17,.29,rut)*(1.-smoothstep(.29,.44,rut))*blend*fade*(1.-snow);
         float slope=sign((offset-.81)*(coord.y-center))*lip;
@@ -209,7 +209,11 @@ void fragment() {
         vec3 soil=mix(vec3(.49,.371,.214),vec3(.305,.204,.115),worn);
         float trail=1.-smoothstep(1.17,1.9,offset+drift*.46+detail*.14);
         ALBEDO=mix(ALBEDO,soil*(1.+.32*detail+drift*.48+.19*lip-.24*worn),blend*trail*(.36+.64*worn));
-        puddle=blend*worn*rain*(1.-snow)*smoothstep(.16,.62,sin(coord.x*.39)+.21*drift+.08*detail);
+        float basin=sin(coord.x*.39+sign(coord.y-center)*.9)+.28*sin(coord.x*.81);
+        puddle=blend*worn*rain*(1.-snow)*smoothstep(.16,.62,basin);
+        float rim=smoothstep(.12,.28,puddle)*(1.-smoothstep(.28,.54,puddle));
+        ALBEDO*=1.-.29*rim;
+        NORMAL=normalize(mix(NORMAL,mat3(VIEW_MATRIX)*vec3(0.,1.,0.),puddle*.88));
         ALBEDO=mix(ALBEDO,vec3(.164,.139,.105),puddle);
     }
     ALBEDO = mix(ALBEDO, vec3(0.85,0.9,0.95),snow*(0.83-road*0.45));

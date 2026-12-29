@@ -1103,6 +1103,13 @@ func ford_gallery() -> void:
         lens.position=suv.position+Vector3(1.5,2.5,6)
         lens.look_at(trip.ground(Vector2(trip.terrain.road_center(z-13),z-13))+Vector3.UP*.9)
         await capture("v95-pass")
+        var bend:=Vector2(-170,trip.terrain.trip_center(-170))
+        suv.position=trip.ground(bend)+Vector3.UP*.65
+        suv.rotation.y=-1.
+        trip.terrain.update_chunks(suv.position)
+        lens.position=trip.ground(Vector2(-158,trip.terrain.trip_center(-158)))+Vector3.UP*1.52
+        lens.look_at(suv.position+Vector3.UP*.12)
+        await capture("v99-trail")
         suv.position=junction+Vector3.UP*.65
     trip.life.clock=147
     var camp_point:Vector3=trip.camp.global_position

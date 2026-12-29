@@ -36,6 +36,11 @@ func _ready() -> void:
             var point:=rect.position+rect.size*Vector2((i+.5)/20.,(i+.5)/20.)
             if not terrain.SurfaceProfile.paved(point.x,point.y) or absf(terrain.terrain_height(point.x,point.y)-street.position.y)>.01: level=false
     check(level,"level paved town streets")
+    var open_link:=true
+    for part in w.get_node("District").get_children():
+        if part is MeshInstance3D and part.mesh is BoxMesh:
+            if part.position.x>46 and part.position.x<62 and absf(part.position.z+76)<5: open_link=false
+    check(open_link,"ger fences clear the link to the residential street")
     var clear_deck:=true
     for x in range(-374,-345):
         var h:float=terrain.terrain_height(x,0)

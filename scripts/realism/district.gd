@@ -66,6 +66,8 @@ func setup(scene) -> void:
             add_child(ger)
         w.block(self,base+Vector3(-4.28,0.92,0),Vector3(0.23,1.84,1.31),Color.CHOCOLATE)
         for s in [-1,1]:
+            # The two former fence lines at -76 and -72 straddle the new link.
+            if absf(base.z+s*7+76)<5: continue
             for y in [0.48,1.06]:
                 w.block(self,base+Vector3(0,y,s*7),Vector3(15,0.14,0.14),Color.SADDLE_BROWN)
             for x in range(-7,8,3):
@@ -86,6 +88,7 @@ func civic_building(title: String, location: Vector2, trim: Color, bays: int) ->
     building.position = w.ground(location)
     var width := bays * 2.0
     var size := Vector3(width, 4, 7)
+    var windows=preload("res://scripts/steppe/forms.gd").new()
     var facade=preload("res://scripts/steppe/forms.gd").new()
     facade.box(Vector3.UP*2,size,Color("#e2d7bb"))
     facade.box(Vector3.UP*0.25,Vector3(width+0.08,0.5,7.08),STEEL)
@@ -102,6 +105,8 @@ func civic_building(title: String, location: Vector2, trim: Color, bays: int) ->
         if bay == 0:
             facade.box(Vector3(x,1.1,3.53),Vector3(1.25,2.2,0.12),trim)
         else:
+            if bay%2==1:
+                windows.box(Vector3(x,1.95,3.596),Vector3(1.39,1.19,.01),Color.WHITE)
             facade.box(Vector3(x,1.95,3.53),Vector3(1.45,1.25,0.12),Color("#536d79"))
             facade.box(Vector3(x,1.95,3.61),Vector3(0.055,1.29,0.06),Color.WHITE)
             facade.box(Vector3(x,2.24,3.61),Vector3(1.47,0.055,0.06),Color.WHITE)
@@ -138,6 +143,9 @@ func civic_building(title: String, location: Vector2, trim: Color, bays: int) ->
         for side in [-1,1]:
             facade.part("box",Vector3(0,4.97,side*1.9),Vector3(width+.75,.22,4.1),trim,Vector3(side*.28,0,0))
         facade.box(Vector3(0,4.81,0),Vector3(width,.76,2.35),trim)
+    var panes:=windows.finish(self,"panes",145)
+    panes.position=building.position
+    panes.material_override=w.terrain.window_glass
     facade.finish(building,"facade",210)
     var sign := Label3D.new()
     sign.text = title

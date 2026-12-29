@@ -275,6 +275,36 @@ func _process(delta: float) -> void:
         var coat:Color=tint.lerp(Color.SADDLE_BROWN,d.dirt*0.008)
         visual.get_node(part).material_override.albedo_color=coat.lerp(Color.ALICE_BLUE,vehicle.road_snow if part=="Roof" else 0.0)
 
+var valley_sky:ShaderMaterial
+
+func valley_light(brightness:float,twilight:float) -> void:
+    var holder:WorldEnvironment=$World/WorldEnvironment
+    if valley_sky==null:
+        holder.environment=holder.environment.duplicate()
+        var dome:=Sky.new()
+        dome.radiance_size=Sky.RADIANCE_SIZE_64
+        valley_sky=ShaderMaterial.new()
+        valley_sky.shader=preload("res://assets/textures/terrain/khangai_sky.gdshader")
+        valley_sky.set_shader_parameter("grain_map",terrain.material.get_shader_parameter("grain_map"))
+        dome.sky_material=valley_sky
+        holder.environment.sky=dome
+    var env:=holder.environment
+    var sun:DirectionalLight3D=$World/Sun
+    var cloud:=0. if life.weather()==0 else .84
+    var top:=Color("#080f29").lerp(Color("#317bc1").lerp(Color("#687f95"),cloud),brightness)
+    var edge:=Color("#152540").lerp(Color("#c4e0f4"),brightness).lerp(Color("#ffa36b"),twilight*(1.-cloud*.65))
+    sun.light_color=sun.light_color.lerp(Color("#ffd7aa"),brightness*(1.-cloud)*.32)
+    env.fog_light_color=edge.lerp(Color("#799ccc"),brightness*.52)
+    var detailed:=not bool(Settings.values.performance_mode)
+    valley_sky.set_shader_parameter("zenith",top)
+    valley_sky.set_shader_parameter("horizon",edge)
+    valley_sky.set_shader_parameter("sunlight",sun.light_color)
+    valley_sky.set_shader_parameter("daylight",brightness)
+    valley_sky.set_shader_parameter("overcast",cloud)
+    valley_sky.set_shader_parameter("detailed",detailed)
+    terrain.material.set_shader_parameter("sky_light",brightness if detailed else 0.)
+    terrain.material.set_shader_parameter("cloud_cover",cloud)
+
 func climate() -> void:
     super()
     storm = life.weather() == 3 and life.clock > 2400
@@ -282,9 +312,23 @@ func climate() -> void:
         $UAZ.weather_grip *= 0.85
         $World/WorldEnvironment.environment.fog_density = 0.026
         precipitation.gravity = Vector3(8, -9, 0)
-    var sky: ProceduralSkyMaterial = $World/WorldEnvironment.environment.sky.sky_material
     sun_time = fmod(life.clock / 240.0 + 0.35, 1)
     var brightness := smoothstep(0.18,0.32,minf(sun_time,1.0 - sun_time))
+    var twilight := 1.0-smoothstep(0.0,0.095,absf(minf(sun_time,1.0-sun_time)-0.25))
+    if terrain.ford_water:
+        terrain.ford_water.set_shader_parameter("daylight",brightness)
+        terrain.ford_water.set_shader_parameter("vehicle_xz",Vector2(vehicle.position.x,vehicle.position.z))
+    var glass:StandardMaterial3D=terrain.window_glass
+    glass.albedo_color=Color("#ffc574").lerp(Color("#416078"),brightness)
+    glass.emission_enabled=brightness<0.96
+    if glass.emission_enabled: glass.emission=Color("#ffbc65")*(1.0-brightness)
+    if life.weather()==0:
+        $World/Sun.light_color = $World/Sun.light_color.lerp(Color("#ff965e"),twilight*0.8)
+    $World/Sun.rotation_degrees.x = -360.0 * fmod(life.clock / 240.0 + 0.1, 1)
+    if terrain.trip_road:
+        valley_light(brightness,twilight)
+        return
+    var sky: ProceduralSkyMaterial = $World/WorldEnvironment.environment.sky.sky_material
     if not Settings.values.performance_mode and sky.sky_cover==null:
         var clouds:=NoiseTexture2D.new()
         clouds.width=512
@@ -297,23 +341,9 @@ func climate() -> void:
         clouds.color_ramp.colors=PackedColorArray([Color(0.56,0.65,0.73,0),Color(0.72,0.78,0.85,0.56),Color(1,1,1,0.92)])
         sky.sky_cover=clouds
     sky.sky_cover_modulate=Color(1,0.54,0.33).lerp(Color.WHITE,brightness)*Color(brightness,brightness,brightness,0 if Settings.values.performance_mode else 0.83)
-    var twilight := 1.0-smoothstep(0.0,0.095,absf(minf(sun_time,1.0-sun_time)-0.25))
-    if terrain.ford_water:
-        terrain.ford_water.set_shader_parameter("daylight",brightness)
-        terrain.ford_water.set_shader_parameter("vehicle_xz",Vector2(vehicle.position.x,vehicle.position.z))
-    var glass:StandardMaterial3D=terrain.window_glass
-    glass.albedo_color=Color("#ffc574").lerp(Color("#416078"),brightness)
-    glass.emission_enabled=brightness<0.96
-    if glass.emission_enabled: glass.emission=Color("#ffbc65")*(1.0-brightness)
-    if life.weather()==0:
-        $World/Sun.light_color = $World/Sun.light_color.lerp(Color("#ff965e"),twilight*0.8)
     sky.sky_top_color = Color("#050a19").lerp(Color("#3075bf"), brightness)
     sky.sky_horizon_color = Color("#10142a").lerp(Color("#e98860"),brightness).lerp(Color("#c5daf0"),brightness * brightness)
     sky.sky_horizon_color = sky.sky_horizon_color.lerp(Color("#ff9666"),twilight*0.56)
-    if terrain.trip_road and life.weather()==0:
-        sky.sky_horizon_color=sky.sky_horizon_color.lerp(Color("#ffc48c"),brightness*0.64)
-        $World/Sun.light_color=$World/Sun.light_color.lerp(Color("#ffcf93"),brightness*0.55)
-    $World/Sun.rotation_degrees.x = -360.0 * fmod(life.clock / 240.0 + 0.1, 1)
 
 func build_service(site:String, p:Vector3) -> void:
     # GPS coordinates mark the open forecourt. Keep a chase camera length clear.

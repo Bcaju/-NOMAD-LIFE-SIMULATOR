@@ -16,10 +16,30 @@ func _init() -> void:
         st.set_material(mat)
         if kind<2:
             crown(st,Vector3(0,-.7,0),.18,8.,Color("#715033"))
-            for j in 6:
-                var base:=Vector3(.09*sin(j*2.),1.55+j*1.14,.1*cos(j*2.))
-                var tint:=Color("#245638") if kind==0 else Color("#929a38")
-                crown(st,base,(2.05-j*.25)*(1.-kind*.19),2.9,tint.lightened(.032*j),j*.71)
+            # Radial sprays with drooping tips and gaps between whorls.
+            var tint:=Color("#336c45") if kind==0 else Color("#96a44e")
+            for j in 46:
+                var t:=j/46.
+                var angle:=j*2.39996
+                var reach:=(.24+1.95*pow(1.-t,.68))*(.87+.16*sin(j*4.1))
+                var axis:=Vector3(cos(angle),0,sin(angle))
+                var root:=Vector3(0,1.9+6.35*t,0)
+                var tip:=root+axis*reach+Vector3.UP*(.24-.35*reach)
+                var mid:=root.lerp(tip,.57)
+                var wing:=Vector3(-axis.z,0,axis.x)*reach*(.43 if kind==0 else .32)
+                var ridge:=mid+Vector3.UP*(.27+reach*.27)
+                var leaf:=tint.lightened(.12*t+.045*sin(angle))
+                for side in [-1.,1.]:
+                    var edge:Vector3=mid+wing*side
+                    st.set_color(leaf.darkened(.32))
+                    st.add_vertex(root)
+                    st.add_vertex(edge)
+                    st.set_color(leaf)
+                    st.add_vertex(ridge)
+                    st.add_vertex(ridge)
+                    st.add_vertex(edge)
+                    st.add_vertex(tip)
+            crown(st,Vector3(0,7.66,0),.46,1.13,tint.lightened(.16))
         elif kind==2:
             for j in 6:
                 var root:=Vector3(cos(j*2.4),0,sin(j*2.4))*.66

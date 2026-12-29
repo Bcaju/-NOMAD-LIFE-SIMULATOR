@@ -1033,6 +1033,14 @@ func ford_gallery() -> void:
     lens.position=suv.position+Vector3(6,2.2,-2)
     lens.look_at(suv.position+Vector3.UP*0.66)
     await capture("v9-ford-bank")
+    var saved_clock:float=trip.life.clock
+    trip.life.clock=36.
+    trip.climate()
+    lens.position=suv.position+Vector3(12,4,-4)
+    lens.look_at(suv.position+Vector3(0,3,0))
+    await capture("v93-sky")
+    trip.life.clock=saved_clock
+    trip.climate()
     var junction:Vector3=trip.ground(Vector2(-26,-76))
     # Keep streaming centered on the camera during the capture frames.
     suv.position=junction+Vector3.UP*.65

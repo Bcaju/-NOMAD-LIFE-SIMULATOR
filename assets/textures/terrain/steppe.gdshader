@@ -5,6 +5,8 @@ varying vec3 world_pos;
 uniform sampler2D soum_links : filter_nearest, repeat_disable;
 uniform int link_stride;
 uniform sampler2D grain_map : filter_linear_mipmap, repeat_enable;
+uniform float sky_light=0.;
+uniform float cloud_cover=0.;
 uniform bool autumn_trip = false;
 uniform float rain = 0.0;
 uniform sampler2D waterways : filter_nearest, repeat_disable;
@@ -185,5 +187,12 @@ void fragment() {
         }
         ROUGHNESS=.13;
         SPECULAR=.83;
+    }
+    if(autumn_trip && sky_light>0.){
+        vec2 uv=coord*.001+TIME*vec2(.003,.001);
+        float cloud=texture(grain_map,uv).r*.72+texture(grain_map,uv*2.7).r*.28;
+        ALBEDO*=1.-sky_light*.19*smoothstep(.48,.66,cloud+.13*cloud_cover);
+        float haze=smoothstep(65.,260.,length(VERTEX))*sky_light;
+        ALBEDO=mix(ALBEDO,vec3(.32,.48,.64),.52*haze);
     }
 }

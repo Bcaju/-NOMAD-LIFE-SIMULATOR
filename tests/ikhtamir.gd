@@ -34,8 +34,12 @@ func _ready() -> void:
         var z:float=terrain.trip_center(x)
         if flora.habitat(terrain,x,z)!=-1 or terrain.valley_rise(x,z)>0 or terrain.surface_at(x,z)!=0 or absf(z-terrain.trip_center(x-1))>1.1: continuous=false
     check(continuous,"continuous dirt grip from junction through ford")
+    w.climate()
+    check(w.valley_sky.get_shader_parameter("overcast")>0 and w.valley_sky.get_shader_parameter("grain_map")==terrain.material.get_shader_parameter("grain_map"),"shared rain cloud field")
     var low:bool=Settings.values.performance_mode
     Settings.values.performance_mode=true
+    w.climate()
+    check(not w.valley_sky.get_shader_parameter("detailed") and terrain.material.get_shader_parameter("sky_light")==0.,"performance mode disables cloud sampling")
     var pos:=Vector3(r.FORD.x,-3.8,r.FORD.y)
     w.terrain.update_chunks(pos)
     var tile=w.terrain.chunks[w.terrain.get_chunk_position(pos)]

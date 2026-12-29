@@ -295,7 +295,7 @@ func _process(delta: float) -> void:
             sheep[i].position = ground(Vector2(step.x,step.z))
     for i in traffic.size():
         traffic[i].visible=i<Settings.values.traffic_count
-        if not traffic[i].visible: continue
+        if not traffic[i].visible or traffic[i].has_meta("on_rope"): continue
         var direction := 1.0 if i%2==0 else -1.0
         var z := fposmod(direction*life.clock*8+i*150+65,750)-350
         var lane: float = terrain.road_center(z)+direction*1.6

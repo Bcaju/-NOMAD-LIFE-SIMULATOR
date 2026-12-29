@@ -989,6 +989,37 @@ func _ready() -> void:
     line._physics_process(0.02)
     check(not line.cable.visible and line.remaining==0,"winch stops with engine")
     v.linear_velocity=Vector3.ZERO
+    var helper:Node3D=w.traffic[0]
+    helper.show()
+    helper.position=v.position+Vector3.BACK*5
+    w.household.s.stuck=true
+    v.parking_brake=true
+    w.choose("Tow")
+    w.rope._physics_process(.02)
+    check(w.rope.visible and w.rope.rescue and helper.has_meta("on_rope"),"motor off connects rescue vehicle")
+    check(helper.position.distance_to(v.position+Vector3.BACK*5)<.01 and w.household.s.stuck,"handbrake holds rescue")
+    v.parking_brake=false
+    for frame in 300:
+        await get_tree().physics_frame
+        if not w.household.s.stuck: break
+    check(not w.household.s.stuck and v.position.z>w.rope.start.z+1.2,"neutral rescue physically pulls disabled car free")
+    w.choose("Tow")
+    check(not w.rope.visible and not helper.has_meta("on_rope"),"detach returns helper to traffic")
+    v.linear_velocity=Vector3.ZERO
+    v.motor.start_engine()
+    helper.position=v.position-Vector3.BACK*5
+    w.choose("Tow")
+    var slack_pos:Vector3=helper.position
+    w.rope._physics_process(.02)
+    check(not w.rope.rescue and w.rope.visible and helper.position==slack_pos,"slack rope does not teleport a towed car")
+    helper.position.z-=4
+    var old_z:float=helper.position.z
+    w.rope._physics_process(.02)
+    check(helper.position.z>old_z and helper.position.z<old_z+0.5,"taut rope follows with bounded speed")
+    helper.position.z-=10
+    w.rope._physics_process(.02)
+    check(w.tow_target==-1 and not w.rope.visible,"excessive span detaches safely")
+    v.motor.stop_engine()
     v.dry_bank=v.global_position+Vector3.RIGHT*8
     v.water_depth=1.0
     v.condition.tick_ford(2,1,0,true)

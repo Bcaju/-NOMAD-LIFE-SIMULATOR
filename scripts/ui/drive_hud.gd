@@ -485,10 +485,14 @@ func perform(action:String) -> void:
         return
     if action in ["Winch","Windows","Dome light","Tow","Lock","Pressure +","Pressure -"]:
         match action:
-            "Winch": recovery_line.toggle()
+            "Winch":
+                if w.tow_target>=0: w.tell("Эхлээд олсоо салга" if w.language=="mn" else "Detach rope first")
+                else: recovery_line.toggle()
             "Windows": windows_open=not windows_open
             "Dome light": dome.visible=not dome.visible
-            "Tow": w.choose(action)
+            "Tow":
+                recovery_line.cancel()
+                w.choose(action)
             _: w.use(action)
         refresh()
         return
@@ -687,6 +691,9 @@ func refresh() -> void:
             route.show()
         if recovery_line.remaining>0:
             route.text="%s   •   %.1f s"%[title("Winch"),recovery_line.remaining]
+            route.show()
+        elif w.tow_target>=0:
+            route.text=w.rope.status()
             route.show()
         elif w.household.s.stuck or recovery_line.bog>0.1:
             route.text=title("Trail")+" → "+title("Winch") if w.household.s.stuck else "Шигдэлт %d%%  ·  %s%s"%[roundi(recovery_line.bog*100),car.drive_modes[car.drive_mode]," LOCK" if car.transmission.locked else ""]

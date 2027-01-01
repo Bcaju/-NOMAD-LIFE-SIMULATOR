@@ -52,7 +52,7 @@ jobs:
           test -s /tmp/reborn-forest.png
           find /tmp/reborn-data -name reborn-water-close.png -exec cp {} /tmp/reborn-water-close.png \;
           test -s /tmp/reborn-water-close.png
-          for view in dawn sunset night overcast rain fog spring autumn winter snowfall; do
+          for view in dawn sunset night overcast rain fog spring autumn winter snowfall road-close road-bend road-wet; do
             find /tmp/reborn-data -name "reborn-$view.png" -exec cp {} "/tmp/reborn-$view.png" \;
             test -s "/tmp/reborn-$view.png"
           done
@@ -75,6 +75,9 @@ jobs:
             /tmp/reborn-autumn.png
             /tmp/reborn-winter.png
             /tmp/reborn-snowfall.png
+            /tmp/reborn-road-close.png
+            /tmp/reborn-road-bend.png
+            /tmp/reborn-road-wet.png
             /tmp/reborn-tests.log
             /tmp/reborn-render.log
           if-no-files-found: error

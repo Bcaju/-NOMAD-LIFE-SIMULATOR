@@ -4,6 +4,10 @@ const HALF_X := 340.0
 const HALF_Z := 560.0
 const NX := 192
 const NZ := 256
+# Same mesh budget, redistribute cross-valley samples to resolve a narrow road.
+const ROAD_GRID_CENTER := 96
+const ROAD_GRID_HALF := 24
+const ROAD_GRID_WIDTH := 8.0
 const LAND_SHADER = preload("res://land.gdshader")
 const WATER_SHADER = preload("res://water.gdshader")
 const SKY_SHADER = preload("res://sky.gdshader")
@@ -26,6 +30,7 @@ var horizon_noise := FastNoiseLite.new()
 var terrain_material: ShaderMaterial
 var backdrop_triangles := 0
 var terrain_heights := PackedFloat32Array()
+var terrain_x_samples := PackedFloat32Array()
 var grass_max_height := 0.0
 var grass_origins := PackedVector3Array()
 var grass_batches: Array[MultiMeshInstance3D] = []
@@ -119,6 +124,42 @@ func _ready() -> void:
 func road_x(z: float) -> float:
     return 27.0 + 16.0*sin(z*0.012) + 6.0*sin(z*0.027)
 
+func road_distance(x: float,z: float) -> float:
+    var tangent := 16.0*0.012*cos(z*0.012)+6.0*0.027*cos(z*0.027)
+    return (x-road_x(z))/sqrt(1.0+tangent*tangent)
+
+func road_spacing(z: float) -> float:
+    return 1.13+0.10*sin(z*0.035)
+
+func road_width(z: float) -> float:
+    return 2.30+0.22*sin(z*0.037)+0.12*sin(z*0.093)
+
+func road_profile(x: float,z: float) -> float:
+    var d := absf(road_distance(x,z))
+    var spacing := road_spacing(z)
+    var rut := 1.0-smoothstep(0.14,0.53,absf(d-spacing))
+    var crown := 0.16*(1.0-smoothstep(0.0,2.55,d))
+    var rut_depth := 0.10+0.055*(0.5+0.5*sin(z*0.11+0.8))
+    var corrugation := 0.025*sin(z*0.68)*rut
+    var shoulder := 0.045*sin(z*0.19+road_distance(x,z)*2.0)*smoothstep(1.7,2.3,d)
+    return crown-rut*rut_depth+corrugation+shoulder
+
+func grid_x(ix: int,z: float) -> float:
+    var regular := lerpf(-HALF_X,HALF_X,float(ix)/NX)
+    var left := ROAD_GRID_CENTER-ROAD_GRID_HALF
+    var right := ROAD_GRID_CENTER+ROAD_GRID_HALF
+    var center := road_x(z)
+    var focused: float
+    if ix<left:
+        focused=lerpf(-HALF_X,center-ROAD_GRID_WIDTH,float(ix)/left)
+    elif ix>right:
+        focused=lerpf(center+ROAD_GRID_WIDTH,HALF_X,float(ix-right)/(NX-right))
+    else:
+        focused=lerpf(center-ROAD_GRID_WIDTH,center+ROAD_GRID_WIDTH,float(ix-left)/(right-left))
+    # Match the existing backdrop vertices at the ends of the valley.
+    var interior := 1.0-smoothstep(HALF_Z-65.0,HALF_Z,absf(z))
+    return lerpf(regular,focused,interior)
+
 func river_x(z: float) -> float:
     return -43.0 + 19.0*sin(z*0.009) + 7.0*sin(z*0.021)
 
@@ -142,12 +183,14 @@ func height_at(x: float, z: float) -> float:
     var cut := channel*side*13.0
     var shoulder := erosion_noise.get_noise_2d(x-88.0,z+134.0)*side*6.0
     var meadow := water_y(z)+3.8+3.4*hills.get_noise_2d(x,z)+detail.get_noise_2d(x,z)*0.5
+    # Low rolling hummocks and shallow drainage swales away from both corridors.
+    var lowland := (1.0-side)*smoothstep(14.0,32.0,dist)
+    meadow += lowland*(0.72*erosion_noise.get_noise_2d(x*1.8,z*1.8)+0.38*sin(x*0.11+z*0.071)*sin(z*0.078-x*0.09))
     var ground := meadow + side*maxf(12.0,ridge+spur+detail.get_noise_2d(x,z)*6.0)+shoulder-cut
-    var rd := absf(x-road_x(z))
-    var road_level := water_y(z)+4.1+4.5*hills.get_noise_2d(road_x(z),z)
-    # Road crown and gently lowered shoulders; no exaggerated wheel trenches at this mesh resolution.
-    var crown := 0.12*(1.0-smoothstep(0.0,2.6,rd))
-    ground = lerpf(road_level+crown,ground,smoothstep(2.5,13.0,rd))
+    var rd := absf(road_distance(x,z))
+    var road_level := water_y(z)+4.1+4.5*hills.get_noise_2d(road_x(z),z)+0.22*sin(z*0.049)
+    var width := road_width(z)
+    ground = lerpf(road_level+road_profile(x,z),ground,smoothstep(width,9.5,rd))
     return lerpf(water_y(z)-1.3,ground,smoothstep(4.0,12.0,dist))
 
 # Interpolate the exact triangles of the rendered mesh, not the analytic height.
@@ -155,19 +198,41 @@ func height_at(x: float, z: float) -> float:
 func surface_height(x: float,z: float) -> float:
     if terrain_heights.size() != (NX+1)*(NZ+1):
         return height_at(x,z)
-    var fx := clampf((x+HALF_X)/(2.0*HALF_X)*NX,0.0,float(NX))
+    # Locate the sheared grid cell by its interpolated row edges.
+    # The same diagonal as build_terrain determines the barycentric triangle.
     var fz := clampf((z+HALF_Z)/(2.0*HALF_Z)*NZ,0.0,float(NZ))
-    var ix := mini(int(fx),NX-1)
     var iz := mini(int(fz),NZ-1)
-    var u := fx-ix
     var v := fz-iz
-    var a := terrain_heights[iz*(NX+1)+ix]
-    var b := terrain_heights[iz*(NX+1)+ix+1]
-    var c := terrain_heights[(iz+1)*(NX+1)+ix]
-    var d := terrain_heights[(iz+1)*(NX+1)+ix+1]
-    if u+v<=1.0:
+    var stride := NX+1
+    var row := iz*stride
+    x = clampf(x,-HALF_X,HALF_X)
+    var lo := 0
+    var hi := NX
+    while hi-lo>1:
+        var mid := (lo+hi)/2
+        var edge := lerpf(terrain_x_samples[row+mid],terrain_x_samples[row+stride+mid],v)
+        if x<edge:
+            hi=mid
+        else:
+            lo=mid
+    var ia := row+lo
+    var ib := ia+1
+    var ic := ia+stride
+    var id := ic+1
+    var ax := terrain_x_samples[ia]
+    var bx := terrain_x_samples[ib]
+    var cx := terrain_x_samples[ic]
+    var dx := terrain_x_samples[id]
+    var a := terrain_heights[ia]
+    var b := terrain_heights[ib]
+    var c := terrain_heights[ic]
+    var d := terrain_heights[id]
+    var diagonal := lerpf(bx,cx,v)
+    if x<=diagonal:
+        var u := (x-lerpf(ax,cx,v))/(bx-ax)
         return a+(b-a)*u+(c-a)*v
-    return d+(c-d)*(1.0-u)+(b-d)*(1.0-v)
+    var u := (lerpf(bx,dx,v)-x)/(dx-cx)
+    return d+(c-d)*u+(b-d)*(1.0-v)
 
 func grain_texture() -> ImageTexture:
     var noise := FastNoiseLite.new()
@@ -191,8 +256,8 @@ func grain_texture() -> ImageTexture:
 func erosion_allowed(ix: int,iz: int) -> bool:
     if ix<3 or iz<3 or ix>NX-3 or iz>NZ-3:
         return false
-    var x := lerpf(-HALF_X,HALF_X,float(ix)/NX)
     var z := lerpf(-HALF_Z,HALF_Z,float(iz)/NZ)
+    var x := grid_x(ix,z)
     return absf(x-road_x(z))>19.0 and absf(x-river_x(z))>18.0
 
 func relax_terrain() -> void:
@@ -205,7 +270,6 @@ func relax_terrain() -> void:
         for ix in range(3,NX-2):
             if erosion_allowed(ix,iz):
                 eligible[iz*stride+ix]=1
-    var dx := 2.0*HALF_X/NX
     var dz := 2.0*HALF_Z/NZ
     erosion_moved = 0.0
     for pass_index in range(5):
@@ -221,7 +285,9 @@ func relax_terrain() -> void:
                     var b := a+(1 if axis==0 else stride)
                     if eligible[b]==0:
                         continue
-                    var threshold := (dx if axis==0 else dz)*0.43
+                    var span_x := terrain_x_samples[b]-terrain_x_samples[a]
+                    var span := absf(span_x) if axis==0 else Vector2(span_x,dz).length()
+                    var threshold := span*0.43
                     var diff := terrain_heights[a]-terrain_heights[b]
                     var transfer := minf(maxf(absf(diff)-threshold,0.0)*0.14,0.23)
                     if diff<0.0:
@@ -240,18 +306,20 @@ func build_terrain() -> void:
     var s := SurfaceTool.new()
     s.begin(Mesh.PRIMITIVE_TRIANGLES)
     terrain_heights.clear()
+    terrain_x_samples.clear()
     for iz in range(NZ+1):
         var z := lerpf(-HALF_Z,HALF_Z,float(iz)/NZ)
         for ix in range(NX+1):
-            var x := lerpf(-HALF_X,HALF_X,float(ix)/NX)
+            var x := grid_x(ix,z)
             var h := height_at(x,z)
+            terrain_x_samples.append(x)
             terrain_heights.append(h)
     relax_terrain()
     for iz in range(NZ+1):
         var z := lerpf(-HALF_Z,HALF_Z,float(iz)/NZ)
         for ix in range(NX+1):
-            var x := lerpf(-HALF_X,HALF_X,float(ix)/NX)
-            s.add_vertex(Vector3(x,terrain_heights[iz*(NX+1)+ix],z))
+            var idx := iz*(NX+1)+ix
+            s.add_vertex(Vector3(terrain_x_samples[idx],terrain_heights[idx],z))
     for iz in range(NZ):
         for ix in range(NX):
             var a := iz*(NX+1)+ix
@@ -438,6 +506,8 @@ func build_meadow() -> void:
             z = rng.randf_range(-35.0,120.0)
             var side := -1.0 if i%2==0 else 1.0
             x = road_x(z)+side*rng.randf_range(2.3,18.0)
+            if i%5==0:
+                x = road_x(z)+side*rng.randf_range(2.3,4.1)
         if absf(x-road_x(z))<2.25 or absf(x-river_x(z))<9.0:
             continue
         if detail.get_noise_2d(x,z) < -0.16 and rng.randf()<0.68:
@@ -736,7 +806,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 1.4  |  Seasonal world\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter"
+    label.text = "REBORN 1.5  |  Road & landscape\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))
@@ -801,3 +871,4 @@ func _process(delta: float) -> void:
     camera.position.y = lerpf(camera.position.y,surface_height(camera.position.x,camera.position.z)+height_offset,minf(delta*8.0,1.0))
     if is_instance_valid(rain_field):
         rain_field.follow(camera.global_position)
+

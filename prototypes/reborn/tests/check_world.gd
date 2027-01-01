@@ -60,7 +60,7 @@ func run() -> void:
     for iz in range(world.NZ+1):
         var z: float = lerpf(-world.HALF_Z,world.HALF_Z,float(iz)/world.NZ)
         for ix in range(world.NX+1):
-            var x: float = lerpf(-world.HALF_X,world.HALF_X,float(ix)/world.NX)
+            var x: float = world.grid_x(ix,z)
             var change: float = world.terrain_heights[iz*(world.NX+1)+ix]-world.height_at(x,z)
             total_delta += change
             if not world.erosion_allowed(ix,iz):
@@ -71,6 +71,35 @@ func run() -> void:
         for i in [0,world.NX,world.NX+1,vertices.size()/2,vertices.size()-1]:
             var p := vertices[int(i)]
             check(absf(world.surface_height(p.x,p.z)-p.y)<0.001,"Surface interpolation vertex")
+    check(world.terrain_x_samples.size()==world.terrain_heights.size(),"Adaptive road grid cache")
+    var rut_sum := 0.0
+    var rut_rows := 0
+    for iz in range(world.NZ+1):
+        var z: float = lerpf(-world.HALF_Z,world.HALF_Z,float(iz)/world.NZ)
+        for ix in range(world.NX):
+            check(world.grid_x(ix+1,z)>world.grid_x(ix,z),"Non-overlapping adaptive grid")
+        if iz==0 or iz==world.NZ:
+            for ix in range(world.NX+1):
+                check(absf(world.grid_x(ix,z)-lerpf(-world.HALF_X,world.HALF_X,float(ix)/world.NX))<0.001,"Backdrop seam preserved")
+        if absf(z)<460.0:
+            var center: float = world.road_x(z)
+            var spacing: float = world.road_spacing(z)
+            var y: float = world.surface_height(center,z)
+            var lhs: float = world.surface_height(center-spacing,z)
+            var rhs: float = world.surface_height(center+spacing,z)
+            rut_sum += y-(lhs+rhs)*0.5
+            rut_rows += 1
+            check(absf(world.grid_x(world.ROAD_GRID_CENTER+1,z)-center)<0.35,"Road grid resolves submeter details")
+    check(rut_rows>100 and rut_sum/rut_rows>0.10,"Rendered wheel ruts below crown")
+    if world.terrain_mesh != null:
+        # Interpolator must agree with non-vertex samples on both triangle orientations.
+        var verts: PackedVector3Array = world.terrain_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+        var indices: PackedInt32Array = world.terrain_mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+        for i in range(0,indices.size(),1134):
+            for j in [0,3]:
+                var q := verts[indices[i+j]]*0.23+verts[indices[i+j+1]]*0.31+verts[indices[i+j+2]]*0.46
+                check(absf(world.surface_height(q.x,q.z)-q.y)<0.004,"Interpolated sheared triangle surface")
+    print("REBORN road average crown above ruts: ",rut_sum/maxi(1,rut_rows)," m")
     check(world.has_node("MeadowGrass"),"Grass group")
     check(world.grass_origins.size()==world.grass_count,"Grass origin count")
     check(world.grass_batches.size()>1 and world.grass_batches.size()<=200,"Grass batch budget")
@@ -297,6 +326,23 @@ func run() -> void:
             check(snowfall_image.save_png("user://reborn-snowfall.png")==OK,"Snowfall screenshot")
             world.set_season(1,true)
             world.set_weather(0,true)
+            # Road-specific captures: eye-level detail, a bend from above, and wet ruts.
+            for view in [[70.0,0.12,1.05,0.20,-0.28,"road-close",0],
+                         [15.0,3.5,4.2,0.12,-0.16,"road-bend",0],
+                         [70.0,0.12,1.05,0.20,-0.28,"road-wet",2]]:
+                var vz := float(view[0])
+                var vx: float = world.road_x(vz)+float(view[1])
+                world.height_offset=float(view[2])
+                world.yaw=float(view[3])
+                world.pitch=float(view[4])
+                world.camera.position=Vector3(vx,world.surface_height(vx,vz)+world.height_offset,vz)
+                world.set_weather(int(view[6]),true)
+                for frame in range(12):
+                    await process_frame
+                await RenderingServer.frame_post_draw
+                var road_view := root.get_texture().get_image()
+                check(road_view.save_png("user://reborn-"+str(view[5])+".png")==OK,"Road detail capture")
+            world.set_weather(0,true)
             # Wall time includes render, readback, and scheduling; not device gameplay FPS.
             var start_us := Time.get_ticks_usec()
             for frame in range(16):
@@ -306,3 +352,4 @@ func run() -> void:
             print("REBORN software CI render sample: ",mean_ms," ms/frame (16 frames; not device FPS)")
     print("REBORN checks: ", "PASS" if failures==0 else "FAIL")
     quit(0 if failures==0 else 1)
+

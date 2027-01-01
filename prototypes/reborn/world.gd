@@ -28,6 +28,9 @@ var terrain_heights := PackedFloat32Array()
 var grass_max_height := 0.0
 var grass_origins := PackedVector3Array()
 var woodland: Node3D
+var contact_shadow_texture: ImageTexture
+var sun_light: DirectionalLight3D
+var scene_environment: Environment
 
 func _ready() -> void:
     hills.seed = 1908
@@ -50,6 +53,7 @@ func _ready() -> void:
     woodland.name = "Woodland"
     add_child(woodland)
     woodland.populate(self)
+    build_contact_shadows()
     build_camera()
     print("REBORN ready: ", NX * NZ * 2, " terrain triangles; ", grass_count, " grass clumps")
 
@@ -357,6 +361,41 @@ func build_rocks() -> void:
     node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(node)
 
+# Bake a small, local AO-like map once; the low-end renderer needs just one texture sample.
+# Tree shadows use a consistent sun direction. This is a stylised static approximation.
+func build_contact_shadows() -> void:
+    const SIZE := 512
+    var map := Image.create(SIZE,SIZE,false,Image.FORMAT_R8)
+    map.fill(Color.WHITE)
+    for p in woodland.tree_origins:
+        stamp_shadow(map,p,2.7,0.29)
+        for step in range(1,5):
+            var offset := Vector3(-0.82,0,-0.57)*float(step)*1.25
+            stamp_shadow(map,p+offset,2.15,0.13)
+    for p in woodland.shrub_origins:
+        stamp_shadow(map,p,1.2,0.18)
+    for p in woodland.outcrop_origins:
+        stamp_shadow(map,p,2.6,0.22)
+    map.generate_mipmaps()
+    contact_shadow_texture = ImageTexture.create_from_image(map)
+    terrain_material.set_shader_parameter("contact_shadow",contact_shadow_texture)
+    terrain_material.set_shader_parameter("has_contact_shadow",true)
+
+func stamp_shadow(map: Image,p: Vector3,radius: float,strength: float) -> void:
+    var size := map.get_width()
+    var cx := (p.x+HALF_X)/(2.0*HALF_X)*float(size-1)
+    var cy := (p.z+HALF_Z)/(2.0*HALF_Z)*float(size-1)
+    var rx := radius/(2.0*HALF_X)*float(size-1)
+    var ry := radius/(2.0*HALF_Z)*float(size-1)
+    for y in range(maxi(0,int(floor(cy-ry))),mini(size,int(ceil(cy+ry))+1)):
+        for x in range(maxi(0,int(floor(cx-rx))),mini(size,int(ceil(cx+rx))+1)):
+            var d := Vector2((float(x)-cx)/rx,(float(y)-cy)/ry).length()
+            if d>=1.0:
+                continue
+            var weight := 1.0-smoothstep(0.0,1.0,d)
+            var value := maxf(0.58,map.get_pixel(x,y).r-strength*weight)
+            map.set_pixel(x,y,Color(value,value,value))
+
 func build_light() -> void:
     var sky_material := ShaderMaterial.new()
     sky_material.shader = SKY_SHADER
@@ -367,13 +406,14 @@ func build_light() -> void:
     environment.sky = sky
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     environment.ambient_light_color = Color(0.75,0.83,0.96)
-    environment.ambient_light_energy = 0.54
+    environment.ambient_light_energy = 0.48
     environment.fog_enabled = true
     environment.fog_light_color = Color(0.67,0.73,0.79)
-    environment.fog_density = 0.00055
+    environment.fog_density = 0.00072
     environment.fog_sky_affect = 0.0
     var world_environment := WorldEnvironment.new()
     world_environment.environment = environment
+    scene_environment = environment
     add_child(world_environment)
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-43,-125,0)
@@ -382,6 +422,7 @@ func build_light() -> void:
     # Local shadows are opt-in for higher-capability hardware.
     sun.shadow_enabled = "--quality-shadows" in OS.get_cmdline_user_args()
     sun.directional_shadow_max_distance = 90.0
+    sun_light = sun
     add_child(sun)
 
 func build_camera() -> void:
@@ -399,7 +440,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 0.5  |  Valley study\nWASD: move   Arrows / RMB: look   Space: view height"
+    label.text = "REBORN 0.6  |  Valley study\nWASD: move   Arrows / RMB: look   Space: view height"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))

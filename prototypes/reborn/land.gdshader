@@ -1,6 +1,11 @@
 shader_type spatial;
 render_mode cull_back;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+uniform sampler2D grass_photo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D road_photo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_photo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool has_photos = false;
+uniform bool paint_tracks = true;
 varying vec3 ground;
 varying vec3 up_normal;
 void vertex() {
@@ -27,9 +32,21 @@ void fragment() {
     soil=mix(soil,vec3(0.61,0.59,0.54),gravel*0.55);
     float river_x = -43.0+19.0*sin(ground.z*0.009)+7.0*sin(ground.z*0.021);
     float bank = 1.0-smoothstep(6.0,13.0,abs(ground.x-river_x)+(middle.r-0.5)*2.0);
+    if (has_photos) {
+        vec3 g0=texture(grass_photo,ground.xz*0.53).rgb;
+        vec3 g1=texture(grass_photo,vec2(ground.z,-ground.x)*0.23+vec2(0.31,0.62)).rgb;
+        vec3 g=mix(g0,g1,0.32+0.3*middle.r);
+        meadow=mix(meadow,g*vec3(0.83,1.10,0.71)*(0.80+0.4*broad),0.88);
+        vec3 dirt=texture(road_photo,ground.xz*0.68).rgb;
+        soil=mix(soil,dirt*(0.86+0.28*middle.r),0.90);
+        vec3 stone=texture(rock_photo,ground.xz*0.38).rgb;
+        rock=mix(rock,stone*(0.83+0.35*broad),0.85);
+    }
     vec3 base=mix(meadow,rock,slope*0.92);
-    base=mix(base,soil,bank*0.78);
-    base=mix(base,soil,verge*0.22+track*verge*0.76);
+    if (paint_tracks) {
+        base=mix(base,soil,bank*0.78);
+        base=mix(base,soil,verge*0.22+track*verge*0.76);
+    }
     float micro=0.81+0.28*fine.r+0.12*fine.g;
     ALBEDO=base*micro;
     ROUGHNESS=0.94;

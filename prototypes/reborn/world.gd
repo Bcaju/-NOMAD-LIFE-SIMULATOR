@@ -490,7 +490,7 @@ func grass_tuft(far: bool) -> ArrayMesh:
         var foot := direction*(0.023+0.008*float(i%3))
         var tip := foot+direction*(0.055+0.013*float(i%6))+Vector3.UP*h
         var mid := foot+direction*0.034+Vector3.UP*h*0.58
-        var width := 0.013+0.004*float(i%3)
+        var width := 0.0085+0.003*float(i%3)
         var left := foot-cross*width
         var right := foot+cross*width
         var ml := mid-cross*width*0.65
@@ -499,8 +499,8 @@ func grass_tuft(far: bool) -> ArrayMesh:
         if far:
             var ridge := mid
             points=[left,right,ridge,left,ridge,tip]
-        var tint_base := Color(0.29,0.40,0.14).lerp(Color(0.46,0.49,0.22),float(i%3)/2.0)
-        var tint_tip := Color(0.60,0.70,0.30).lerp(Color(0.72,0.69,0.34),float(i%3)/2.0)
+        var tint_base := Color(0.31,0.37,0.18).lerp(Color(0.44,0.46,0.25),float(i%3)/2.0)
+        var tint_tip := Color(0.53,0.60,0.31).lerp(Color(0.65,0.63,0.35),float(i%3)/2.0)
         for p in points:
             blade.set_normal((Vector3.UP*0.80+direction*0.20).normalized())
             blade.set_color(tint_base.lerp(tint_tip,clampf(p.y/h,0.0,1.0)))
@@ -548,7 +548,7 @@ func build_meadow() -> void:
         transforms.append(Transform3D(b,Vector3(x,h-0.012,z)))
         grass_max_height=maxf(grass_max_height,0.298*factor)
         var dry := clampf(0.48+detail.get_noise_2d(x*0.4+19.0,z*0.4)*1.35-moisture*0.40,0.0,1.0)
-        var tint := Color(0.79,1.0,0.82).lerp(Color(1.0,0.93,0.67),dry)
+        var tint := Color(0.84,0.95,0.82).lerp(Color(1.0,0.92,0.72),dry)
         colors.append(tint*Color(rng.randf_range(0.83,1.03),1.0,1.0,1.0))
     # Spatial cells use identical padded AABBs for near/far LOD selection.
     var cells: Dictionary = {}

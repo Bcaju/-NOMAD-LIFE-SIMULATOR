@@ -35,7 +35,13 @@ var grass_max_height := 0.0
 var grass_origins := PackedVector3Array()
 var grass_batches: Array[MultiMeshInstance3D] = []
 var grass_batch_origins: Array[PackedVector3Array] = []
-const MAX_GRASS := 18000
+const MAX_GRASS := 30000
+const GRASS_CELL := 28.0
+const GRASS_NEAR_END := 38.0
+const GRASS_FAR_END := 100.0
+var grass_far_batches: Array[MultiMeshInstance3D] = []
+var grass_near_triangles := 0
+var grass_far_triangles := 0
 var woodland: Node3D
 var wild_meadow: Node3D
 var contact_shadow_texture: ImageTexture
@@ -469,97 +475,135 @@ func build_river() -> void:
     add_child(node)
     print("REBORN river: ",RIVER_ROWS*RIVER_COLS*2," triangles; depth from rendered ground")
 
-func build_meadow() -> void:
+# Two shared tuft meshes. Near blades taper and arc, far blades use only two triangles.
+func grass_tuft(far: bool) -> ArrayMesh:
     var blade := SurfaceTool.new()
     blade.begin(Mesh.PRIMITIVE_TRIANGLES)
-    # Narrow, curved blades with varying lengths: small steppe grasses rather than broad leaves.
-    for i in range(5):
-        var angle := float(i)*TAU/5.0+0.31*sin(float(i)*7.2)
+    var count := 4 if far else 8
+    for i in range(count):
+        var angle := float(i)*TAU/count+0.31*sin(float(i)*7.2)
         var direction := Vector3(cos(angle),0,sin(angle))
         var cross := Vector3(-direction.z,0,direction.x)
-        var h := 0.15+0.035*float(i)
-        var foot := direction*0.028
-        var left := foot-cross*0.011
-        var right := foot+cross*0.011
-        var mid := foot+direction*0.045+Vector3.UP*h*0.60
-        var ml := mid-cross*0.007
-        var mr := mid+cross*0.007
-        var tip := foot+direction*(0.07+0.009*float(i))+Vector3.UP*h
-        for p in [left,right,ml,right,mr,ml,ml,mr,tip]:
-            blade.set_normal(Vector3.UP)
-            blade.set_color(Color(0.45,0.56,0.27).lerp(Color(0.85,0.91,0.55),clampf(p.y/h,0.0,1.0)))
+        var h := 0.13+0.024*float(i%8)
+        if far:
+            h=0.19+0.035*float(i)
+        var foot := direction*(0.023+0.008*float(i%3))
+        var tip := foot+direction*(0.055+0.013*float(i%6))+Vector3.UP*h
+        var mid := foot+direction*0.034+Vector3.UP*h*0.58
+        var width := 0.013+0.004*float(i%3)
+        var left := foot-cross*width
+        var right := foot+cross*width
+        var ml := mid-cross*width*0.65
+        var mr := mid+cross*width*0.65
+        var points: Array[Vector3] = [left,right,ml,right,mr,ml,ml,mr,tip]
+        if far:
+            var ridge := mid
+            points=[left,right,ridge,left,ridge,tip]
+        var tint_base := Color(0.29,0.40,0.14).lerp(Color(0.46,0.49,0.22),float(i%3)/2.0)
+        var tint_tip := Color(0.60,0.70,0.30).lerp(Color(0.72,0.69,0.34),float(i%3)/2.0)
+        for p in points:
+            blade.set_normal((Vector3.UP*0.80+direction*0.20).normalized())
+            blade.set_color(tint_base.lerp(tint_tip,clampf(p.y/h,0.0,1.0)))
             blade.add_vertex(p)
-    var material := ShaderMaterial.new()
-    material.shader = GRASS_SHADER
-    grass_material = material
     var mesh := blade.commit()
-    mesh.surface_set_material(0,material)
+    mesh.surface_set_material(0,grass_material)
+    return mesh
+
+func build_meadow() -> void:
+    grass_material = ShaderMaterial.new()
+    grass_material.shader = GRASS_SHADER
+    var meshes: Array[ArrayMesh] = [grass_tuft(false),grass_tuft(true)]
+    grass_near_triangles=meshes[0].surface_get_array_len(0)/3
+    grass_far_triangles=meshes[1].surface_get_array_len(0)/3
     var rng := RandomNumberGenerator.new()
     rng.seed = 8341
     var transforms: Array[Transform3D] = []
     var colors: Array[Color] = []
-    # Denser foreground; patchy distribution instead of isolated triangles.
+    # Layer dense road-verge patches, open steppe, river meadows and woodland floor.
     for i in range(MAX_GRASS):
         var z := rng.randf_range(-135.0,140.0)
-        var x := road_x(z)+rng.randf_range(-48.0,48.0)
-        if i < 12000:
-            z = rng.randf_range(-35.0,120.0)
-            var side := -1.0 if i%2==0 else 1.0
-            x = road_x(z)+side*rng.randf_range(2.3,18.0)
-            if i%5==0:
-                x = road_x(z)+side*rng.randf_range(2.3,4.1)
-        if absf(x-road_x(z))<2.25 or absf(x-river_x(z))<9.0:
+        var side := -1.0 if i%2==0 else 1.0
+        var x := road_x(z)+side*rng.randf_range(2.6,45.0)
+        if i<15000:
+            z=rng.randf_range(-65.0,120.0)
+            x=road_x(z)+side*rng.randf_range(2.4,10.0)
+        elif i<23000:
+            z=rng.randf_range(-125.0,120.0)
+            x=river_x(z)+side*rng.randf_range(12.0,26.0)
+        elif i<26500:
+            z=rng.randf_range(-25.0,71.0)
+            x=rng.randf_range(-128.0,-76.0)
+        if absf(x-road_x(z))<2.25 or absf(x-river_x(z))<10.0:
             continue
-        if detail.get_noise_2d(x,z) < -0.16 and rng.randf()<0.68:
+        var h := surface_height(x,z)
+        if h<water_y(z)+0.35:
+            continue
+        var patch := detail.get_noise_2d(x*0.66,z*0.66)
+        if patch<-0.17 and rng.randf()<0.60:
             continue
         var moisture := 1.0-smoothstep(12.0,65.0,absf(x-river_x(z)))
-        var factor := rng.randf_range(0.48,1.10)*lerpf(0.91,1.10,moisture)
-        var width := rng.randf_range(0.75,1.24)*factor
+        var factor := rng.randf_range(0.55,1.18)*lerpf(0.93,1.12,moisture)
+        var width := rng.randf_range(0.86,1.42)*factor
         var b := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,factor,width))
-        transforms.append(Transform3D(b,Vector3(x,surface_height(x,z)-0.015,z)))
-        grass_max_height = maxf(grass_max_height,0.29*factor)
-        var dry := clampf(0.5+detail.get_noise_2d(x*0.4+19.0,z*0.4)*1.4-moisture*0.28,0.0,1.0)
-        var tint := Color(0.74,1.0,0.82).lerp(Color(1.0,0.87,0.58),dry)
-        colors.append(tint*Color(rng.randf_range(0.80,1.0),1.0,1.0,1.0))
-    # Spatially bounded batches allow the renderer to discard distant grass.
+        transforms.append(Transform3D(b,Vector3(x,h-0.012,z)))
+        grass_max_height=maxf(grass_max_height,0.298*factor)
+        var dry := clampf(0.48+detail.get_noise_2d(x*0.4+19.0,z*0.4)*1.35-moisture*0.40,0.0,1.0)
+        var tint := Color(0.79,1.0,0.82).lerp(Color(1.0,0.93,0.67),dry)
+        colors.append(tint*Color(rng.randf_range(0.83,1.03),1.0,1.0,1.0))
+    # Spatial cells use identical padded AABBs for near/far LOD selection.
     var cells: Dictionary = {}
-    grass_count = transforms.size()
+    grass_count=transforms.size()
     grass_origins.clear()
     for i in range(transforms.size()):
         var p := transforms[i].origin
         grass_origins.append(p)
-        var key := Vector2i(int(floor(p.x/24.0)),int(floor(p.z/24.0)))
+        var key := Vector2i(int(floor(p.x/GRASS_CELL)),int(floor(p.z/GRASS_CELL)))
         if not cells.has(key):
-            cells[key] = []
+            cells[key]=[]
         cells[key].append(i)
     var group := Node3D.new()
-    group.name = "MeadowGrass"
+    group.name="MeadowGrass"
     add_child(group)
     for key in cells:
-        var center := Vector3((float(key.x)+0.5)*24.0,0,(float(key.y)+0.5)*24.0)
+        var center := Vector3((float(key.x)+0.5)*GRASS_CELL,0,(float(key.y)+0.5)*GRASS_CELL)
         var indices: Array = cells[key]
-        var multi := MultiMesh.new()
-        multi.transform_format = MultiMesh.TRANSFORM_3D
-        multi.use_colors = true
-        multi.mesh = mesh
-        multi.instance_count = indices.size()
+        var bounds := AABB()
+        var base_bounds := meshes[0].get_aabb().merge(meshes[1].get_aabb())
         var origins := PackedVector3Array()
         for k in range(indices.size()):
-            var index: int = indices[k]
-            var tr := transforms[index]
+            var tr := transforms[int(indices[k])]
             origins.append(tr.origin)
             tr.origin -= center
-            multi.set_instance_transform(k,tr)
-            multi.set_instance_color(k,colors[index])
-        var node := MultiMeshInstance3D.new()
-        node.name = "Grass_%d_%d" % [key.x,key.y]
-        node.multimesh = multi
-        node.position = center
-        node.visibility_range_end = 85.0
-        node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        group.add_child(node)
-        grass_batches.append(node)
-        grass_batch_origins.append(origins)
+            var transformed := tr*base_bounds
+            bounds=transformed if k==0 else bounds.merge(transformed)
+        for lod in range(2):
+            var multi := MultiMesh.new()
+            multi.transform_format=MultiMesh.TRANSFORM_3D
+            multi.use_colors=true
+            multi.mesh=meshes[lod]
+            multi.instance_count=indices.size()
+            multi.custom_aabb=bounds.grow(0.25)
+            for k in range(indices.size()):
+                var index: int = indices[k]
+                var tr := transforms[index]
+                tr.origin -= center
+                multi.set_instance_transform(k,tr)
+                multi.set_instance_color(k,colors[index])
+            var node := MultiMeshInstance3D.new()
+            node.name="Grass_%d_%d_%d" % [key.x,key.y,lod]
+            node.multimesh=multi
+            node.position=center
+            node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            if lod==0:
+                node.visibility_range_end=GRASS_NEAR_END
+                grass_batches.append(node)
+                grass_batch_origins.append(origins)
+            else:
+                node.visibility_range_begin=GRASS_NEAR_END
+                node.visibility_range_end=GRASS_FAR_END
+                grass_far_batches.append(node)
+            group.add_child(node)
+    print("REBORN grass LOD: ",grass_count," clumps, ",grass_batches.size()," near/far cells, triangles ",grass_near_triangles,"/",grass_far_triangles)
 
 func build_rocks() -> void:
     var mesh := SphereMesh.new()
@@ -806,7 +850,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 1.5  |  Road & landscape\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter"
+    label.text = "REBORN 1.6  |  Vegetation Pro\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))

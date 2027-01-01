@@ -8,6 +8,13 @@ var shrub_origins := PackedVector3Array()
 var outcrop_origins := PackedVector3Array()
 var foliage_atlas: ImageTexture
 var bare_atlas: ImageTexture
+var shrub_atlas: ImageTexture
+var shrub_bare_atlas: ImageTexture
+var shrub_material: StandardMaterial3D
+var foliage_coverage := 0.0
+var bare_coverage := 0.0
+var shrub_coverage := 0.0
+var shrub_triangles := 0
 var foliage_materials: Array[StandardMaterial3D] = []
 var applied_dryness := -1.0
 var applied_snow := -1.0
@@ -48,28 +55,70 @@ func ink_line(img: Image,a: Vector2,b: Vector2,tint: Color,width: int) -> void:
                 if x>=0 and y>=0 and x<img.get_width() and y<img.get_height():
                     img.set_pixel(x,y,tint)
 
-func make_foliage_atlas(bare: bool=false) -> ImageTexture:
-    var img := Image.create(256,128,false,Image.FORMAT_RGBA8)
-    img.fill(Color(0.19,0.31,0.10,0.0))
+# Soft-edged, elongated leaf/needle clumps. Generated offline at scene initialization.
+func ink_leaf(img: Image,center: Vector2,axis: Vector2,tint: Color,width: float) -> void:
+    var length := axis.length()
+    if length<0.001:
+        return
+    var d := axis/length
+    var side := Vector2(-d.y,d.x)
+    var extent := int(ceil(length+width))
+    for y in range(maxi(0,int(center.y)-extent),mini(img.get_height(),int(center.y)+extent+1)):
+        for x in range(maxi(0,int(center.x)-extent),mini(img.get_width(),int(center.x)+extent+1)):
+            var delta := Vector2(x+0.5,y+0.5)-center
+            var v := pow(delta.dot(d)/length,2.0)+pow(delta.dot(side)/width,2.0)
+            if v<1.0:
+                var c := tint
+                c.a = 1.0-smoothstep(0.73,1.0,v)
+                if c.a>img.get_pixel(x,y).a or c.a>0.95:
+                    img.set_pixel(x,y,c)
+
+func alpha_coverage(img: Image) -> float:
+    var opaque := 0
+    for y in range(img.get_height()):
+        for x in range(img.get_width()):
+            if img.get_pixel(x,y).a>=0.25:
+                opaque+=1
+    return float(opaque)/float(img.get_width()*img.get_height())
+
+func make_foliage_atlas(bare: bool=false,broadleaf: bool=false) -> ImageTexture:
+    var img := Image.create(512,256,false,Image.FORMAT_RGBA8)
+    img.fill(Color(0.30,0.42,0.19,0.0))
     var rng := RandomNumberGenerator.new()
-    rng.seed = 91762
-    var root := Vector2(8,64)
-    var tip := Vector2(245,61)
-    ink_line(img,root,tip,Color(0.31,0.25,0.13),1)
-    for i in range(23):
-        var t := 0.08+0.88*float(i)/22.0
-        var center := root.lerp(tip,t)
-        var spread := (1.0-t)*42.0+5.0
-        for sign_value in [-1.0,1.0]:
-            var end := center+Vector2(rng.randf_range(12.0,28.0),sign_value*spread*rng.randf_range(0.68,1.04))
-            ink_line(img,center,end,Color(0.33,0.24,0.16) if bare else Color(0.27,0.34,0.14),0)
-            for k in range(9):
-                var q := center.lerp(end,float(k)/9.0)
-                var needle := Vector2(rng.randf_range(5.0,15.0),sign_value*rng.randf_range(3.0,10.0))
-                var tint := Color(0.17,0.29,0.095).lerp(Color(0.49,0.59,0.27),rng.randf())
-                if not bare:
-                    ink_line(img,q,q+needle,tint,0)
-                    ink_line(img,q,q+Vector2(needle.x*0.65,-needle.y*0.52),tint.darkened(0.12),0)
+    rng.seed = 82617 if broadleaf else 91762
+    var root := Vector2(13,128)
+    var tip := Vector2(494,117)
+    ink_line(img,root,tip,Color(0.37,0.28,0.19),2)
+    # Each side branch varies in length, angle and overlapping needle clusters.
+    for i in range(25):
+        var t := 0.055+0.915*float(i)/24.0
+        var center := root.lerp(tip,t)+Vector2(0,sin(t*8.0)*5.0)
+        var spread := 15.0+88.0*pow(1.0-t,0.68)
+        for side in [-1.0,1.0]:
+            var end := center+Vector2(rng.randf_range(22.0,57.0),side*spread*rng.randf_range(0.76,1.08))
+            ink_line(img,center,end,Color(0.39,0.30,0.19),1)
+            for k in range(11):
+                var q := center.lerp(end,float(k+1)/12.0)
+                var fork := q+Vector2(rng.randf_range(8.0,23.0),side*rng.randf_range(3.0,14.0))
+                ink_line(img,q,fork,Color(0.42,0.32,0.21),0)
+                if bare:
+                    continue
+                for n in range(5 if broadleaf else 8):
+                    var leaf_center := q.lerp(fork,rng.randf_range(0.12,1.20))+Vector2(rng.randf_range(-5.0,7.0),rng.randf_range(-6.0,6.0))
+                    var angle := rng.randf_range(-1.55,1.55)
+                    var leaf_axis := Vector2(cos(angle),sin(angle))*rng.randf_range(6.0,12.0)
+                    var dark := Color(0.21,0.35,0.13) if broadleaf else Color(0.22,0.35,0.14)
+                    var light := Color(0.54,0.66,0.30) if broadleaf else Color(0.48,0.59,0.27)
+                    var tint := dark.lerp(light,rng.randf_range(0.12,0.95))
+                    ink_leaf(img,leaf_center,leaf_axis,tint,rng.randf_range(3.5,5.8) if broadleaf else rng.randf_range(1.9,3.1))
+    var coverage := alpha_coverage(img)
+    if broadleaf and not bare:
+        shrub_coverage=coverage
+    elif not broadleaf:
+        if bare:
+            bare_coverage=coverage
+        else:
+            foliage_coverage=coverage
     img.generate_mipmaps()
     return ImageTexture.create_from_image(img)
 
@@ -83,54 +132,96 @@ func spray_card(s: SurfaceTool,root: Vector3,tip: Vector3,side: Vector3,width: f
     for i in range(6):
         s.set_uv(uvs[i])
         s.set_color(tint)
-        s.set_normal(Vector3.UP)
+        # Mostly upward shading with a component from the card orientation.
+        var n := (tip-root).cross(side).normalized()
+        if n.y<0.0:
+            n=-n
+        s.set_normal((Vector3.UP*0.72+n*0.28).normalized())
         s.add_vertex(points[i])
+
+func branch_tube(s: SurfaceTool,root: Vector3,tip: Vector3,width: float,tint: Color) -> void:
+    var direction := (tip-root).normalized()
+    var u := direction.cross(Vector3.UP).normalized()
+    if u.length()<0.01:
+        u=Vector3.RIGHT
+    var v := direction.cross(u).normalized()
+    for i in range(4):
+        var a := TAU*float(i)/4.0
+        var b := TAU*float(i+1)/4.0
+        var da := u*cos(a)+v*sin(a)
+        var db := u*cos(b)+v*sin(b)
+        var p := root+da*width
+        var q := root+db*width
+        var r := tip+da*width*0.17
+        var t := tip+db*width*0.17
+        var tone := tint.lightened(0.12*float(i%2))
+        triangle(s,p,q,r,tone)
+        triangle(s,q,t,r,tone)
 
 func tree_mesh(seed_value: int, far: bool=false) -> ArrayMesh:
     var rng := RandomNumberGenerator.new()
     rng.seed = seed_value
     var trunk := SurfaceTool.new()
     trunk.begin(Mesh.PRIMITIVE_TRIANGLES)
-    tapered_section(trunk,Vector3.ZERO,7.2,0.20,0.035,5 if far else 8,Color(0.34,0.27,0.18),0.2)
+    var lean := Vector3(rng.randf_range(-0.23,0.23),0,rng.randf_range(-0.20,0.20))
+    var bark_color := Color(0.38,0.28,0.20)
+    # Tapered segmented trunk and exposed lower branches; not a single cylinder.
+    if far:
+        tapered_section(trunk,Vector3.ZERO,7.2,0.22,0.035,5,bark_color,0.2)
+    else:
+        for stage in range(4):
+            var t := float(stage)/4.0
+            var nt := float(stage+1)/4.0
+            tapered_section(trunk,Vector3(lean.x*t,7.2*t,lean.z*t),1.8,lerpf(0.25,0.036,t),lerpf(0.25,0.036,nt),8,bark_color.lightened(t*0.07),0.2)
+        for k in range(5):
+            var a := TAU*float(k)/5.0+0.4
+            var d := Vector3(cos(a),0,sin(a))
+            branch_tube(trunk,Vector3(0,0.27,0),d*0.43-Vector3.UP*0.04,0.10,bark_color)
+    var leaves := SurfaceTool.new()
+    leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var layers := 7 if far else 10
+    for layer in range(layers):
+        var fraction := float(layer)/float(layers-1)
+        var y := lerpf(1.4,7.30,fraction)
+        var radius := lerpf(2.15,0.36,pow(fraction,0.82))
+        var count := 4 if far else (7 if layer<6 else 6)
+        for k in range(count):
+            var angle := TAU*float(k)/count+layer*1.37+rng.randf_range(-0.33,0.33)
+            var direction := Vector3(cos(angle),0,sin(angle))
+            var side := Vector3(-direction.z,0,direction.x)
+            var length := radius*rng.randf_range(0.73,1.19)
+            var root := Vector3(lean.x*fraction,y+rng.randf_range(-0.18,0.18),lean.z*fraction)+direction*0.07
+            var tip := root+direction*length+Vector3.UP*rng.randf_range(-0.22,0.32)
+            var width := length*0.88+0.16
+            var shade := rng.randf_range(0.77,1.07)*lerpf(0.88,1.08,fraction)
+            var tint := Color(shade,shade,shade*0.96)
+            spray_card(leaves,root,tip,(side+Vector3.UP*0.30).normalized(),width,tint)
+            spray_card(leaves,root,tip,(Vector3.UP+side*0.25).normalized(),width*0.82,tint)
+            if not far:
+                var fork := root.lerp(tip,0.30)
+                var fork_tip := root.lerp(tip,0.83)+side*length*0.41+Vector3.UP*0.17
+                spray_card(leaves,fork,fork_tip,(side-Vector3.UP*0.35).normalized(),width*0.74,tint.lightened(0.10))
+                var fork2 := root.lerp(tip,0.38)
+                var fork2_tip := root.lerp(tip,0.92)-side*length*0.31+Vector3.UP*0.21
+                spray_card(leaves,fork2,fork2_tip,Vector3.UP,width*0.64,tint)
+                if k==0 and layer<6:
+                    branch_tube(trunk,root,tip,0.067*(1.0-fraction*0.6),bark_color)
     trunk.generate_normals()
     var bark := StandardMaterial3D.new()
     bark.vertex_color_use_as_albedo = true
     bark.cull_mode = BaseMaterial3D.CULL_DISABLED
-    bark.roughness = 1.0
+    bark.roughness = 0.94
     var mesh := trunk.commit()
     mesh.surface_set_material(0,bark)
-    var leaves := SurfaceTool.new()
-    leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
-    var layers := 6 if far else 10
-    for layer in range(layers):
-        var fraction := float(layer)/float(layers-1)
-        var y := lerpf(1.5,7.3,fraction)
-        var radius := lerpf(2.05,0.28,pow(fraction,0.86))
-        var count := 4 if far else (8 if layer<6 else 6)
-        for k in range(count):
-            var angle := TAU*float(k)/count+layer*1.19+rng.randf_range(-0.25,0.25)
-            var direction := Vector3(cos(angle),0,sin(angle))
-            var side := Vector3(-direction.z,0,direction.x)
-            var length := radius*rng.randf_range(0.75,1.20)
-            var root := Vector3(0,y,0)+direction*0.06
-            var tip := root+direction*length+Vector3.UP*rng.randf_range(-0.28,0.17)
-            var width := length*0.70+0.10
-            var shade := rng.randf_range(0.72,1.0)
-            var tint := Color(shade,shade,shade*0.91)
-            spray_card(leaves,root,tip,side,width,tint)
-            spray_card(leaves,root,tip,Vector3.UP,width*0.78,tint)
-            if not far:
-                var fork := root.lerp(tip,0.35)
-                var fork_tip := root.lerp(tip,0.84)+side*length*0.32+Vector3.UP*0.10
-                spray_card(leaves,fork,fork_tip,side,width*0.55,tint)
     mesh = leaves.commit(mesh)
     var needles := StandardMaterial3D.new()
     needles.albedo_texture = foliage_atlas
     needles.vertex_color_use_as_albedo = true
     needles.cull_mode = BaseMaterial3D.CULL_DISABLED
     needles.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-    needles.alpha_scissor_threshold = 0.32
+    needles.alpha_scissor_threshold = 0.22
     needles.roughness = 1.0
+    needles.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
     mesh.surface_set_material(1,needles)
     foliage_materials.append(needles)
     return mesh
@@ -144,6 +235,9 @@ func apply_season(dryness: float,snow: float) -> void:
         # Larch-like deciduous conifers lose needles in winter.
         material.albedo_texture = bare_atlas if snow>0.55 else foliage_atlas
         material.albedo_color = Color.WHITE.lerp(Color(1.0,0.66,0.31),dryness*0.83) if snow<=0.55 else Color(0.82,0.81,0.79)
+    if is_instance_valid(shrub_material):
+        shrub_material.albedo_texture = shrub_bare_atlas if snow>0.55 else shrub_atlas
+        shrub_material.albedo_color = Color.WHITE.lerp(Color(1.0,0.69,0.36),dryness*0.72) if snow<=0.55 else Color(0.84,0.81,0.77)
 
 func mesh_triangles(mesh: ArrayMesh) -> int:
     var total := 0
@@ -206,24 +300,30 @@ func place_tree_lod(label: String,transforms: Array[Transform3D]) -> void:
 func shrub_mesh() -> ArrayMesh:
     var s := SurfaceTool.new()
     s.begin(Mesh.PRIMITIVE_TRIANGLES)
-    for k in range(7):
-        var a := float(k)*TAU/7.0
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 825
+    # Compact, rounded mass with layered foliage cards rather than chunky triangles.
+    for k in range(11):
+        var a := float(k)*TAU/11.0+0.1*rng.randf()
         var d := Vector3(cos(a),0,sin(a))
         var side := Vector3(-d.z,0,d.x)
-        var tip := d*0.47+Vector3.UP*(0.38+0.08*sin(a*3.0))
-        var middle := tip*0.65
-        var tint := Color(0.30,0.39,0.16).lightened(0.10*absf(sin(a*7.0)))
-        triangle(s,Vector3.ZERO,middle-side*0.12,tip,tint)
-        triangle(s,Vector3.ZERO,tip,middle+side*0.12,tint.darkened(0.12))
-        triangle(s,middle-side*0.12,middle+Vector3.UP*0.18,tip,tint)
-        triangle(s,middle+Vector3.UP*0.18,middle+side*0.12,tip,tint.lightened(0.08))
-    s.generate_normals()
+        var root := Vector3(0,0.05,0)
+        var tip := d*rng.randf_range(0.37,0.70)+Vector3.UP*rng.randf_range(0.43,0.77)
+        var tint := Color.WHITE.darkened(rng.randf_range(0.0,0.19))
+        spray_card(s,root,tip,side,0.58,tint)
+        spray_card(s,root,tip,(Vector3.UP+side*0.2).normalized(),0.47,tint)
+        spray_card(s,root.lerp(tip,0.35),tip+side*0.18+Vector3.UP*0.12,side,0.39,tint)
     var mesh := s.commit()
-    var material := StandardMaterial3D.new()
-    material.vertex_color_use_as_albedo = true
-    material.cull_mode = BaseMaterial3D.CULL_DISABLED
-    material.roughness = 1.0
-    mesh.surface_set_material(0,material)
+    shrub_material = StandardMaterial3D.new()
+    shrub_material.albedo_texture = shrub_atlas
+    shrub_material.vertex_color_use_as_albedo = true
+    shrub_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    shrub_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+    shrub_material.alpha_scissor_threshold = 0.22
+    shrub_material.roughness = 1.0
+    shrub_material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+    mesh.surface_set_material(0,shrub_material)
+    shrub_triangles=mesh_triangles(mesh)
     return mesh
 
 func place_batch(label: String,mesh: Mesh,transforms: Array[Transform3D]) -> void:
@@ -249,13 +349,13 @@ func populate(world: Node3D) -> void:
     var bushes: Array[Transform3D] = []
     var stones: Array[Transform3D] = []
     # Distinct patches on lower slopes, leaving the open valley and road uncluttered.
-    var centers := [Vector2(-126,-113),Vector2(-154,-235),Vector2(138,-176),Vector2(178,-295),Vector2(-108,37)]
+    var centers := [Vector2(-126,-113),Vector2(-154,-235),Vector2(138,-176),Vector2(178,-295),Vector2(-108,37),Vector2(-94,-22)]
     for attempt in range(1700):
         if tree_origins.size()>=MAX_TREES:
             break
         var center: Vector2 = centers[attempt%centers.size()]
         var angle := rng.randf()*TAU
-        var radius := sqrt(rng.randf())*48.0
+        var radius := sqrt(rng.randf())*(31.0 if attempt%centers.size()==5 else 42.0)
         var x := center.x+cos(angle)*radius
         var z := center.y+sin(angle)*radius*1.15
         if absf(x-world.road_x(z))<16.0 or absf(x-world.river_x(z))<16.0:
@@ -268,8 +368,8 @@ func populate(world: Node3D) -> void:
                 break
         if crowded:
             continue
-        var scale := rng.randf_range(0.60,1.25)
-        var width := scale*rng.randf_range(0.71,1.10)
+        var scale := rng.randf_range(0.64,1.40)
+        var width := scale*rng.randf_range(0.80,1.24)
         var basis := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale,width))
         var tr := Transform3D(basis,p-Vector3.UP*0.10)
         if attempt%2==0:
@@ -286,7 +386,9 @@ func populate(world: Node3D) -> void:
         if absf(x-world.road_x(z))<4.0:
             continue
         var p := Vector3(x,world.surface_height(x,z),z)
-        var scale := rng.randf_range(0.48,1.35)
+        if p.y<world.water_y(z)+0.35:
+            continue
+        var scale := rng.randf_range(0.65,1.55)
         bushes.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale),p-Vector3.UP*0.035))
         shrub_origins.append(p)
     var rock := SphereMesh.new()
@@ -315,9 +417,13 @@ func populate(world: Node3D) -> void:
         outcrop_origins.append(p)
     foliage_atlas = make_foliage_atlas()
     bare_atlas = make_foliage_atlas(true)
+    shrub_atlas = make_foliage_atlas(false,true)
+    shrub_bare_atlas = make_foliage_atlas(true,true)
     trees_a.append_array(trees_b)
     place_tree_lod("Larch",trees_a)
     print("REBORN tree LOD: ",foliage_batches," batches, near=",foliage_near_instances,", far=",foliage_far_instances)
     place_batch("RiverShrubs",shrub_mesh(),bushes)
     place_batch("SlopeOutcrops",rock,stones)
     print("REBORN woodland: ",tree_origins.size()," trees, ",shrub_origins.size()," shrubs, ",outcrop_origins.size()," outcrops")
+    print("REBORN alpha coverage: foliage=",foliage_coverage," bare=",bare_coverage," shrubs=",shrub_coverage)
+

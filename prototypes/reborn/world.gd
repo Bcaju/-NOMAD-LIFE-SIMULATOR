@@ -17,6 +17,13 @@ var mouse_look := false
 var terrain_mesh: ArrayMesh
 var grass_count := 0
 var rock_count := 0
+var photo_ready := false
+var dem_ready := false
+var dem_values := PackedFloat32Array()
+var dem_grid := 0
+var dem_floor := 0.0
+var terrain_material: ShaderMaterial
+var backdrop_triangles := 0
 
 func _ready() -> void:
     hills.seed = 1908
@@ -25,8 +32,10 @@ func _ready() -> void:
     detail.seed = 631
     detail.frequency = 0.06
     detail.fractal_octaves = 2
+    load_source_data()
     build_light()
     build_terrain()
+    build_backdrop()
     build_river()
     build_meadow()
     build_rocks()
@@ -102,10 +111,102 @@ func build_terrain() -> void:
     var node := MeshInstance3D.new()
     node.name = "ValleyTerrain"
     node.mesh = terrain_mesh
-    var material := ShaderMaterial.new()
-    material.shader = LAND_SHADER
-    material.set_shader_parameter("grain",grain_texture())
+    terrain_material = ShaderMaterial.new()
+    terrain_material.shader = LAND_SHADER
+    terrain_material.set_shader_parameter("grain",grain_texture())
+    terrain_material.set_shader_parameter("has_photos",photo_ready)
+    for role in ["grass","road","rock"]:
+        var texture := photo_texture(role)
+        if texture != null:
+            terrain_material.set_shader_parameter(role+"_photo",texture)
+    node.material_override = terrain_material
+    add_child(node)
+
+func photo_texture(role: String) -> ImageTexture:
+    var path := ProjectSettings.globalize_path("res://generated/"+role+".jpg")
+    if not FileAccess.file_exists(path):
+        return null
+    var image := Image.new()
+    if image.load(path)!=OK or image.is_empty():
+        return null
+    image.generate_mipmaps()
+    return ImageTexture.create_from_image(image)
+
+func load_source_data() -> void:
+    if not FileAccess.file_exists("res://generated/manifest.json"):
+        print("REBORN sources absent: procedural fallback")
+        return
+    photo_ready = true
+    for role in ["grass","road","rock"]:
+        if photo_texture(role)==null:
+            photo_ready = false
+    var raw = JSON.parse_string(FileAccess.get_file_as_string("res://generated/dem.json"))
+    if raw is Dictionary:
+        var grid := int(raw.get("grid",0))
+        var vals = raw.get("values_m",[])
+        if grid==129 and vals is Array and vals.size()==grid*grid and float(raw.get("half_m",0))==2400.0:
+            dem_values = PackedFloat32Array(vals)
+            dem_grid = grid
+            dem_floor = dem_values[0]
+            for v in dem_values:
+                dem_floor = minf(dem_floor,v)
+            dem_ready = true
+    print("REBORN data: photo=",photo_ready," dem=",dem_ready)
+
+func dem_height(x: float,z: float) -> float:
+    var fx := clampf((x/2400.0+1.0)*0.5*float(dem_grid-1),0.0,float(dem_grid-1))
+    var fz := clampf((z/2400.0+1.0)*0.5*float(dem_grid-1),0.0,float(dem_grid-1))
+    var ix := mini(int(fx),dem_grid-2)
+    var iz := mini(int(fz),dem_grid-2)
+    var a := lerpf(dem_values[iz*dem_grid+ix],dem_values[iz*dem_grid+ix+1],fx-ix)
+    var b := lerpf(dem_values[(iz+1)*dem_grid+ix],dem_values[(iz+1)*dem_grid+ix+1],fx-ix)
+    return lerpf(a,b,fz-iz)-dem_floor+8.0
+
+func build_backdrop() -> void:
+    # 4 strips extending the existing scene to a 4.8 km square.
+    # Inner edge blends to the authored valley; far terrain samples actual DEM.
+    if not dem_ready:
+        return
+    var s := SurfaceTool.new()
+    s.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var edges := [Vector2(-HALF_X,-HALF_Z),Vector2(HALF_X,-HALF_Z),Vector2(HALF_X,HALF_Z),Vector2(-HALF_X,HALF_Z)]
+    var outer := [Vector2(-2400,-2400),Vector2(2400,-2400),Vector2(2400,2400),Vector2(-2400,2400)]
+    const STEPS := 64
+    const RINGS := 32
+    for side in range(4):
+        var nxt := (side+1)%4
+        var base := side*(STEPS+1)*(RINGS+1)
+        for row in range(RINGS+1):
+            var t := float(row)/RINGS
+            for col in range(STEPS+1):
+                var u := float(col)/STEPS
+                var inner: Vector2 = edges[side].lerp(edges[nxt],u)
+                var far: Vector2 = outer[side].lerp(outer[nxt],u)
+                var pos := inner.lerp(far,t)
+                var h := lerpf(height_at(inner.x,inner.y),dem_height(pos.x,pos.y),smoothstep(0.0,0.22,t))
+                s.add_vertex(Vector3(pos.x,h,pos.y))
+        for row in range(RINGS):
+            for col in range(STEPS):
+                var a := base+row*(STEPS+1)+col
+                var b := a+1
+                var c := a+STEPS+1
+                var d := c+1
+                s.add_index(a)
+                s.add_index(c)
+                s.add_index(b)
+                s.add_index(b)
+                s.add_index(c)
+                s.add_index(d)
+    s.generate_normals()
+    var node := MeshInstance3D.new()
+    node.name = "DEMBackdrop"
+    node.mesh = s.commit()
+    # Separate material: no authored road or river painted on distant mountains.
+    var material := terrain_material.duplicate() as ShaderMaterial
+    material.set_shader_parameter("paint_tracks",false)
     node.material_override = material
+    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    backdrop_triangles = 4*STEPS*RINGS*2
     add_child(node)
 
 func build_river() -> void:
@@ -155,7 +256,7 @@ func build_meadow() -> void:
             blade.set_color(Color(0.57,0.68,0.42).lerp(Color(0.94,1.0,0.62),clampf(p.y*3.0,0,1)))
             blade.add_vertex(p)
     var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.47,0.58,0.25)
+    material.albedo_color = Color(0.31,0.37,0.15)
     material.vertex_color_use_as_albedo = true
     material.cull_mode = BaseMaterial3D.CULL_DISABLED
     material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
@@ -240,7 +341,7 @@ func build_light() -> void:
     environment.sky = sky
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     environment.ambient_light_color = Color(0.75,0.83,0.96)
-    environment.ambient_light_energy = 0.72
+    environment.ambient_light_energy = 0.54
     environment.fog_enabled = true
     environment.fog_light_color = Color(0.67,0.73,0.79)
     environment.fog_density = 0.00055
@@ -251,7 +352,7 @@ func build_light() -> void:
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-43,-125,0)
     sun.light_color = Color(1.0,0.95,0.84)
-    sun.light_energy = 1.05
+    sun.light_energy = 1.2
     sun.shadow_enabled = false
     add_child(sun)
 
@@ -260,7 +361,7 @@ func build_camera() -> void:
     camera.name = "LandscapeCamera"
     camera.fov = 76.0
     camera.near = 0.15
-    camera.far = 1500.0
+    camera.far = 4200.0
     camera.position = Vector3(road_x(95.0)-1.0,0,95.0)
     camera.position.y = height_at(camera.position.x,camera.position.z)+height_offset
     camera.rotation = Vector3(pitch,yaw,0)
@@ -270,7 +371,8 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 0.2  |  Valley study\nWASD: move   Arrows / RMB: look   Space: view height"
+    label.text = "REBORN 0.3  |  Valley study\nWASD: move   Arrows / RMB: look   Space: view height"
+    label.text += "\nMaterials: Poly Haven CC0 | Elevation: Mapzen Terrain Tiles" if photo_ready and dem_ready else "\nProcedural fallback"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))
     label.add_theme_constant_override("shadow_offset_x",2)

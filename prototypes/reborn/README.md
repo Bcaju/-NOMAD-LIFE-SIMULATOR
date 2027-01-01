@@ -1,4 +1,4 @@
-# NOMAD LIFE SIMULATOR — REBORN 1.5
+# NOMAD LIFE SIMULATOR — REBORN 1.6
 
 An independent Godot environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
@@ -50,3 +50,6 @@ F1/F2/F3/F4 select spring/summer/autumn/winter; authored representative temperat
 
 ## 1.5 road & landscape
 The same 98,304-triangle terrain budget now includes a sheared, road-aligned cross section with approximately 0.33 m transverse spacing within 8 m of the road center. Smoothly returns to the original uniform grid at valley ends; exact triangle interpolation uses the same diagonal and cached vertex coordinates. Road profile includes variable width, crown, shallow rut depressions, shoulder variation and gradual grade changes. Lowland swales, patchy dry vegetation, denser road-edge grass, gravel versus packed soil, irregular rainwater staining and visual rut pools. Existing time, seasons, weather, river, woodland and source-texture workflows retained. Road shape is actual rendered geometry; wetness/pools are material effects, not fluid, vehicle tire deformation, grip or collision simulation. Tests check grid monotonicity, boundary seams, submeter sampling, rendered rut depth, and triangle interpolation as well as previous regressions. Three dedicated road captures added. No device FPS, vehicle, APK or merge.
+
+## 1.6 Vegetation Pro
+Original 512x256 procedural alpha foliage and bare twig atlases, layered asymmetric larch-like branch cards, segmented trunks with root flare and modeled lower branches, rounded broadleaf shrub cards with seasonal leaf loss. Tree count capped at 260 and shrubs at 420; shared tree near/far cells retained. Road verges, river meadows and woodland floor use up to 30,000 grass attempts; exact terrain grounding and identical 28m near/far cell bounds, 24 versus 8 triangles per tuft, 38m LOD transition and 100m culling. Shared wind and season shader state applies to both grass LODs. Added density, LOD coverage, alpha coverage and seasonal material tests plus four detail captures. These models are original procedural approximations, not scanned vegetation or species-accurate botany. No new vehicle, APK, physical wind or measured device FPS; draft only.

@@ -5,6 +5,8 @@ uniform bool has_gravel = false;
 uniform vec3 sun_direction=vec3(0.0,0.85,-0.45);
 uniform float daylight=1.0;
 uniform float sun_strength=1.0;
+uniform float rain_amount=0.0;
+uniform float wind_strength=0.22;
 uniform vec3 reflection_tint=vec3(0.66,0.77,0.88);
 varying vec3 river_pos;
 varying float depth_m;
@@ -24,6 +26,11 @@ void fragment() {
     float damp=smoothstep(0.03,0.46,depth_m);
     float gx=(cos(a)*0.044+cos(b)*0.024+cos(c)*0.018)*damp;
     float gz=(cos(a)*0.019-cos(b)*0.035+cos(c)*0.009)*damp-gx*slope;
+    float wind_wave=0.8+wind_strength*0.8;
+    gx*=wind_wave;
+    gz*=wind_wave;
+    gx+=rain_amount*sin(x*14.0+z*7.0+TIME*9.0)*0.012;
+    gz+=rain_amount*sin(z*13.0-x*6.0+TIME*10.0)*0.012;
     vec3 n=normalize(vec3(-gx,1.0,-gz-0.003));
     NORMAL=normalize((VIEW_MATRIX*vec4(n,0.0)).xyz);
     float absorption=exp(-max(depth_m,0.0)*2.3);
@@ -41,6 +48,6 @@ void fragment() {
     foam*=smoothstep(0.83,0.98,sin(across*3.7+z*1.6+TIME*1.35)*0.5+0.5)*0.16;
     ALBEDO=mix(mix(transmitted,sky_color,fresnel*0.88),vec3(0.72,0.77,0.71),foam);
     EMISSION=vec3(1.0,0.84,0.63)*glints*0.18*sun_strength + sky_color*fresnel*(0.025+0.075*(1.0-daylight));
-    ROUGHNESS=mix(0.40,0.24,damp);
+    ROUGHNESS=mix(mix(0.40,0.24,damp),0.46,rain_amount);
     SPECULAR=0.52;
 }

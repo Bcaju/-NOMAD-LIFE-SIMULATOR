@@ -1,4 +1,4 @@
-# NOMAD LIFE SIMULATOR — REBORN 1.2
+# NOMAD LIFE SIMULATOR — REBORN 1.3
 
 An independent Godot environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
@@ -40,3 +40,6 @@ Original 256x128 alpha-cutout needle-spray texture, layered branch cards with se
 
 ## 1.2 natural lighting refinement
 Separate indirect sky light from direct solar energy, brighter twilight ambient fill, warm directional horizon, cool opposing horizon, cloud edge tint and continuous periodic cloud drift, modest night water reflection. Dawn/sunset cameras face the solar azimuth. Clock, bounds and day/night contrast regression tests retained and expanded. This is an artistic lighting approximation, not photorealistic atmospheric scattering. No new gameplay, APK or measured device FPS. Draft only.
+
+## 1.3 dynamic weather
+Four presets (5 clear, 6 overcast, 7 rain, 8 fog) with gradual transitions independent of time of day; Y toggles an optional deterministic 90-second weather cycle. Rain is a camera-local, capped 640-instance shader-driven visual field, not physical precipitation. Cloud cover, fog, wind, water ripple normals, and gradual soil wetting/drying use the same weather state. No real weather data, storms, sound, physical mud or device FPS claim. Three new CI captures and weather regression checks; existing eight views retained. Draft only.

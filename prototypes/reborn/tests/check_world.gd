@@ -144,6 +144,25 @@ func run() -> void:
     world.advance_clock(1.0)
     check(absf(world.world_hour-(12.0+0.5/60.0))<0.001,"Clock pauses")
     world.set_world_hour(12.75)
+    check(is_instance_valid(world.rain_field),"Rain field exists")
+    var clear_sun: float = world.sun_light.light_energy
+    var clear_fog: float = world.scene_environment.fog_density
+    world.set_weather(1,true)
+    check(world.sun_light.light_energy<clear_sun,"Cloud cover reduces direct light")
+    world.set_weather(2,true)
+    check(world.ground_wetness>0.8,"Rain wets ground")
+    check(world.rain_field.drops.visible,"Rain batch enabled")
+    check(world.rain_field.drops.multimesh.visible_instance_count<=640,"Rain instance budget")
+    world.set_weather(0)
+    world.advance_weather(0.5)
+    check(world.weather_state.y>0.0 and world.weather_state.y<0.9,"Smooth rain transition")
+    check(world.ground_wetness>world.weather_state.y,"Ground dries gradually")
+    world.set_weather(3,true)
+    check(world.scene_environment.fog_density>clear_fog*8.0,"Fog density increases")
+    check(not world.rain_field.drops.visible,"Fog has no rain")
+    world.set_weather(0,true)
+    check(world.ground_wetness==0.0 and world.weather_state.y==0.0,"Clear preset restores dry ground")
+    check(absf(world.sun_light.light_energy-clear_sun)<0.001,"Clear lighting restored")
     check(is_instance_valid(world.woodland),"Woodland missing")
     if is_instance_valid(world.woodland):
         check(world.woodland.tree_origins.size()>=100 and world.woodland.tree_origins.size()<=260,"Tree budget")
@@ -238,6 +257,14 @@ func run() -> void:
             world.set_world_hour(12.75)
             world.yaw = 0.36
             world.pitch = -0.065
+            for weather in [[1,"overcast"],[2,"rain"],[3,"fog"]]:
+                world.set_weather(int(weather[0]),true)
+                for frame in range(12):
+                    await process_frame
+                await RenderingServer.frame_post_draw
+                var weather_image := root.get_texture().get_image()
+                check(weather_image.save_png("user://reborn-"+str(weather[1])+".png")==OK,"Weather screenshot")
+            world.set_weather(0,true)
             # Wall time includes render, readback, and scheduling; not device gameplay FPS.
             var start_us := Time.get_ticks_usec()
             for frame in range(16):

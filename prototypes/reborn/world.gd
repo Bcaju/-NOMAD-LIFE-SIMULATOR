@@ -53,6 +53,20 @@ var clock_accumulator := 0.0
 var solar_direction := Vector3.UP
 var daylight := 1.0
 const REAL_SECONDS_PER_HOUR := 60.0
+const RainField = preload("res://rain_field.gd")
+const WEATHER_NAMES := ["Clear","Overcast","Rain","Fog"]
+# Cloud cover, rain intensity, fog, wind strength.
+const WEATHER_PRESETS := [Vector4(0.0,0.0,0.0,0.22),Vector4(0.82,0.0,0.12,0.45),Vector4(1.0,0.9,0.32,0.85),Vector4(0.72,0.0,1.0,0.12)]
+var weather_mode := 0
+var weather_state := Vector4(0.0,0.0,0.0,0.22)
+var weather_target := Vector4(0.0,0.0,0.0,0.22)
+var ground_wetness := 0.0
+var weather_accumulator := 0.0
+var auto_weather := false
+var auto_weather_elapsed := 0.0
+var rain_field: Node3D
+var grass_material: ShaderMaterial
+var backdrop_material: ShaderMaterial
 
 func _ready() -> void:
     hills.seed = 1908
@@ -84,8 +98,12 @@ func _ready() -> void:
     wild_meadow.populate(self)
     build_contact_shadows()
     build_camera()
+    rain_field = RainField.new()
+    rain_field.name = "LocalRain"
+    add_child(rain_field)
+    rain_field.build()
     clock_running = not ("--capture" in OS.get_cmdline_user_args() or "--freeze-clock" in OS.get_cmdline_user_args()) and DisplayServer.get_name()!="headless"
-    set_world_hour(world_hour)
+    set_weather(0,true)
     print("REBORN ready: ", NX * NZ * 2, " terrain triangles; ", grass_count, " grass clumps")
 
 func road_x(z: float) -> float:
@@ -320,6 +338,7 @@ func build_backdrop() -> void:
     node.mesh = s.commit()
     # Separate material: no authored road or river painted on distant mountains.
     var material := terrain_material.duplicate() as ShaderMaterial
+    backdrop_material = material
     material.set_shader_parameter("paint_tracks",false)
     node.material_override = material
     node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -394,6 +413,7 @@ func build_meadow() -> void:
             blade.add_vertex(p)
     var material := ShaderMaterial.new()
     material.shader = GRASS_SHADER
+    grass_material = material
     var mesh := blade.commit()
     mesh.surface_set_material(0,material)
     var rng := RandomNumberGenerator.new()
@@ -575,27 +595,75 @@ func set_world_hour(hour: float) -> void:
     var solar_color := Color(1.0,0.97,0.90).lerp(Color(1.0,0.68,0.40),warmth)
     sun_light.look_at(sun_light.global_position-solar_direction,Vector3.UP)
     sun_light.light_color = solar_color
-    sun_light.light_energy = 1.20*direct
-    sun_light.shadow_enabled = "--quality-shadows" in OS.get_cmdline_user_args() and direct>0.08
+    var cloud_cover := weather_state.x
+    var rain := weather_state.y
+    var mist := weather_state.z
+    var wind := weather_state.w
+    var filtered_direct := direct*(1.0-0.82*cloud_cover)
+    sun_light.light_energy = 1.20*filtered_direct
+    sun_light.shadow_enabled = "--quality-shadows" in OS.get_cmdline_user_args() and filtered_direct>0.08
     var sky_horizon := Color(0.65,0.77,0.88).lerp(Color(0.89,0.66,0.48),warmth*0.55)
     var fog := Color(0.042,0.065,0.12).lerp(sky_horizon,daylight)
+    var grey_sky := Color(0.045,0.055,0.08).lerp(Color(0.64,0.69,0.72),daylight)
+    fog = fog.lerp(grey_sky,clampf(cloud_cover*0.75+mist*0.25,0.0,1.0))
     var sky_fill := Color(0.78,0.84,0.96).lerp(Color(0.78,0.81,0.92),warmth)
     scene_environment.ambient_light_color = Color(0.47,0.59,0.85).lerp(sky_fill,daylight)
     # Readable twilight terrain without turning night into daytime.
     scene_environment.ambient_light_energy = lerpf(0.13,0.50,daylight)+0.15*warmth*daylight
     scene_environment.fog_light_color = fog
-    scene_environment.fog_density = lerpf(0.00044,0.00064,daylight)+0.00008*warmth
+    scene_environment.fog_density = lerpf(0.00044,0.00064,daylight)+0.00008*warmth+mist*0.010+rain*0.0018
     sky_material.set_shader_parameter("sun_direction",solar_direction)
     sky_material.set_shader_parameter("daylight",daylight)
     sky_material.set_shader_parameter("twilight",warmth)
     sky_material.set_shader_parameter("cloud_phase",world_hour/24.0)
+    sky_material.set_shader_parameter("cloud_cover",cloud_cover)
+    sky_material.set_shader_parameter("mist",mist)
+    sky_material.set_shader_parameter("rain_amount",rain)
     river_material.set_shader_parameter("sun_direction",solar_direction)
     river_material.set_shader_parameter("daylight",daylight)
-    river_material.set_shader_parameter("sun_strength",direct)
+    river_material.set_shader_parameter("sun_strength",filtered_direct)
+    river_material.set_shader_parameter("rain_amount",rain)
+    river_material.set_shader_parameter("wind_strength",wind)
     river_material.set_shader_parameter("reflection_tint",Vector3(fog.r,fog.g,fog.b))
+    terrain_material.set_shader_parameter("weather_wetness",ground_wetness)
+    backdrop_material.set_shader_parameter("weather_wetness",ground_wetness*0.6)
+    grass_material.set_shader_parameter("wind_strength",wind)
+    if is_instance_valid(rain_field):
+        rain_field.set_conditions(rain,wind)
     if is_instance_valid(clock_label):
         var mins := int(world_hour*60.0)%1440
-        clock_label.text = "%02d:%02d  |  %s" % [mins/60,mins%60,"Time running" if clock_running else "Time paused"]
+        clock_label.text = "%02d:%02d  |  %s  |  %s%s" % [mins/60,mins%60,"Time running" if clock_running else "Time paused",WEATHER_NAMES[weather_mode]," (auto)" if auto_weather else ""]
+
+# Weather targets interpolate independently from the time-of-day clock.
+func set_weather(mode: int, instant: bool=false) -> void:
+    weather_mode = clampi(mode,0,WEATHER_PRESETS.size()-1)
+    weather_target = WEATHER_PRESETS[weather_mode]
+    auto_weather_elapsed = 0.0
+    if instant:
+        weather_state = weather_target
+        ground_wetness = weather_state.y
+        set_world_hour(world_hour)
+
+func advance_weather(delta: float) -> void:
+    if auto_weather:
+        auto_weather_elapsed += delta
+        if auto_weather_elapsed>=90.0:
+            set_weather((weather_mode+1)%WEATHER_PRESETS.size())
+    weather_accumulator += delta
+    if weather_accumulator<0.25:
+        return
+    var elapsed := weather_accumulator
+    weather_accumulator = 0.0
+    var before := weather_state
+    var old_wet := ground_wetness
+    weather_state = weather_state.lerp(weather_target,1.0-exp(-elapsed*0.8))
+    if weather_state.distance_to(weather_target)<0.001:
+        weather_state = weather_target
+    # Rain wets soil quickly, drying is intentionally slower.
+    var rate := 0.22 if weather_state.y>ground_wetness else 0.035
+    ground_wetness = move_toward(ground_wetness,weather_state.y,elapsed*rate)
+    if before!=weather_state or absf(old_wet-ground_wetness)>0.00001:
+        set_world_hour(world_hour)
 
 func advance_clock(delta: float) -> void:
     if not clock_running:
@@ -621,7 +689,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 1.2  |  Natural light\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time"
+    label.text = "REBORN 1.3  |  Dynamic weather\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))
@@ -629,7 +697,7 @@ func build_camera() -> void:
     label.add_theme_constant_override("shadow_offset_y",2)
     ui.add_child(label)
     clock_label = Label.new()
-    clock_label.position = Vector2(12,92)
+    clock_label.position = Vector2(12,114)
     clock_label.visible = label.visible
     clock_label.add_theme_color_override("font_shadow_color",Color.BLACK)
     ui.add_child(clock_label)
@@ -648,6 +716,14 @@ func _unhandled_input(event: InputEvent) -> void:
             var hours := {KEY_1:6.25,KEY_2:12.75,KEY_3:17.75,KEY_4:0.0}
             clock_accumulator = 0.0
             set_world_hour(float(hours[event.keycode]))
+        elif event.keycode in [KEY_5,KEY_6,KEY_7,KEY_8]:
+            auto_weather = false
+            set_weather(int(event.keycode-KEY_5))
+            set_world_hour(world_hour)
+        elif event.keycode == KEY_Y:
+            auto_weather = not auto_weather
+            auto_weather_elapsed = 0.0
+            set_world_hour(world_hour)
         elif event.keycode == KEY_T:
             clock_running = not clock_running
             clock_accumulator = 0.0
@@ -660,6 +736,7 @@ func _process(delta: float) -> void:
     if not is_instance_valid(camera):
         return
     advance_clock(delta)
+    advance_weather(delta)
     yaw += (float(Input.is_physical_key_pressed(KEY_LEFT))-float(Input.is_physical_key_pressed(KEY_RIGHT)))*delta
     pitch = clampf(pitch+(float(Input.is_physical_key_pressed(KEY_UP))-float(Input.is_physical_key_pressed(KEY_DOWN)))*delta,-0.9,0.7)
     camera.rotation = Vector3(pitch,yaw,0)
@@ -671,3 +748,5 @@ func _process(delta: float) -> void:
     camera.position.x = clampf(camera.position.x,-HALF_X+15.0,HALF_X-15.0)
     camera.position.z = clampf(camera.position.z,-HALF_Z+15.0,HALF_Z-15.0)
     camera.position.y = lerpf(camera.position.y,surface_height(camera.position.x,camera.position.z)+height_offset,minf(delta*8.0,1.0))
+    if is_instance_valid(rain_field):
+        rain_field.follow(camera.global_position)

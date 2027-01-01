@@ -25,6 +25,7 @@ var terrain_material: ShaderMaterial
 var backdrop_triangles := 0
 var terrain_heights := PackedFloat32Array()
 var grass_max_height := 0.0
+var grass_origins := PackedVector3Array()
 
 func _ready() -> void:
     hills.seed = 1908
@@ -304,6 +305,9 @@ func build_meadow() -> void:
         multi.set_instance_transform(i,transforms[i])
         multi.set_instance_color(i,colors[i])
     grass_count = transforms.size()
+    grass_origins.clear()
+    for tr in transforms:
+        grass_origins.append(tr.origin)
     var node := MultiMeshInstance3D.new()
     node.name = "MeadowGrass"
     node.multimesh = multi

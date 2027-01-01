@@ -6,6 +6,8 @@ uniform sampler2D road_photo : source_color, filter_linear_mipmap_anisotropic, r
 uniform sampler2D rock_photo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_photos = false;
 uniform bool paint_tracks = true;
+uniform sampler2D contact_shadow : filter_linear_mipmap, repeat_disable;
+uniform bool has_contact_shadow = false;
 varying vec3 ground;
 varying vec3 up_normal;
 void vertex() {
@@ -57,6 +59,20 @@ void fragment() {
         base=mix(base,soil,verge*0.15+track*verge*0.83*breaks);
     }
     float micro=0.81+0.28*fine.r+0.12*fine.g;
-    ALBEDO=base*micro;
+    float shade=1.0;
+    if (has_contact_shadow) {
+        vec2 shadow_uv=(ground.xz+vec2(340.0,560.0))/vec2(680.0,1120.0);
+        shade=texture(contact_shadow,shadow_uv).r;
+    }
+    // Subtle close-range micro relief from adjacent texture samples.
+    // Derivative bump is disabled in the distance to limit aliasing and extra samples.
+    float detail_fade=1.0-smoothstep(12.0,65.0,length(VERTEX));
+    if (has_photos && detail_fade>0.01) {
+        float hx=texture(grain,ground.xz*1.3+vec2(0.002,0.0)).r-fine.r;
+        float hz=texture(grain,ground.xz*1.3+vec2(0.0,0.002)).r-fine.r;
+        vec3 bump_world=vec3(-hx,0.0,-hz)*detail_fade*0.22;
+        NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump_world,0.0)).xyz);
+    }
+    ALBEDO=base*micro*shade;
     ROUGHNESS=0.94;
 }

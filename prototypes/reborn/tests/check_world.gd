@@ -24,6 +24,32 @@ func run() -> void:
     for z in [-400.0,-150.0,0.0,150.0,400.0]:
         check(world.height_at(world.river_x(z),z)<world.water_y(z),"River channel must be underwater")
         check(world.height_at(world.road_x(z),z)>world.water_y(z),"Road must be above river")
+    check(is_instance_valid(world.river_mesh),"River mesh missing")
+    if is_instance_valid(world.river_mesh):
+        var water_arrays = world.river_mesh.surface_get_arrays(0)
+        var water_vertices: PackedVector3Array = water_arrays[Mesh.ARRAY_VERTEX]
+        var water_uv: PackedVector2Array = water_arrays[Mesh.ARRAY_TEX_UV]
+        var water_normals: PackedVector3Array = water_arrays[Mesh.ARRAY_NORMAL]
+        check(water_vertices.size()==(world.RIVER_ROWS+1)*(world.RIVER_COLS+1),"Water vertex budget")
+        check(water_arrays[Mesh.ARRAY_INDEX].size()==world.RIVER_ROWS*world.RIVER_COLS*6,"Water index budget")
+        check(water_uv.size()==water_vertices.size(),"Water depth attribute")
+        check(world.river_depth_samples.size()==water_vertices.size(),"Water depth cache")
+        check(water_normals[water_normals.size()/2].y>0.99,"Water normals")
+        var deepest := 0.0
+        var dry_count := 0
+        for k in range(water_vertices.size()):
+            var p := water_vertices[k]
+            var expected := maxf(0.0,p.y-world.surface_height(p.x,p.z))
+            check(absf(water_uv[k].x-expected)<0.002,"Water depth follows rendered bed")
+            deepest=maxf(deepest,water_uv[k].x)
+            if water_uv[k].x<0.001:
+                dry_count+=1
+        check(deepest>0.5 and deepest<2.0,"River depth range")
+        check(dry_count>100,"Water extends under banks")
+        for row in range(0,world.RIVER_ROWS,16):
+            var a: int = row*(world.RIVER_COLS+1)
+            var b: int = (row+1)*(world.RIVER_COLS+1)
+            check(water_vertices[b].y>water_vertices[a].y,"Consistent downhill river grade")
     check(world.grass_count>1000 and world.grass_count<=9600,"Grass budget")
     check(world.rock_count>100 and world.rock_count<=320,"Rock budget")
     check(world.grass_max_height<=0.36,"Steppe grass height")
@@ -137,5 +163,17 @@ func run() -> void:
             await RenderingServer.frame_post_draw
             var grove_image := root.get_texture().get_image()
             check(grove_image.save_png("user://reborn-forest.png")==OK,"Woodland screenshot save")
+            # Close bank viewpoint for inspecting the new shallow-water effect.
+            world.height_offset = 1.65
+            world.yaw = 1.22
+            world.pitch = -0.26
+            var close_z := 64.0
+            var close_x: float = world.river_x(close_z)+11.0
+            world.camera.position = Vector3(close_x,world.surface_height(close_x,close_z)+1.65,close_z)
+            for i in range(12):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            var close_image := root.get_texture().get_image()
+            check(close_image.save_png("user://reborn-water-close.png")==OK,"Close water screenshot save")
     print("REBORN checks: ", "PASS" if failures==0 else "FAIL")
     quit(0 if failures==0 else 1)

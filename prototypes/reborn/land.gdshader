@@ -63,9 +63,10 @@ void fragment() {
     float exposed=clamp(slope*0.92+altitude*smoothstep(0.58,0.86,broad)*0.28,0.0,1.0);
     vec3 base=mix(meadow,rock,exposed);
     if (paint_tracks) {
-        float wet=1.0-smoothstep(6.0,10.0,abs(ground.x-river_x));
-        vec3 bank_soil=soil*mix(vec3(1.0),vec3(0.65,0.72,0.74),wet*0.7);
-        base=mix(base,bank_soil,bank*0.78);
+        float water_level=1.312+ground.z*0.003;
+        float wet=(1.0-smoothstep(0.08,0.85,abs(ground.y-water_level)))*(1.0-smoothstep(9.0,13.0,abs(ground.x-river_x)));
+        vec3 bank_soil=soil*mix(vec3(1.0),vec3(0.58,0.66,0.66),wet*0.85);
+        base=mix(base,bank_soil,max(bank*0.78,wet*0.84));
         float breaks=0.83+0.17*smoothstep(0.14,0.76,middle.r);
         vec3 worn=soil*(0.90+0.10*middle.r);
         base=mix(base,worn,clamp(verge*0.13+track*verge*0.85*breaks+shoulder*0.20,0.0,1.0));
@@ -87,5 +88,9 @@ void fragment() {
         NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump_world,0.0)).xyz);
     }
     ALBEDO=base*micro*shade;
-    ROUGHNESS=0.94;
+    float shore_wet=0.0;
+    if (paint_tracks) {
+        shore_wet=(1.0-smoothstep(0.1,0.85,abs(ground.y-(1.312+ground.z*0.003))))*(1.0-smoothstep(9.0,13.0,abs(ground.x-river_x)));
+    }
+    ROUGHNESS=mix(0.94,0.66,shore_wet);
 }

@@ -50,6 +50,8 @@ jobs:
           test -s /tmp/reborn-river.png
           find /tmp/reborn-data -name reborn-forest.png -exec cp {} /tmp/reborn-forest.png \;
           test -s /tmp/reborn-forest.png
+          find /tmp/reborn-data -name reborn-water-close.png -exec cp {} /tmp/reborn-water-close.png \;
+          test -s /tmp/reborn-water-close.png
       - uses: actions/upload-artifact@v4
         with:
           name: REBORN-actual-preview
@@ -58,6 +60,7 @@ jobs:
             /tmp/reborn-ground.png
             /tmp/reborn-river.png
             /tmp/reborn-forest.png
+            /tmp/reborn-water-close.png
             /tmp/reborn-tests.log
             /tmp/reborn-render.log
           if-no-files-found: error

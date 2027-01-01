@@ -1,5 +1,8 @@
 shader_type spatial;
 render_mode cull_back;
+#include "res://cloud_lighting.gdshaderinc"
+uniform sampler2D solar_shadow : filter_linear_mipmap, repeat_disable;
+uniform float solar_shadow_strength=0.0;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform sampler2D grass_photo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D road_photo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -120,7 +123,15 @@ void fragment() {
     vec3 snowy=mix(vec3(0.70,0.76,0.81),vec3(0.94,0.96,0.97),fine.r);
     vec3 soaked=base*micro*mix(vec3(1.0),vec3(0.55,0.62,0.65),rain_soak*0.82);
     soaked=mix(soaked,vec3(0.105,0.12,0.115)*(0.92+0.16*middle.r),puddle*0.74);
-    ALBEDO=mix(soaked,snowy,snow_mask)*shade;
+    float canopy=0.0;
+    if (paint_tracks && solar_shadow_strength>0.001) {
+        vec2 shadow_uv=(ground.xz+vec2(340.0,560.0))/vec2(680.0,1120.0);
+        canopy=(1.0-texture(solar_shadow,shadow_uv).r)*solar_shadow_strength;
+    }
+    float cloud=cloud_shadow(ground);
+    // Indirect sky fill remains cool in projected shadows, rather than pure black.
+    vec3 light_filter=mix(vec3(1.0),vec3(0.51,0.65,0.78),clamp(canopy+cloud*0.8,0.0,0.92));
+    ALBEDO=mix(soaked,snowy,snow_mask)*shade*light_filter;
     float shore_wet=0.0;
     if (paint_tracks) {
         shore_wet=(1.0-smoothstep(0.1,0.85,abs(ground.y-(1.312+ground.z*0.003))))*(1.0-smoothstep(9.0,13.0,abs(ground.x-river_x)));

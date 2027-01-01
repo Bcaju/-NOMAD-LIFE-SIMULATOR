@@ -13,6 +13,7 @@ const WATER_SHADER = preload("res://water.gdshader")
 const SKY_SHADER = preload("res://sky.gdshader")
 const GRASS_SHADER = preload("res://grass.gdshader")
 const STONE_SHADER = preload("res://stone.gdshader")
+const SolarShadows = preload("res://solar_shadows.gd")
 const Woodland = preload("res://woodland.gd")
 const WildMeadow = preload("res://wild_meadow.gd")
 var hills := FastNoiseLite.new()
@@ -46,6 +47,12 @@ var woodland: Node3D
 var wild_meadow: Node3D
 var contact_shadow_texture: ImageTexture
 var sun_light: DirectionalLight3D
+var projected_shadows = SolarShadows.new()
+var cloud_noise_texture: ImageTexture
+var cloud_phase_offset := Vector2.ZERO
+var quality_shadows := false
+var direct_sun := 0.0
+var cloud_shadow_strength := 0.0
 var scene_environment: Environment
 var erosion_noise := FastNoiseLite.new()
 var erosion_moved := 0.0
@@ -117,6 +124,7 @@ func _ready() -> void:
     add_child(wild_meadow)
     wild_meadow.populate(self)
     build_contact_shadows()
+    setup_projected_lighting()
     build_camera()
     rain_field = RainField.new()
     rain_field.name = "LocalRain"
@@ -125,6 +133,7 @@ func _ready() -> void:
     clock_running = not ("--capture" in OS.get_cmdline_user_args() or "--freeze-clock" in OS.get_cmdline_user_args()) and DisplayServer.get_name()!="headless"
     set_season(1,true)
     set_weather(0,true)
+    refresh_projected_shadows(true)
     print("REBORN ready: ", NX * NZ * 2, " terrain triangles; ", grass_count, " grass clumps")
 
 func road_x(z: float) -> float:
@@ -676,8 +685,17 @@ func stamp_shadow(map: Image,p: Vector3,radius: float,strength: float) -> void:
             map.set_pixel(x,y,Color(value,value,value))
 
 func build_light() -> void:
+    var cloud_noise := FastNoiseLite.new()
+    cloud_noise.seed=6817
+    cloud_noise.frequency=0.027
+    cloud_noise.fractal_octaves=4
+    cloud_noise.fractal_gain=0.55
+    var cloud_image := cloud_noise.get_seamless_image(256,256,false,false,0.17)
+    cloud_image.generate_mipmaps()
+    cloud_noise_texture=ImageTexture.create_from_image(cloud_image)
     sky_material = ShaderMaterial.new()
     sky_material.shader = SKY_SHADER
+    sky_material.set_shader_parameter("cloud_noise",cloud_noise_texture)
     var sky := Sky.new()
     sky.sky_material = sky_material
     sky.radiance_size = Sky.RADIANCE_SIZE_64
@@ -700,10 +718,35 @@ func build_light() -> void:
     sun.light_color = Color(1.0,0.95,0.84)
     sun.light_energy = 1.2
     # Local shadows are opt-in for higher-capability hardware.
-    sun.shadow_enabled = "--quality-shadows" in OS.get_cmdline_user_args()
-    sun.directional_shadow_max_distance = 90.0
+    quality_shadows = "--quality-shadows" in OS.get_cmdline_user_args()
+    sun.shadow_enabled = quality_shadows
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+    sun.directional_shadow_max_distance = 72.0
+    sun.directional_shadow_split_1 = 0.32
+    sun.directional_shadow_fade_start = 0.8
+    sun.directional_shadow_blend_splits = true
+    sun.shadow_bias = 0.10
+    sun.shadow_normal_bias = 0.8
     sun_light = sun
     add_child(sun)
+
+func setup_projected_lighting() -> void:
+    projected_shadows.initialize()
+    for material in [terrain_material,backdrop_material,grass_material,river_material]:
+        material.set_shader_parameter("cloud_noise",cloud_noise_texture)
+    for material in [terrain_material,grass_material]:
+        material.set_shader_parameter("solar_shadow",projected_shadows.texture)
+
+func refresh_projected_shadows(force: bool=false) -> void:
+    if quality_shadows or direct_sun<0.07:
+        return
+    projected_shadows.refresh(self,solar_direction,lerpf(1.0,0.24,smoothstep(0.24,0.75,snow_cover)),force)
+
+func set_quality_shadows(enabled: bool) -> void:
+    quality_shadows=enabled
+    set_world_hour(world_hour)
+    if not enabled:
+        refresh_projected_shadows(true)
 
 # Fictional local time, not a real latitude/date astronomical model.
 # Positive X is east; the light and both shaders share the same solar direction.
@@ -726,22 +769,32 @@ func set_world_hour(hour: float) -> void:
     var mist := weather_state.z
     var wind := weather_state.w
     var filtered_direct := direct*(1.0-0.82*cloud_cover)
-    sun_light.light_energy = 1.20*filtered_direct
-    sun_light.shadow_enabled = "--quality-shadows" in OS.get_cmdline_user_args() and filtered_direct>0.08
-    var sky_horizon := Color(0.65,0.77,0.88).lerp(Color(0.89,0.66,0.48),warmth*0.55)
+    direct_sun = filtered_direct
+    sun_light.light_energy = 1.34*filtered_direct
+    sun_light.shadow_enabled = quality_shadows and filtered_direct>0.08
+    var solar_mask := 0.0 if quality_shadows else smoothstep(0.035,0.22,elevation)*filtered_direct*0.95
+    cloud_shadow_strength = filtered_direct*0.60
+    cloud_phase_offset=Vector2(sin(world_hour*TAU/24.0),cos(world_hour*TAU/24.0))*0.30
+    for material in [terrain_material,backdrop_material,grass_material,river_material,sky_material]:
+        material.set_shader_parameter("cloud_offset",cloud_phase_offset)
+        material.set_shader_parameter("cloud_cover",cloud_cover)
+        material.set_shader_parameter("cloud_strength",cloud_shadow_strength)
+        material.set_shader_parameter("sun_direction",solar_direction)
+    for material in [terrain_material,grass_material]:
+        material.set_shader_parameter("solar_shadow_strength",solar_mask)
+    var sky_horizon := Color(0.68,0.78,0.88).lerp(Color(0.89,0.64,0.45),warmth*0.62)
     var fog := Color(0.042,0.065,0.12).lerp(sky_horizon,daylight)
     var grey_sky := Color(0.045,0.055,0.08).lerp(Color(0.64,0.69,0.72),daylight)
     fog = fog.lerp(grey_sky,clampf(cloud_cover*0.75+mist*0.25,0.0,1.0))
-    var sky_fill := Color(0.78,0.84,0.96).lerp(Color(0.78,0.81,0.92),warmth)
+    var sky_fill := Color(0.74,0.84,0.98).lerp(Color(0.78,0.81,0.92),warmth)
     scene_environment.ambient_light_color = Color(0.47,0.59,0.85).lerp(sky_fill,daylight)
     # Readable twilight terrain without turning night into daytime.
-    scene_environment.ambient_light_energy = lerpf(0.13,0.50,daylight)+0.15*warmth*daylight
+    scene_environment.ambient_light_energy = lerpf(0.13,0.46,daylight)+0.18*warmth*daylight
     scene_environment.fog_light_color = fog
-    scene_environment.fog_density = lerpf(0.00044,0.00064,daylight)+0.00008*warmth+mist*0.010+precipitation*0.0018
+    scene_environment.fog_density = lerpf(0.00036,0.00048,daylight)+0.00010*warmth+mist*0.010+precipitation*0.0018
     sky_material.set_shader_parameter("sun_direction",solar_direction)
     sky_material.set_shader_parameter("daylight",daylight)
     sky_material.set_shader_parameter("twilight",warmth)
-    sky_material.set_shader_parameter("cloud_phase",world_hour/24.0)
     sky_material.set_shader_parameter("cloud_cover",cloud_cover)
     sky_material.set_shader_parameter("mist",mist)
     sky_material.set_shader_parameter("rain_amount",precipitation)
@@ -764,7 +817,7 @@ func set_world_hour(hour: float) -> void:
         rain_field.set_conditions(precipitation,wind,snow_fraction)
     if is_instance_valid(clock_label):
         var mins := int(world_hour*60.0)%1440
-        clock_label.text = "%02d:%02d  |  %s  |  %s%s  |  %s %.0f C" % [mins/60,mins%60,"Time running" if clock_running else "Time paused","Snow" if weather_mode==2 and snow_fraction>0.5 else WEATHER_NAMES[weather_mode]," (auto)" if auto_weather else "",SEASON_NAMES[season_mode],season_state.w]
+        clock_label.text = "%02d:%02d  |  %s  |  %s%s  |  %s %.0f C  |  %s" % [mins/60,mins%60,"Time running" if clock_running else "Time paused","Snow" if weather_mode==2 and snow_fraction>0.5 else WEATHER_NAMES[weather_mode]," (auto)" if auto_weather else "",SEASON_NAMES[season_mode],season_state.w,"Quality shadows" if quality_shadows else "Projected shadows"]
 
 # Seasons are authored visual presets, not a meteorological or ice-physics model.
 func set_season(mode: int,instant: bool=false) -> void:
@@ -850,7 +903,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 1.6  |  Vegetation Pro\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter"
+    label.text = "REBORN 1.7  |  Lighting & Shadow Pro\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter  L: Shadow mode"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))
@@ -892,6 +945,8 @@ func _unhandled_input(event: InputEvent) -> void:
             clock_running = not clock_running
             clock_accumulator = 0.0
             set_world_hour(world_hour)
+        elif event.keycode == KEY_L:
+            set_quality_shadows(not quality_shadows)
         elif event.keycode == KEY_ESCAPE:
             mouse_look = false
             Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -902,6 +957,7 @@ func _process(delta: float) -> void:
     advance_clock(delta)
     advance_weather(delta)
     advance_season(delta)
+    refresh_projected_shadows()
     yaw += (float(Input.is_physical_key_pressed(KEY_LEFT))-float(Input.is_physical_key_pressed(KEY_RIGHT)))*delta
     pitch = clampf(pitch+(float(Input.is_physical_key_pressed(KEY_UP))-float(Input.is_physical_key_pressed(KEY_DOWN)))*delta,-0.9,0.7)
     camera.rotation = Vector3(pitch,yaw,0)

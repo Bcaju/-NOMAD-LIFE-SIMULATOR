@@ -158,6 +158,52 @@ func run() -> void:
                 for x in range(512):
                     min_shade = minf(min_shade,shadow_map.get_pixel(x,y).r)
             check(min_shade>=0.56 and min_shade<0.94,"Contact shade contrast")
+    # New low-end projected shadows are generated from the same real transforms.
+    check(world.projected_shadows.image.get_width()==1024 and world.projected_shadows.image.get_height()==1024,"Projected shade texture budget")
+    check(world.projected_shadows.caster_count==world.woodland.tree_origins.size()+world.woodland.shrub_origins.size()+world.woodland.outcrop_origins.size(),"Every canopy, shrub and outcrop represented")
+    check(world.projected_shadows.build_ms>=0.0,"Measured shadow refresh duration")
+    check(world.cloud_noise_texture.get_width()==256,"Cloud texture budget")
+    world.set_world_hour(8.0)
+    world.refresh_projected_shadows(true)
+    var east_map: PackedByteArray=world.projected_shadows.image.get_data()
+    var east_direction: Vector3=world.solar_direction
+    var caster: Vector3=world.woodland.tree_origins[0]+Vector3.UP*4.0
+    var east_projection: Vector2=world.projected_shadows.project(world,caster,east_direction)
+    check(east_projection.x<caster.x,"Morning casts to the west")
+    var shade_pixels := 0
+    for i in range(0,1024*1024,13):
+        if east_map[i]<200:
+            shade_pixels+=1
+    check(shade_pixels>100 and shade_pixels<8000,"Localized shadow coverage")
+    var before_count: int=world.projected_shadows.rebuild_count
+    world.refresh_projected_shadows()
+    check(world.projected_shadows.rebuild_count==before_count,"Unchanged solar angle avoids texture rebuild")
+    world.set_world_hour(16.0)
+    world.refresh_projected_shadows()
+    var west_map: PackedByteArray=world.projected_shadows.image.get_data()
+    var west_projection: Vector2=world.projected_shadows.project(world,caster,world.solar_direction)
+    check(west_projection.x>caster.x,"Afternoon casts to the east")
+    check(east_map!=west_map,"Solar direction changes rendered shade map")
+    world.set_season(3,true)
+    world.refresh_projected_shadows()
+    check(world.projected_shadows.last_leaf_cover<0.35,"Fewer needles reduce winter canopy shadow")
+    world.set_season(1,true)
+    world.refresh_projected_shadows()
+    var sun_cloud: float=world.cloud_shadow_strength
+    world.set_weather(1,true)
+    check(world.cloud_shadow_strength<sun_cloud,"Overcast reduces direct cloud-shadow contrast")
+    world.set_weather(0,true)
+    world.set_quality_shadows(true)
+    check(world.sun_light.shadow_enabled,"Opt-in hardware shadow mode")
+    check(float(world.terrain_material.get_shader_parameter("solar_shadow_strength"))==0.0,"No double projected and hardware shadows")
+    world.set_quality_shadows(false)
+    check(not world.sun_light.shadow_enabled,"Default uses projected shadows")
+    world.set_world_hour(0.0)
+    check(world.cloud_shadow_strength<0.001,"No solar cloud shade at night")
+    check(float(world.grass_material.get_shader_parameter("solar_shadow_strength"))<0.001,"No solar canopy shade at night")
+    world.set_world_hour(12.75)
+    world.refresh_projected_shadows()
+    print("REBORN projected shadows: ",world.projected_shadows.caster_count," casters, 1024x1024 R8, last refresh ",world.projected_shadows.build_ms," ms")
     check(is_instance_valid(world.sun_light),"Sun missing")
     world.clock_running = false
     world.set_world_hour(6.25)
@@ -426,6 +472,30 @@ func run() -> void:
             await RenderingServer.frame_post_draw
             var shrub_view := root.get_texture().get_image()
             check(shrub_view.save_png("user://reborn-shrub-close.png")==OK,"River shrub detail")
+            # Identical grove viewpoint under morning and afternoon sunlight for comparison.
+            var light_x := -85.0
+            var light_z := 5.0
+            world.height_offset=3.0
+            world.yaw=0.70
+            world.pitch=-0.14
+            world.camera.position=Vector3(light_x,world.surface_height(light_x,light_z)+world.height_offset,light_z)
+            for light_view in [[8.0,"morning-shadow"],[16.0,"afternoon-shadow"],[12.75,"noon-shadow"]]:
+                world.set_world_hour(float(light_view[0]))
+                world.refresh_projected_shadows(true)
+                for frame in range(12):
+                    await process_frame
+                await RenderingServer.frame_post_draw
+                var light_image := root.get_texture().get_image()
+                check(light_image.save_png("user://reborn-"+str(light_view[1])+".png")==OK,"Projected sunlight capture")
+            # Actual Godot directional shadow path; not the default Chromebook mode.
+            world.set_quality_shadows(true)
+            world.set_world_hour(8.0)
+            for frame in range(16):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            var quality_image := root.get_texture().get_image()
+            check(quality_image.save_png("user://reborn-quality-shadow.png")==OK,"Quality shadow capture")
+            world.set_quality_shadows(false)
             # Wall time includes render, readback, and scheduling; not device gameplay FPS.
             var start_us := Time.get_ticks_usec()
             for frame in range(16):

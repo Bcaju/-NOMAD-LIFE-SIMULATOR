@@ -4,6 +4,9 @@ const MAX_TREES := 260
 const MAX_SHRUBS := 420
 const MAX_OUTCROPS := 110
 var tree_origins := PackedVector3Array()
+var shadow_trees: Array[Transform3D] = []
+var shadow_shrubs: Array[Transform3D] = []
+var shadow_rocks: Array[Transform3D] = []
 var shrub_origins := PackedVector3Array()
 var outcrop_origins := PackedVector3Array()
 var foliage_atlas: ImageTexture
@@ -291,6 +294,7 @@ func place_tree_lod(label: String,transforms: Array[Transform3D]) -> void:
             node.position = center
             node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             if lod==0:
+                node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
                 node.visibility_range_end = 110.0
                 foliage_near_instances += batch.size()
             else:
@@ -340,7 +344,7 @@ func place_batch(label: String,mesh: Mesh,transforms: Array[Transform3D]) -> voi
     var node := MultiMeshInstance3D.new()
     node.name = label
     node.multimesh = multi
-    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     add_child(node)
 
 func populate(world: Node3D) -> void:
@@ -379,6 +383,7 @@ func populate(world: Node3D) -> void:
         else:
             trees_b.append(tr)
         tree_origins.append(p)
+        shadow_trees.append(tr)
     for attempt in range(1000):
         if shrub_origins.size()>=MAX_SHRUBS:
             break
@@ -393,6 +398,7 @@ func populate(world: Node3D) -> void:
         var scale := rng.randf_range(0.65,1.55)
         bushes.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale),p-Vector3.UP*0.035))
         shrub_origins.append(p)
+        shadow_shrubs.append(bushes[-1])
     var rock := SphereMesh.new()
     rock.radial_segments = 8
     rock.rings = 4
@@ -417,6 +423,7 @@ func populate(world: Node3D) -> void:
         b = b.scaled(Vector3(scale*1.5,scale*0.70,scale))
         stones.append(Transform3D(b,p+Vector3.UP*scale*0.12))
         outcrop_origins.append(p)
+        shadow_rocks.append(stones[-1])
     foliage_atlas = make_foliage_atlas()
     bare_atlas = make_foliage_atlas(true)
     shrub_atlas = make_foliage_atlas(false,true)

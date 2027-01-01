@@ -32,7 +32,7 @@ jobs:
           set -o pipefail
           /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --headless --path prototypes/reborn --script res://tests/check_world.gd -- --require-assets 2>&1 | tee /tmp/reborn-tests.log
           grep -F "REBORN checks: PASS" /tmp/reborn-tests.log
-          ! grep -E "SCRIPT ERROR|Shader compilation failed|Parse Error" /tmp/reborn-tests.log
+          ! grep -E "SCRIPT ERROR|Shader compilation failed|Shader compilation error|Parse Error" /tmp/reborn-tests.log
       - name: Capture actual Godot viewport
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
@@ -52,7 +52,7 @@ jobs:
           test -s /tmp/reborn-forest.png
           find /tmp/reborn-data -name reborn-water-close.png -exec cp {} /tmp/reborn-water-close.png \;
           test -s /tmp/reborn-water-close.png
-          for view in dawn sunset night overcast rain fog spring autumn winter snowfall road-close road-bend road-wet meadow-close tree-close tree-winter shrub-close; do
+          for view in dawn sunset night overcast rain fog spring autumn winter snowfall road-close road-bend road-wet meadow-close tree-close tree-winter shrub-close morning-shadow afternoon-shadow noon-shadow quality-shadow; do
             find /tmp/reborn-data -name "reborn-$view.png" -exec cp {} "/tmp/reborn-$view.png" \;
             test -s "/tmp/reborn-$view.png"
           done
@@ -82,6 +82,10 @@ jobs:
             /tmp/reborn-tree-close.png
             /tmp/reborn-tree-winter.png
             /tmp/reborn-shrub-close.png
+            /tmp/reborn-morning-shadow.png
+            /tmp/reborn-afternoon-shadow.png
+            /tmp/reborn-noon-shadow.png
+            /tmp/reborn-quality-shadow.png
             /tmp/reborn-tests.log
             /tmp/reborn-render.log
           if-no-files-found: error

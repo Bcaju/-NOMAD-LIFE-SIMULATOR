@@ -41,7 +41,7 @@ jobs:
           set -o pipefail
           timeout 280 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/check_world.gd -- --capture --require-assets 2>&1 | tee /tmp/reborn-render.log
           grep -F "REBORN checks: PASS" /tmp/reborn-render.log
-          ! grep -E "SCRIPT ERROR|Shader compilation failed|Parse Error" /tmp/reborn-render.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Shader compilation error|Parse Error" /tmp/reborn-render.log
           find /tmp/reborn-data -name reborn-preview.png -exec cp {} /tmp/reborn-preview.png \;
           find /tmp/reborn-data -name reborn-ground.png -exec cp {} /tmp/reborn-ground.png \;
           test -s /tmp/reborn-preview.png
@@ -52,7 +52,7 @@ jobs:
           test -s /tmp/reborn-forest.png
           find /tmp/reborn-data -name reborn-water-close.png -exec cp {} /tmp/reborn-water-close.png \;
           test -s /tmp/reborn-water-close.png
-          for view in dawn sunset night overcast rain fog spring autumn winter snowfall road-close road-bend road-wet meadow-close tree-close tree-winter shrub-close morning-shadow afternoon-shadow noon-shadow quality-shadow gravel-dry gravel-wet bank-gravel rock-outcrop; do
+          for view in dawn sunset night overcast rain fog spring autumn winter snowfall road-close road-bend road-wet meadow-close tree-close tree-winter shrub-close morning-shadow afternoon-shadow noon-shadow quality-shadow gravel-dry gravel-wet bank-gravel rock-outcrop river-vista river-shallows river-bed river-reflection stream-stones river-rain river-sunset river-ice; do
             find /tmp/reborn-data -name "reborn-$view.png" -exec cp {} "/tmp/reborn-$view.png" \;
             test -s "/tmp/reborn-$view.png"
           done
@@ -90,6 +90,14 @@ jobs:
             /tmp/reborn-gravel-wet.png
             /tmp/reborn-bank-gravel.png
             /tmp/reborn-rock-outcrop.png
+            /tmp/reborn-river-vista.png
+            /tmp/reborn-river-shallows.png
+            /tmp/reborn-river-bed.png
+            /tmp/reborn-river-reflection.png
+            /tmp/reborn-stream-stones.png
+            /tmp/reborn-river-rain.png
+            /tmp/reborn-river-sunset.png
+            /tmp/reborn-river-ice.png
             /tmp/reborn-tests.log
             /tmp/reborn-render.log
           if-no-files-found: error

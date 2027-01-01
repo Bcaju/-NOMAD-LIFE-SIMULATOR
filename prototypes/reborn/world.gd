@@ -67,6 +67,15 @@ var auto_weather_elapsed := 0.0
 var rain_field: Node3D
 var grass_material: ShaderMaterial
 var backdrop_material: ShaderMaterial
+const SEASON_NAMES := ["Spring","Summer","Autumn","Winter"]
+# Dry vegetation, snow cover, river ice, representative air temperature (C).
+const SEASON_PRESETS := [Vector4(0.42,0.13,0.05,7.0),Vector4(0.0,0.0,0.0,22.0),Vector4(0.82,0.0,0.0,3.0),Vector4(1.0,0.92,0.92,-22.0)]
+var season_mode := 1
+var season_state := Vector4(0.0,0.0,0.0,22.0)
+var season_target := Vector4(0.0,0.0,0.0,22.0)
+var season_accumulator := 0.0
+var snow_cover := 0.0
+var snow_fraction := 0.0
 
 func _ready() -> void:
     hills.seed = 1908
@@ -103,6 +112,7 @@ func _ready() -> void:
     add_child(rain_field)
     rain_field.build()
     clock_running = not ("--capture" in OS.get_cmdline_user_args() or "--freeze-clock" in OS.get_cmdline_user_args()) and DisplayServer.get_name()!="headless"
+    set_season(1,true)
     set_weather(0,true)
     print("REBORN ready: ", NX * NZ * 2, " terrain triangles; ", grass_count, " grass clumps")
 
@@ -596,7 +606,9 @@ func set_world_hour(hour: float) -> void:
     sun_light.look_at(sun_light.global_position-solar_direction,Vector3.UP)
     sun_light.light_color = solar_color
     var cloud_cover := weather_state.x
-    var rain := weather_state.y
+    var precipitation := weather_state.y
+    snow_fraction = 1.0-smoothstep(-1.0,2.0,season_state.w)
+    var rain := precipitation*(1.0-snow_fraction)
     var mist := weather_state.z
     var wind := weather_state.w
     var filtered_direct := direct*(1.0-0.82*cloud_cover)
@@ -611,14 +623,14 @@ func set_world_hour(hour: float) -> void:
     # Readable twilight terrain without turning night into daytime.
     scene_environment.ambient_light_energy = lerpf(0.13,0.50,daylight)+0.15*warmth*daylight
     scene_environment.fog_light_color = fog
-    scene_environment.fog_density = lerpf(0.00044,0.00064,daylight)+0.00008*warmth+mist*0.010+rain*0.0018
+    scene_environment.fog_density = lerpf(0.00044,0.00064,daylight)+0.00008*warmth+mist*0.010+precipitation*0.0018
     sky_material.set_shader_parameter("sun_direction",solar_direction)
     sky_material.set_shader_parameter("daylight",daylight)
     sky_material.set_shader_parameter("twilight",warmth)
     sky_material.set_shader_parameter("cloud_phase",world_hour/24.0)
     sky_material.set_shader_parameter("cloud_cover",cloud_cover)
     sky_material.set_shader_parameter("mist",mist)
-    sky_material.set_shader_parameter("rain_amount",rain)
+    sky_material.set_shader_parameter("rain_amount",precipitation)
     river_material.set_shader_parameter("sun_direction",solar_direction)
     river_material.set_shader_parameter("daylight",daylight)
     river_material.set_shader_parameter("sun_strength",filtered_direct)
@@ -628,11 +640,45 @@ func set_world_hour(hour: float) -> void:
     terrain_material.set_shader_parameter("weather_wetness",ground_wetness)
     backdrop_material.set_shader_parameter("weather_wetness",ground_wetness*0.6)
     grass_material.set_shader_parameter("wind_strength",wind)
+    for material in [terrain_material,backdrop_material,grass_material]:
+        material.set_shader_parameter("season_dryness",season_state.x)
+        material.set_shader_parameter("snow_cover",snow_cover)
+    river_material.set_shader_parameter("ice_cover",season_state.z)
+    woodland.apply_season(season_state.x,snow_cover)
+    wild_meadow.visible = snow_cover<0.42
     if is_instance_valid(rain_field):
-        rain_field.set_conditions(rain,wind)
+        rain_field.set_conditions(precipitation,wind,snow_fraction)
     if is_instance_valid(clock_label):
         var mins := int(world_hour*60.0)%1440
-        clock_label.text = "%02d:%02d  |  %s  |  %s%s" % [mins/60,mins%60,"Time running" if clock_running else "Time paused",WEATHER_NAMES[weather_mode]," (auto)" if auto_weather else ""]
+        clock_label.text = "%02d:%02d  |  %s  |  %s%s  |  %s %.0f C" % [mins/60,mins%60,"Time running" if clock_running else "Time paused","Snow" if weather_mode==2 and snow_fraction>0.5 else WEATHER_NAMES[weather_mode]," (auto)" if auto_weather else "",SEASON_NAMES[season_mode],season_state.w]
+
+# Seasons are authored visual presets, not a meteorological or ice-physics model.
+func set_season(mode: int,instant: bool=false) -> void:
+    season_mode = clampi(mode,0,SEASON_PRESETS.size()-1)
+    season_target = SEASON_PRESETS[season_mode]
+    if instant:
+        season_state = season_target
+        snow_cover = season_state.y
+        var liquid := smoothstep(-1.0,2.0,season_state.w)
+        ground_wetness = weather_state.y*liquid
+        set_world_hour(world_hour)
+
+func advance_season(delta: float) -> void:
+    season_accumulator += delta
+    if season_accumulator<0.25:
+        return
+    var elapsed := season_accumulator
+    season_accumulator = 0.0
+    var previous := season_state
+    var previous_snow := snow_cover
+    season_state = season_state.lerp(season_target,1.0-exp(-elapsed*0.45))
+    if season_state.distance_to(season_target)<0.001:
+        season_state = season_target
+    var falling_snow := weather_state.y*(1.0-smoothstep(-1.0,2.0,season_state.w))
+    var target_snow := clampf(season_state.y+falling_snow*0.12,0.0,1.0)
+    snow_cover = move_toward(snow_cover,target_snow,elapsed*(0.10 if target_snow>snow_cover else 0.055))
+    if previous!=season_state or absf(previous_snow-snow_cover)>0.00001:
+        set_world_hour(world_hour)
 
 # Weather targets interpolate independently from the time-of-day clock.
 func set_weather(mode: int, instant: bool=false) -> void:
@@ -641,7 +687,7 @@ func set_weather(mode: int, instant: bool=false) -> void:
     auto_weather_elapsed = 0.0
     if instant:
         weather_state = weather_target
-        ground_wetness = weather_state.y
+        ground_wetness = weather_state.y*smoothstep(-1.0,2.0,season_state.w)
         set_world_hour(world_hour)
 
 func advance_weather(delta: float) -> void:
@@ -660,8 +706,9 @@ func advance_weather(delta: float) -> void:
     if weather_state.distance_to(weather_target)<0.001:
         weather_state = weather_target
     # Rain wets soil quickly, drying is intentionally slower.
-    var rate := 0.22 if weather_state.y>ground_wetness else 0.035
-    ground_wetness = move_toward(ground_wetness,weather_state.y,elapsed*rate)
+    var liquid_target := weather_state.y*smoothstep(-1.0,2.0,season_state.w)
+    var rate := 0.22 if liquid_target>ground_wetness else 0.035
+    ground_wetness = move_toward(ground_wetness,liquid_target,elapsed*rate)
     if before!=weather_state or absf(old_wet-ground_wetness)>0.00001:
         set_world_hour(world_hour)
 
@@ -689,7 +736,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 1.3  |  Dynamic weather\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather"
+    label.text = "REBORN 1.4  |  Seasonal world\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))
@@ -697,7 +744,7 @@ func build_camera() -> void:
     label.add_theme_constant_override("shadow_offset_y",2)
     ui.add_child(label)
     clock_label = Label.new()
-    clock_label.position = Vector2(12,114)
+    clock_label.position = Vector2(12,136)
     clock_label.visible = label.visible
     clock_label.add_theme_color_override("font_shadow_color",Color.BLACK)
     ui.add_child(clock_label)
@@ -720,6 +767,9 @@ func _unhandled_input(event: InputEvent) -> void:
             auto_weather = false
             set_weather(int(event.keycode-KEY_5))
             set_world_hour(world_hour)
+        elif event.keycode in [KEY_F1,KEY_F2,KEY_F3,KEY_F4]:
+            set_season(int(event.keycode-KEY_F1))
+            set_world_hour(world_hour)
         elif event.keycode == KEY_Y:
             auto_weather = not auto_weather
             auto_weather_elapsed = 0.0
@@ -737,6 +787,7 @@ func _process(delta: float) -> void:
         return
     advance_clock(delta)
     advance_weather(delta)
+    advance_season(delta)
     yaw += (float(Input.is_physical_key_pressed(KEY_LEFT))-float(Input.is_physical_key_pressed(KEY_RIGHT)))*delta
     pitch = clampf(pitch+(float(Input.is_physical_key_pressed(KEY_UP))-float(Input.is_physical_key_pressed(KEY_DOWN)))*delta,-0.9,0.7)
     camera.rotation = Vector3(pitch,yaw,0)

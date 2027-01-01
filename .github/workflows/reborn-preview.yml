@@ -39,7 +39,7 @@ jobs:
           XDG_DATA_HOME: /tmp/reborn-data
         run: |
           set -o pipefail
-          timeout 150 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --script res://tests/check_world.gd -- --capture --require-assets 2>&1 | tee /tmp/reborn-render.log
+          timeout 180 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --script res://tests/check_world.gd -- --capture --require-assets 2>&1 | tee /tmp/reborn-render.log
           grep -F "REBORN checks: PASS" /tmp/reborn-render.log
           ! grep -E "SCRIPT ERROR|Shader compilation failed|Parse Error" /tmp/reborn-render.log
           find /tmp/reborn-data -name reborn-preview.png -exec cp {} /tmp/reborn-preview.png \;
@@ -52,7 +52,7 @@ jobs:
           test -s /tmp/reborn-forest.png
           find /tmp/reborn-data -name reborn-water-close.png -exec cp {} /tmp/reborn-water-close.png \;
           test -s /tmp/reborn-water-close.png
-          for view in dawn sunset night; do
+          for view in dawn sunset night overcast rain fog; do
             find /tmp/reborn-data -name "reborn-$view.png" -exec cp {} "/tmp/reborn-$view.png" \;
             test -s "/tmp/reborn-$view.png"
           done
@@ -68,6 +68,9 @@ jobs:
             /tmp/reborn-dawn.png
             /tmp/reborn-sunset.png
             /tmp/reborn-night.png
+            /tmp/reborn-overcast.png
+            /tmp/reborn-rain.png
+            /tmp/reborn-fog.png
             /tmp/reborn-tests.log
             /tmp/reborn-render.log
           if-no-files-found: error

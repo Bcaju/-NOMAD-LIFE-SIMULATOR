@@ -401,16 +401,9 @@ func populate(world: Node3D) -> void:
         bushes.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale),p-Vector3.UP*0.035))
         shrub_origins.append(p)
         shadow_shrubs.append(bushes[-1])
-    var rock := SphereMesh.new()
-    rock.radial_segments = 8
-    rock.rings = 4
-    var mat := ShaderMaterial.new()
-    mat.shader = preload("res://stone.gdshader")
-    var photo: Texture2D = world.photo_texture("rock")
-    mat.set_shader_parameter("has_photo",photo!=null)
-    if photo!=null:
-        mat.set_shader_parameter("rock_photo",photo)
-    rock.material = mat
+    var stone_factory = preload("res://stone_mesh.gd")
+    var rock: ArrayMesh = stone_factory.make(782)
+    rock.surface_set_material(0,world.stone_material)
     for attempt in range(350):
         if outcrop_origins.size()>=MAX_OUTCROPS:
             break
@@ -421,9 +414,14 @@ func populate(world: Node3D) -> void:
             continue
         var p := Vector3(x,y,z)
         var scale := rng.randf_range(0.9,3.5)
-        var b := Basis(Vector3.UP,rng.randf()*TAU).rotated(Vector3.RIGHT,rng.randf_range(-0.35,0.35))
-        b = b.scaled(Vector3(scale*1.5,scale*0.70,scale))
-        stones.append(Transform3D(b,p+Vector3.UP*scale*0.12))
+        var angle := rng.randf()*TAU
+        # Keep deterministic sampling sequence; align the elongated base to the slope.
+        var lean := rng.randf_range(-0.35,0.35)
+        var dims := Vector3(scale*1.35,scale*0.82,scale)
+        var b: Basis=world.rock_basis(x,z,angle,dims,0.96)
+        b=b.rotated(Vector3.RIGHT,lean*0.11)
+        # Lower the base into the terrain so its downhill edge does not float.
+        stones.append(Transform3D(b,p-Vector3.UP*scale*0.16))
         outcrop_origins.append(p)
         shadow_rocks.append(stones[-1])
     foliage_atlas = make_foliage_atlas()
@@ -434,7 +432,17 @@ func populate(world: Node3D) -> void:
     place_tree_lod("Larch",trees_a)
     print("REBORN tree LOD: ",foliage_batches," batches, near=",foliage_near_instances,", far=",foliage_far_instances)
     place_batch("RiverShrubs",shrub_mesh(),bushes)
-    place_batch("SlopeOutcrops",rock,stones)
+    var alternate: ArrayMesh=stone_factory.make(783)
+    alternate.surface_set_material(0,world.stone_material)
+    var a: Array[Transform3D]=[]
+    var b: Array[Transform3D]=[]
+    for i in range(stones.size()):
+        if i%2==0:
+            a.append(stones[i])
+        else:
+            b.append(stones[i])
+    place_batch("SlopeOutcropsA",rock,a)
+    place_batch("SlopeOutcropsB",alternate,b)
     print("REBORN woodland: ",tree_origins.size()," trees, ",shrub_origins.size()," shrubs, ",outcrop_origins.size()," outcrops")
     print("REBORN alpha coverage: foliage=",foliage_coverage," bare=",bare_coverage," shrubs=",shrub_coverage)
 

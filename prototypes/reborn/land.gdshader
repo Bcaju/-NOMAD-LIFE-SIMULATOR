@@ -9,6 +9,8 @@ uniform bool paint_tracks = true;
 uniform sampler2D contact_shadow : filter_linear_mipmap, repeat_disable;
 uniform bool has_contact_shadow = false;
 uniform float weather_wetness=0.0;
+uniform float season_dryness=0.0;
+uniform float snow_cover=0.0;
 varying vec3 ground;
 varying vec3 up_normal;
 void vertex() {
@@ -62,6 +64,9 @@ void fragment() {
     float altitude=smoothstep(22.0,160.0,ground.y);
     meadow=mix(meadow,meadow*vec3(1.10,0.94,0.82),altitude*0.55);
     float exposed=clamp(slope*0.92+altitude*smoothstep(0.58,0.86,broad)*0.28,0.0,1.0);
+    float meadow_luma=dot(meadow,vec3(0.30,0.59,0.11));
+    vec3 dry_meadow=mix(meadow*vec3(1.22,0.90,0.67),vec3(meadow_luma)*vec3(1.24,1.02,0.68),0.62);
+    meadow=mix(meadow,dry_meadow,season_dryness);
     vec3 base=mix(meadow,rock,exposed);
     if (paint_tracks) {
         float water_level=1.312+ground.z*0.003;
@@ -89,11 +94,19 @@ void fragment() {
         NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump_world,0.0)).xyz);
     }
     float rain_soak=weather_wetness*mix(0.50,1.0,paint_tracks?verge:0.0);
-    ALBEDO=base*micro*shade*mix(vec3(1.0),vec3(0.55,0.62,0.65),rain_soak*0.82);
+    float snow_hold=clamp(normalize(up_normal).y,0.0,1.0);
+    float snow_distribution=clamp(0.58+coarse.r*0.48+middle.r*0.14,0.0,1.0);
+    float snow_mask=snow_cover*snow_hold*snow_distribution;
+    if (paint_tracks) {
+        snow_mask*=1.0-track*verge*0.70;
+    }
+    vec3 snowy=mix(vec3(0.70,0.76,0.81),vec3(0.94,0.96,0.97),fine.r);
+    vec3 soaked=base*micro*mix(vec3(1.0),vec3(0.55,0.62,0.65),rain_soak*0.82);
+    ALBEDO=mix(soaked,snowy,snow_mask)*shade;
     float shore_wet=0.0;
     if (paint_tracks) {
         shore_wet=(1.0-smoothstep(0.1,0.85,abs(ground.y-(1.312+ground.z*0.003))))*(1.0-smoothstep(9.0,13.0,abs(ground.x-river_x)));
     }
-    ROUGHNESS=mix(mix(0.94,0.66,shore_wet),0.40,rain_soak);
+    ROUGHNESS=mix(mix(mix(0.94,0.66,shore_wet),0.40,rain_soak),0.87,snow_mask);
     SPECULAR=mix(0.45,0.63,rain_soak);
 }

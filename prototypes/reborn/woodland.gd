@@ -7,6 +7,10 @@ var tree_origins := PackedVector3Array()
 var shrub_origins := PackedVector3Array()
 var outcrop_origins := PackedVector3Array()
 var foliage_atlas: ImageTexture
+var bare_atlas: ImageTexture
+var foliage_materials: Array[StandardMaterial3D] = []
+var applied_dryness := -1.0
+var applied_snow := -1.0
 var foliage_batches := 0
 var foliage_near_triangles := 0
 var foliage_far_triangles := 0
@@ -44,7 +48,7 @@ func ink_line(img: Image,a: Vector2,b: Vector2,tint: Color,width: int) -> void:
                 if x>=0 and y>=0 and x<img.get_width() and y<img.get_height():
                     img.set_pixel(x,y,tint)
 
-func make_foliage_atlas() -> ImageTexture:
+func make_foliage_atlas(bare: bool=false) -> ImageTexture:
     var img := Image.create(256,128,false,Image.FORMAT_RGBA8)
     img.fill(Color(0.19,0.31,0.10,0.0))
     var rng := RandomNumberGenerator.new()
@@ -58,13 +62,14 @@ func make_foliage_atlas() -> ImageTexture:
         var spread := (1.0-t)*42.0+5.0
         for sign_value in [-1.0,1.0]:
             var end := center+Vector2(rng.randf_range(12.0,28.0),sign_value*spread*rng.randf_range(0.68,1.04))
-            ink_line(img,center,end,Color(0.27,0.34,0.14),0)
+            ink_line(img,center,end,Color(0.33,0.24,0.16) if bare else Color(0.27,0.34,0.14),0)
             for k in range(9):
                 var q := center.lerp(end,float(k)/9.0)
                 var needle := Vector2(rng.randf_range(5.0,15.0),sign_value*rng.randf_range(3.0,10.0))
                 var tint := Color(0.17,0.29,0.095).lerp(Color(0.49,0.59,0.27),rng.randf())
-                ink_line(img,q,q+needle,tint,0)
-                ink_line(img,q,q+Vector2(needle.x*0.65,-needle.y*0.52),tint.darkened(0.12),0)
+                if not bare:
+                    ink_line(img,q,q+needle,tint,0)
+                    ink_line(img,q,q+Vector2(needle.x*0.65,-needle.y*0.52),tint.darkened(0.12),0)
     img.generate_mipmaps()
     return ImageTexture.create_from_image(img)
 
@@ -127,7 +132,18 @@ func tree_mesh(seed_value: int, far: bool=false) -> ArrayMesh:
     needles.alpha_scissor_threshold = 0.32
     needles.roughness = 1.0
     mesh.surface_set_material(1,needles)
+    foliage_materials.append(needles)
     return mesh
+
+func apply_season(dryness: float,snow: float) -> void:
+    if absf(applied_dryness-dryness)<0.001 and absf(applied_snow-snow)<0.001:
+        return
+    applied_dryness = dryness
+    applied_snow = snow
+    for material in foliage_materials:
+        # Larch-like deciduous conifers lose needles in winter.
+        material.albedo_texture = bare_atlas if snow>0.55 else foliage_atlas
+        material.albedo_color = Color.WHITE.lerp(Color(1.0,0.66,0.31),dryness*0.83) if snow<=0.55 else Color(0.82,0.81,0.79)
 
 func mesh_triangles(mesh: ArrayMesh) -> int:
     var total := 0
@@ -298,6 +314,7 @@ func populate(world: Node3D) -> void:
         stones.append(Transform3D(b,p+Vector3.UP*scale*0.12))
         outcrop_origins.append(p)
     foliage_atlas = make_foliage_atlas()
+    bare_atlas = make_foliage_atlas(true)
     trees_a.append_array(trees_b)
     place_tree_lod("Larch",trees_a)
     print("REBORN tree LOD: ",foliage_batches," batches, near=",foliage_near_instances,", far=",foliage_far_instances)

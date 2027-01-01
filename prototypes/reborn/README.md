@@ -1,4 +1,4 @@
-# NOMAD LIFE SIMULATOR — REBORN 1.3
+# NOMAD LIFE SIMULATOR — REBORN 1.4
 
 An independent Godot environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
@@ -43,3 +43,6 @@ Separate indirect sky light from direct solar energy, brighter twilight ambient 
 
 ## 1.3 dynamic weather
 Four presets (5 clear, 6 overcast, 7 rain, 8 fog) with gradual transitions independent of time of day; Y toggles an optional deterministic 90-second weather cycle. Rain is a camera-local, capped 640-instance shader-driven visual field, not physical precipitation. Cloud cover, fog, wind, water ripple normals, and gradual soil wetting/drying use the same weather state. No real weather data, storms, sound, physical mud or device FPS claim. Three new CI captures and weather regression checks; existing eight views retained. Draft only.
+
+## 1.4 seasonal world
+F1/F2/F3/F4 select spring/summer/autumn/winter; authored representative temperature, vegetation tint, gradual snow coverage, reduced grass height, winter flower hiding, winter larch twig atlas, visual river ice and temperature-dependent snow/rain in the same bounded precipitation batch. Road tracks retain partial exposed ground. Season interpolation is visual, not a calendar, temperature forecast, snow-depth or ice collision simulation. Summer remains default. Four additional screenshot captures and seasonal regression checks. No measured device FPS, APK or merge.

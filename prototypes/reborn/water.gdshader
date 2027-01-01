@@ -7,6 +7,7 @@ uniform float daylight=1.0;
 uniform float sun_strength=1.0;
 uniform float rain_amount=0.0;
 uniform float wind_strength=0.22;
+uniform float ice_cover=0.0;
 uniform vec3 reflection_tint=vec3(0.66,0.77,0.88);
 varying vec3 river_pos;
 varying float depth_m;
@@ -31,6 +32,9 @@ void fragment() {
     gz*=wind_wave;
     gx+=rain_amount*sin(x*14.0+z*7.0+TIME*9.0)*0.012;
     gz+=rain_amount*sin(z*13.0-x*6.0+TIME*10.0)*0.012;
+    float freeze=ice_cover*mix(0.82,1.0,1.0-smoothstep(0.15,1.0,depth_m));
+    gx*=1.0-freeze;
+    gz*=1.0-freeze;
     vec3 n=normalize(vec3(-gx,1.0,-gz-0.003));
     NORMAL=normalize((VIEW_MATRIX*vec4(n,0.0)).xyz);
     float absorption=exp(-max(depth_m,0.0)*2.3);
@@ -48,6 +52,10 @@ void fragment() {
     foam*=smoothstep(0.83,0.98,sin(across*3.7+z*1.6+TIME*1.35)*0.5+0.5)*0.16;
     ALBEDO=mix(mix(transmitted,sky_color,fresnel*0.88),vec3(0.72,0.77,0.71),foam);
     EMISSION=vec3(1.0,0.84,0.63)*glints*0.18*sun_strength + sky_color*fresnel*(0.025+0.075*(1.0-daylight));
-    ROUGHNESS=mix(mix(0.40,0.24,damp),0.46,rain_amount);
+    float ice_lines=pow(1.0-abs(sin(x*0.77+z*0.29+sin(z*0.40)*1.7)),18.0);
+    vec3 ice=mix(vec3(0.41,0.57,0.65),vec3(0.78,0.85,0.89),ice_lines*0.7+(1.0-damp)*0.23);
+    ALBEDO=mix(ALBEDO,ice,freeze);
+    EMISSION*=1.0-freeze*0.65;
+    ROUGHNESS=mix(mix(mix(0.40,0.24,damp),0.46,rain_amount),0.36,freeze);
     SPECULAR=0.52;
 }

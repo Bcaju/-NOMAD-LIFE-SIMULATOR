@@ -18,10 +18,7 @@ var terrain_mesh: ArrayMesh
 var grass_count := 0
 var rock_count := 0
 var photo_ready := false
-var dem_ready := false
-var dem_values := PackedFloat32Array()
-var dem_grid := 0
-var dem_floor := 0.0
+var horizon_noise := FastNoiseLite.new()
 var terrain_material: ShaderMaterial
 var backdrop_triangles := 0
 
@@ -32,6 +29,9 @@ func _ready() -> void:
     detail.seed = 631
     detail.frequency = 0.06
     detail.fractal_octaves = 2
+    horizon_noise.seed = 6128
+    horizon_noise.frequency = 0.0019
+    horizon_noise.fractal_octaves = 5
     load_source_data()
     build_light()
     build_terrain()
@@ -140,56 +140,42 @@ func load_source_data() -> void:
     for role in ["grass","road","rock"]:
         if photo_texture(role)==null:
             photo_ready = false
-    var raw = JSON.parse_string(FileAccess.get_file_as_string("res://generated/dem.json"))
-    if raw is Dictionary:
-        var grid := int(raw.get("grid",0))
-        var vals = raw.get("values_m",[])
-        if grid==129 and vals is Array and vals.size()==grid*grid and float(raw.get("half_m",0))==2400.0:
-            dem_values = PackedFloat32Array(vals)
-            dem_grid = grid
-            dem_floor = dem_values[0]
-            for v in dem_values:
-                dem_floor = minf(dem_floor,v)
-            dem_ready = true
-    print("REBORN data: photo=",photo_ready," dem=",dem_ready)
+    print("REBORN data: photo=",photo_ready)
 
-func dem_height(x: float,z: float) -> float:
-    var fx := clampf((x/2400.0+1.0)*0.5*float(dem_grid-1),0.0,float(dem_grid-1))
-    var fz := clampf((z/2400.0+1.0)*0.5*float(dem_grid-1),0.0,float(dem_grid-1))
-    var ix := mini(int(fx),dem_grid-2)
-    var iz := mini(int(fz),dem_grid-2)
-    var a := lerpf(dem_values[iz*dem_grid+ix],dem_values[iz*dem_grid+ix+1],fx-ix)
-    var b := lerpf(dem_values[(iz+1)*dem_grid+ix],dem_values[(iz+1)*dem_grid+ix+1],fx-ix)
-    return lerpf(a,b,fz-iz)-dem_floor+8.0
+func horizon_height(x: float,z: float) -> float:
+    # Authored fictional ridges: no geographic coordinates or elevation downloads.
+    var broad := horizon_noise.get_noise_2d(x,z)
+    var spur := sin(x*0.0025+z*0.0031)*cos(z*0.004-x*0.0017)
+    var ridges := 1.0-absf(horizon_noise.get_noise_2d(x+891.0,z-731.0))
+    var pass_floor := 30.0+38.0*(0.5+0.5*broad)
+    var range_weight := smoothstep(90.0,700.0,absf(x+170.0*sin(z*0.0018)))
+    return pass_floor+range_weight*(110.0+135.0*broad+75.0*spur+120.0*ridges*ridges)
 
 func build_backdrop() -> void:
-    # 4 strips extending the existing scene to a 4.8 km square.
-    # Inner edge blends to the authored valley; far terrain samples actual DEM.
-    if not dem_ready:
-        return
+    # Four connected strips extend the fictional world without external elevation data.
     var s := SurfaceTool.new()
     s.begin(Mesh.PRIMITIVE_TRIANGLES)
     var edges := [Vector2(-HALF_X,-HALF_Z),Vector2(HALF_X,-HALF_Z),Vector2(HALF_X,HALF_Z),Vector2(-HALF_X,HALF_Z)]
     var outer := [Vector2(-2400,-2400),Vector2(2400,-2400),Vector2(2400,2400),Vector2(-2400,2400)]
-    const STEPS := 64
-    const RINGS := 32
+    const RINGS := 16
+    var base := 0
     for side in range(4):
+        var steps := NX if side%2==0 else NZ
         var nxt := (side+1)%4
-        var base := side*(STEPS+1)*(RINGS+1)
         for row in range(RINGS+1):
             var t := float(row)/RINGS
-            for col in range(STEPS+1):
-                var u := float(col)/STEPS
+            for col in range(steps+1):
+                var u := float(col)/steps
                 var inner: Vector2 = edges[side].lerp(edges[nxt],u)
                 var far: Vector2 = outer[side].lerp(outer[nxt],u)
                 var pos := inner.lerp(far,t)
-                var h := lerpf(height_at(inner.x,inner.y),dem_height(pos.x,pos.y),smoothstep(0.0,0.22,t))
+                var h := lerpf(height_at(inner.x,inner.y),horizon_height(pos.x,pos.y),smoothstep(0.0,0.22,t))
                 s.add_vertex(Vector3(pos.x,h,pos.y))
         for row in range(RINGS):
-            for col in range(STEPS):
-                var a := base+row*(STEPS+1)+col
+            for col in range(steps):
+                var a := base+row*(steps+1)+col
                 var b := a+1
-                var c := a+STEPS+1
+                var c := a+steps+1
                 var d := c+1
                 s.add_index(a)
                 s.add_index(c)
@@ -197,16 +183,17 @@ func build_backdrop() -> void:
                 s.add_index(b)
                 s.add_index(c)
                 s.add_index(d)
+        base += (steps+1)*(RINGS+1)
     s.generate_normals()
     var node := MeshInstance3D.new()
-    node.name = "DEMBackdrop"
+    node.name = "MountainBackdrop"
     node.mesh = s.commit()
     # Separate material: no authored road or river painted on distant mountains.
     var material := terrain_material.duplicate() as ShaderMaterial
     material.set_shader_parameter("paint_tracks",false)
     node.material_override = material
     node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    backdrop_triangles = 4*STEPS*RINGS*2
+    backdrop_triangles = 4*(NX+NZ)*RINGS
     add_child(node)
 
 func build_river() -> void:
@@ -372,7 +359,7 @@ func build_camera() -> void:
     var label := Label.new()
     label.position = Vector2(12,12)
     label.text = "REBORN 0.3  |  Valley study\nWASD: move   Arrows / RMB: look   Space: view height"
-    label.text += "\nMaterials: Poly Haven CC0 | Elevation: Mapzen Terrain Tiles" if photo_ready and dem_ready else "\nProcedural fallback"
+    label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))
     label.add_theme_constant_override("shadow_offset_x",2)

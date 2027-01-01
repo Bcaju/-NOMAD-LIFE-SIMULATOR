@@ -45,6 +45,18 @@ func run() -> void:
             if DisplayServer.get_name()!="headless":
                 check(multi.get_instance_transform(i).origin.distance_to(p)<0.001,"Rendered grass placement")
     check(is_instance_valid(world.camera),"Camera missing")
+    check(is_instance_valid(world.woodland),"Woodland missing")
+    if is_instance_valid(world.woodland):
+        check(world.woodland.tree_origins.size()>=100 and world.woodland.tree_origins.size()<=260,"Tree budget")
+        check(world.woodland.shrub_origins.size()>=100 and world.woodland.shrub_origins.size()<=420,"Shrub budget")
+        check(world.woodland.outcrop_origins.size()>=40 and world.woodland.outcrop_origins.size()<=110,"Outcrop budget")
+        for p in world.woodland.tree_origins:
+            check(absf(p.y-world.surface_height(p.x,p.z))<0.001,"Tree grounding")
+            check(absf(p.x-world.road_x(p.z))>=16.0,"Trees keep road clear")
+            check(absf(p.x-world.river_x(p.z))>=16.0,"Trees keep river clear")
+        for p in world.woodland.shrub_origins:
+            check(absf(p.y-world.surface_height(p.x,p.z))<0.001,"Shrub grounding")
+            check(absf(p.x-world.road_x(p.z))>=4.0,"Shrubs keep road clear")
     check(world.backdrop_triangles==4*(world.NX+world.NZ)*16,"Backdrop geometry budget")
     check(world.has_node("MountainBackdrop"),"Backdrop not built")
     if world.has_node("MountainBackdrop"):
@@ -82,5 +94,14 @@ func run() -> void:
             await RenderingServer.frame_post_draw
             var river_image := root.get_texture().get_image()
             check(river_image.save_png("user://reborn-river.png")==OK,"River bank screenshot save")
+            world.height_offset = 2.8
+            world.yaw = 0.7
+            world.pitch = -0.03
+            world.camera.position = Vector3(-85.0,world.surface_height(-85.0,5.0)+2.8,5.0)
+            for i in range(12):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            var grove_image := root.get_texture().get_image()
+            check(grove_image.save_png("user://reborn-forest.png")==OK,"Woodland screenshot save")
     print("REBORN checks: ", "PASS" if failures==0 else "FAIL")
     quit(0 if failures==0 else 1)

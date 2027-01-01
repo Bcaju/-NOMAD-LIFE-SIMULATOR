@@ -10,6 +10,9 @@ var foliage_atlas: ImageTexture
 var foliage_batches := 0
 var foliage_near_triangles := 0
 var foliage_far_triangles := 0
+var foliage_near_instances := 0
+var foliage_far_instances := 0
+const TREE_CELL := 64.0
 
 func triangle(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,tint: Color) -> void:
     # Godot front faces have clockwise winding. Materials are double-sided.
@@ -132,25 +135,40 @@ func mesh_triangles(mesh: ArrayMesh) -> int:
         total += mesh.surface_get_array_len(i)/3
     return total
 
-func place_tree_lod(label: String,transforms: Array[Transform3D],seed_value: int) -> void:
-    var near_mesh := tree_mesh(seed_value,false)
-    var far_mesh := tree_mesh(seed_value,true)
-    foliage_near_triangles = maxi(foliage_near_triangles,mesh_triangles(near_mesh))
-    foliage_far_triangles = maxi(foliage_far_triangles,mesh_triangles(far_mesh))
+func place_tree_lod(label: String,transforms: Array[Transform3D]) -> void:
+    # Share cells between model variants instead of submitting two batches per variant.
+    # Each cell selects a deterministic silhouette, while individual scale and yaw vary.
+    var near_meshes: Array[ArrayMesh] = [tree_mesh(23,false),tree_mesh(71,false)]
+    var far_meshes: Array[ArrayMesh] = [tree_mesh(23,true),tree_mesh(71,true)]
+    for model in near_meshes:
+        foliage_near_triangles = maxi(foliage_near_triangles,mesh_triangles(model))
+    for model in far_meshes:
+        foliage_far_triangles = maxi(foliage_far_triangles,mesh_triangles(model))
     var cells: Dictionary = {}
     for tr in transforms:
-        var key := Vector2i(int(floor(tr.origin.x/48.0)),int(floor(tr.origin.z/48.0)))
+        var key := Vector2i(int(floor(tr.origin.x/TREE_CELL)),int(floor(tr.origin.z/TREE_CELL)))
         if not cells.has(key):
             cells[key] = []
         cells[key].append(tr)
     for key in cells:
-        var center := Vector3((float(key.x)+0.5)*48.0,0,(float(key.y)+0.5)*48.0)
+        var center := Vector3((float(key.x)+0.5)*TREE_CELL,0,(float(key.y)+0.5)*TREE_CELL)
+        var variant := posmod(key.x+key.y,2)
+        # Identical AABB for near/far prevents different visibility-range centres.
+        var shared_bounds := AABB()
+        var first := true
+        for item in cells[key]:
+            var transform: Transform3D = item
+            transform.origin -= center
+            var local_bounds := transform * near_meshes[variant].get_aabb().merge(far_meshes[variant].get_aabb())
+            shared_bounds = local_bounds if first else shared_bounds.merge(local_bounds)
+            first = false
         for lod in range(2):
             var multi := MultiMesh.new()
             multi.transform_format = MultiMesh.TRANSFORM_3D
-            multi.mesh = near_mesh if lod==0 else far_mesh
+            multi.mesh = near_meshes[variant] if lod==0 else far_meshes[variant]
             var batch: Array = cells[key]
             multi.instance_count = batch.size()
+            multi.custom_aabb = shared_bounds
             for i in range(batch.size()):
                 var tr: Transform3D = batch[i]
                 tr.origin -= center
@@ -162,8 +180,10 @@ func place_tree_lod(label: String,transforms: Array[Transform3D],seed_value: int
             node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             if lod==0:
                 node.visibility_range_end = 110.0
+                foliage_near_instances += batch.size()
             else:
                 node.visibility_range_begin = 110.0
+                foliage_far_instances += batch.size()
             add_child(node)
             foliage_batches += 1
 
@@ -278,8 +298,9 @@ func populate(world: Node3D) -> void:
         stones.append(Transform3D(b,p+Vector3.UP*scale*0.12))
         outcrop_origins.append(p)
     foliage_atlas = make_foliage_atlas()
-    place_tree_lod("LarchA",trees_a,23)
-    place_tree_lod("LarchB",trees_b,71)
+    trees_a.append_array(trees_b)
+    place_tree_lod("Larch",trees_a)
+    print("REBORN tree LOD: ",foliage_batches," batches, near=",foliage_near_instances,", far=",foliage_far_instances)
     place_batch("RiverShrubs",shrub_mesh(),bushes)
     place_batch("SlopeOutcrops",rock,stones)
     print("REBORN woodland: ",tree_origins.size()," trees, ",shrub_origins.size()," shrubs, ",outcrop_origins.size()," outcrops")

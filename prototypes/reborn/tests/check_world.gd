@@ -141,6 +141,8 @@ func run() -> void:
         check(world.woodland.tree_origins.size()>=100 and world.woodland.tree_origins.size()<=260,"Tree budget")
         check(is_instance_valid(world.woodland.foliage_atlas),"Foliage atlas")
         check(world.woodland.foliage_batches>2 and world.woodland.foliage_batches<=100,"Tree LOD batch budget")
+        check(world.woodland.foliage_near_instances==world.woodland.tree_origins.size(),"Near LOD keeps every tree")
+        check(world.woodland.foliage_far_instances==world.woodland.tree_origins.size(),"Far LOD keeps every tree")
         check(world.woodland.foliage_near_triangles>world.woodland.foliage_far_triangles,"Far tree has fewer triangles")
         check(world.woodland.foliage_near_triangles<=500,"Near tree geometry budget")
         check(world.woodland.foliage_far_triangles<=130,"Far tree geometry budget")

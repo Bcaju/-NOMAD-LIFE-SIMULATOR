@@ -1,4 +1,4 @@
-# NOMAD LIFE SIMULATOR — REBORN 1.0
+# NOMAD LIFE SIMULATOR — REBORN 1.1
 
 An independent Godot environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
@@ -34,3 +34,6 @@ A 512 by 16 subdivided river mesh with exact rendered-bed depth samples, animate
 
 ## 1.0 world foundation
 A fictional 24-hour clock (one in-game hour per real minute), dawn/day/sunset/night presets (1/2/3/4), T pause, unified solar direction and sky, ambient light, fog and water glints, stylised clouds, stars and moon. Contact shading is direction-independent. No geographic or astronomical accuracy claim. CI adds dawn/sunset/night captures, clock and lighting regression checks, and a 16-frame software-render wall-time sample (not Chromebook/phone FPS). This remains a visual foundation, not a release-ready game; no vehicle, APK or merge. Use -- --freeze-clock for comparisons.
+
+## 1.1 vegetation refinement
+Original 256x128 alpha-cutout needle-spray texture, layered branch cards with separate trunk geometry, 48m tree batches with near/far meshes at 110m; up to 18000 grass attempts in 24m batches, hidden beyond 85m. Tests validate geometry budgets, grounding, batching and renderer readback. Eight existing views and software CI timing remain. These are procedural approximations, not scanned botanical models. Device FPS and visual improvement require verification. Draft only, no merge.

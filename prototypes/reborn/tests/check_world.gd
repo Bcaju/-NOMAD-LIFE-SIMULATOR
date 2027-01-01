@@ -50,7 +50,7 @@ func run() -> void:
             var a: int = row*(world.RIVER_COLS+1)
             var b: int = (row+1)*(world.RIVER_COLS+1)
             check(water_vertices[b].y>water_vertices[a].y,"Consistent downhill river grade")
-    check(world.grass_count>1000 and world.grass_count<=9600,"Grass budget")
+    check(world.grass_count>1000 and world.grass_count<=world.MAX_GRASS,"Grass budget")
     check(world.rock_count>100 and world.rock_count<=320,"Rock budget")
     check(world.grass_max_height<=0.36,"Steppe grass height")
     check(world.terrain_heights.size()==(world.NX+1)*(world.NZ+1),"Cached terrain heights")
@@ -71,17 +71,24 @@ func run() -> void:
         for i in [0,world.NX,world.NX+1,vertices.size()/2,vertices.size()-1]:
             var p := vertices[int(i)]
             check(absf(world.surface_height(p.x,p.z)-p.y)<0.001,"Surface interpolation vertex")
-    if world.has_node("MeadowGrass"):
-        var multi: MultiMesh = world.get_node("MeadowGrass").multimesh
-        check(world.grass_origins.size()==multi.instance_count,"Grass instance origin count")
-        # Dummy headless renderer does not preserve GPU MultiMesh readback.
-        # Validate the actual placement inputs in both modes; verify GPU data on display.
+    check(world.has_node("MeadowGrass"),"Grass group")
+    check(world.grass_origins.size()==world.grass_count,"Grass origin count")
+    check(world.grass_batches.size()>1 and world.grass_batches.size()<=200,"Grass batch budget")
+    var total_grass := 0
+    for batch_index in range(world.grass_batches.size()):
+        var node: MultiMeshInstance3D = world.grass_batches[batch_index]
+        var multi: MultiMesh = node.multimesh
+        var origins: PackedVector3Array = world.grass_batch_origins[batch_index]
+        check(origins.size()==multi.instance_count,"Grass batch origin count")
+        check(node.visibility_range_end==85.0,"Grass culling distance")
+        total_grass += multi.instance_count
         for i in range(0,multi.instance_count,31):
-            var p: Vector3 = world.grass_origins[i]
+            var p := origins[i]
             check(absf(world.surface_height(p.x,p.z)-p.y)<0.03,"Grounded grass")
             check(absf(p.x-world.road_x(p.z))>=2.24,"Clear wheel tracks")
             if DisplayServer.get_name()!="headless":
-                check(multi.get_instance_transform(i).origin.distance_to(p)<0.001,"Rendered grass placement")
+                check((multi.get_instance_transform(i).origin+node.position).distance_to(p)<0.001,"Rendered grass placement")
+    check(total_grass==world.grass_count,"Grass batches cover all instances")
     check(is_instance_valid(world.camera),"Camera missing")
     check(is_instance_valid(world.wild_meadow),"Wild meadow missing")
     if is_instance_valid(world.wild_meadow):
@@ -132,6 +139,13 @@ func run() -> void:
     check(is_instance_valid(world.woodland),"Woodland missing")
     if is_instance_valid(world.woodland):
         check(world.woodland.tree_origins.size()>=100 and world.woodland.tree_origins.size()<=260,"Tree budget")
+        check(is_instance_valid(world.woodland.foliage_atlas),"Foliage atlas")
+        check(world.woodland.foliage_batches>2 and world.woodland.foliage_batches<=100,"Tree LOD batch budget")
+        check(world.woodland.foliage_near_instances==world.woodland.tree_origins.size(),"Near LOD keeps every tree")
+        check(world.woodland.foliage_far_instances==world.woodland.tree_origins.size(),"Far LOD keeps every tree")
+        check(world.woodland.foliage_near_triangles>world.woodland.foliage_far_triangles,"Far tree has fewer triangles")
+        check(world.woodland.foliage_near_triangles<=500,"Near tree geometry budget")
+        check(world.woodland.foliage_far_triangles<=130,"Far tree geometry budget")
         check(world.woodland.shrub_origins.size()>=100 and world.woodland.shrub_origins.size()<=420,"Shrub budget")
         check(world.woodland.outcrop_origins.size()>=40 and world.woodland.outcrop_origins.size()<=110,"Outcrop budget")
         for p in world.woodland.tree_origins:

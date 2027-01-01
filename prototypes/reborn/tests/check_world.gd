@@ -105,6 +105,30 @@ func run() -> void:
                     min_shade = minf(min_shade,shadow_map.get_pixel(x,y).r)
             check(min_shade>=0.56 and min_shade<0.94,"Contact shade contrast")
     check(is_instance_valid(world.sun_light),"Sun missing")
+    world.clock_running = false
+    world.set_world_hour(6.25)
+    check(world.solar_direction.x>0.0,"Sunrise east")
+    var dawn_energy: float = world.sun_light.light_energy
+    world.set_world_hour(12.75)
+    var day_energy: float = world.sun_light.light_energy
+    check(day_energy>dawn_energy and day_energy>1.0,"Daylight energy")
+    check(absf(world.solar_direction.length()-1.0)<0.001,"Solar direction unit length")
+    check(world.sun_light.global_transform.basis.z.normalized().dot(world.solar_direction)>0.999,"Sun and sky direction agree")
+    world.set_world_hour(17.75)
+    check(world.solar_direction.x<0.0,"Sunset west")
+    world.set_world_hour(24.0)
+    check(absf(world.world_hour)<0.001,"Clock wraps midnight")
+    check(world.sun_light.light_energy<0.01 and world.daylight<0.01,"Night light energy")
+    world.set_world_hour(-1.0)
+    check(absf(world.world_hour-23.0)<0.001,"Negative hour wraps")
+    world.set_world_hour(12.0)
+    world.clock_running = true
+    world.advance_clock(0.5)
+    check(absf(world.world_hour-(12.0+0.5/60.0))<0.001,"Clock advances")
+    world.clock_running = false
+    world.advance_clock(1.0)
+    check(absf(world.world_hour-(12.0+0.5/60.0))<0.001,"Clock pauses")
+    world.set_world_hour(12.75)
     check(is_instance_valid(world.woodland),"Woodland missing")
     if is_instance_valid(world.woodland):
         check(world.woodland.tree_origins.size()>=100 and world.woodland.tree_origins.size()<=260,"Tree budget")
@@ -175,5 +199,28 @@ func run() -> void:
             await RenderingServer.frame_post_draw
             var close_image := root.get_texture().get_image()
             check(close_image.save_png("user://reborn-water-close.png")==OK,"Close water screenshot save")
+            world.height_offset = 5.5
+            var view_z := 95.0
+            var view_x: float = world.road_x(view_z)-1.0
+            world.camera.position = Vector3(view_x,world.surface_height(view_x,view_z)+5.5,view_z)
+            for mode in [[6.25,-1.15,"dawn"],[17.75,1.15,"sunset"],[0.0,0.36,"night"]]:
+                world.set_world_hour(float(mode[0]))
+                world.yaw = float(mode[1])
+                world.pitch = -0.025
+                for frame in range(12):
+                    await process_frame
+                await RenderingServer.frame_post_draw
+                var picture := root.get_texture().get_image()
+                check(picture.save_png("user://reborn-"+str(mode[2])+".png")==OK,"Time of day capture")
+            world.set_world_hour(12.75)
+            world.yaw = 0.36
+            world.pitch = -0.065
+            # Wall time includes render, readback, and scheduling; not device gameplay FPS.
+            var start_us := Time.get_ticks_usec()
+            for frame in range(16):
+                await process_frame
+                await RenderingServer.frame_post_draw
+            var mean_ms := float(Time.get_ticks_usec()-start_us)/16000.0
+            print("REBORN software CI render sample: ",mean_ms," ms/frame (16 frames; not device FPS)")
     print("REBORN checks: ", "PASS" if failures==0 else "FAIL")
     quit(0 if failures==0 else 1)

@@ -5,6 +5,7 @@ const RAIN_SHADER = preload("res://rain.gdshader")
 var drops: MultiMeshInstance3D
 var rain_material: ShaderMaterial
 var active_amount := 0.0
+var active_snow := 0.0
 
 func build() -> void:
     var s := SurfaceTool.new()
@@ -37,8 +38,10 @@ func build() -> void:
     add_child(drops)
     set_conditions(0.0,0.22)
 
-func set_conditions(amount: float,wind: float) -> void:
+func set_conditions(amount: float,wind: float,snow: float=0.0) -> void:
     active_amount = clampf(amount,0.0,1.0)
+    active_snow = clampf(snow,0.0,1.0)
+    rain_material.set_shader_parameter("snow_fraction",active_snow)
     rain_material.set_shader_parameter("rain_amount",active_amount)
     rain_material.set_shader_parameter("wind_strength",wind)
     drops.visible = active_amount>0.01

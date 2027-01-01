@@ -31,6 +31,9 @@ var woodland: Node3D
 var contact_shadow_texture: ImageTexture
 var sun_light: DirectionalLight3D
 var scene_environment: Environment
+var erosion_noise := FastNoiseLite.new()
+var erosion_moved := 0.0
+var erosion_peak_delta := 0.0
 
 func _ready() -> void:
     hills.seed = 1908
@@ -39,6 +42,9 @@ func _ready() -> void:
     detail.seed = 631
     detail.frequency = 0.06
     detail.fractal_octaves = 2
+    erosion_noise.seed = 5279
+    erosion_noise.frequency = 0.014
+    erosion_noise.fractal_octaves = 4
     horizon_noise.seed = 6128
     horizon_noise.frequency = 0.0019
     horizon_noise.fractal_octaves = 5
@@ -77,11 +83,18 @@ func height_at(x: float, z: float) -> float:
         ridge = 67.0+39.0*sin(z*0.0052-0.9)+23.0*sin(z*0.013+0.6)
     ridge += 39.0*hills.get_noise_2d(x*0.85,z*0.85)
     var spur := sin(z*0.023+x*0.012)*sin(z*0.009-x*0.013)*12.0
+    # Domain-warped drainage-like cuts interrupt the symmetrical hill profile.
+    var warp := 19.0*hills.get_noise_2d(x+274.0,z-318.0)
+    var channel := pow(1.0-clampf(absf(erosion_noise.get_noise_2d(x+warp,z-warp)),0.0,1.0),5.0)
+    var cut := channel*side*13.0
+    var shoulder := erosion_noise.get_noise_2d(x-88.0,z+134.0)*side*6.0
     var meadow := water_y(z)+3.8+3.4*hills.get_noise_2d(x,z)+detail.get_noise_2d(x,z)*0.5
-    var ground := meadow + side*maxf(12.0,ridge+spur+detail.get_noise_2d(x,z)*6.0)
+    var ground := meadow + side*maxf(12.0,ridge+spur+detail.get_noise_2d(x,z)*6.0)+shoulder-cut
     var rd := absf(x-road_x(z))
     var road_level := water_y(z)+4.1+4.5*hills.get_noise_2d(road_x(z),z)
-    ground = lerpf(road_level,ground,smoothstep(2.5,13.0,rd))
+    # Road crown and gently lowered shoulders; no exaggerated wheel trenches at this mesh resolution.
+    var crown := 0.12*(1.0-smoothstep(0.0,2.6,rd))
+    ground = lerpf(road_level+crown,ground,smoothstep(2.5,13.0,rd))
     return lerpf(water_y(z)-1.3,ground,smoothstep(4.0,12.0,dist))
 
 # Interpolate the exact triangles of the rendered mesh, not the analytic height.
@@ -120,6 +133,56 @@ func grain_texture() -> ImageTexture:
     image.generate_mipmaps()
     return ImageTexture.create_from_image(image)
 
+# Bounded thermal slope relaxation on fictional terrain. Preserve road/river corridors
+# and boundary samples so the backdrop remains connected. Not hydraulic simulation.
+func erosion_allowed(ix: int,iz: int) -> bool:
+    if ix<3 or iz<3 or ix>NX-3 or iz>NZ-3:
+        return false
+    var x := lerpf(-HALF_X,HALF_X,float(ix)/NX)
+    var z := lerpf(-HALF_Z,HALF_Z,float(iz)/NZ)
+    return absf(x-road_x(z))>19.0 and absf(x-river_x(z))>18.0
+
+func relax_terrain() -> void:
+    var stride := NX+1
+    var count := terrain_heights.size()
+    var original := terrain_heights.duplicate()
+    var eligible := PackedByteArray()
+    eligible.resize(count)
+    for iz in range(3,NZ-2):
+        for ix in range(3,NX-2):
+            if erosion_allowed(ix,iz):
+                eligible[iz*stride+ix]=1
+    var dx := 2.0*HALF_X/NX
+    var dz := 2.0*HALF_Z/NZ
+    erosion_moved = 0.0
+    for pass_index in range(5):
+        var delta := PackedFloat32Array()
+        delta.resize(count)
+        # Pairwise conservative transfer along two grid axes. No boundary leaks.
+        for iz in range(3,NZ-2):
+            for ix in range(3,NX-2):
+                var a := iz*stride+ix
+                if eligible[a]==0:
+                    continue
+                for axis in range(2):
+                    var b := a+(1 if axis==0 else stride)
+                    if eligible[b]==0:
+                        continue
+                    var threshold := (dx if axis==0 else dz)*0.43
+                    var diff := terrain_heights[a]-terrain_heights[b]
+                    var transfer := minf(maxf(absf(diff)-threshold,0.0)*0.14,0.23)
+                    if diff<0.0:
+                        transfer = -transfer
+                    delta[a] -= transfer
+                    delta[b] += transfer
+                    erosion_moved += absf(transfer)
+        for i in range(count):
+            terrain_heights[i] += delta[i]
+    erosion_peak_delta=0.0
+    for i in range(count):
+        erosion_peak_delta=maxf(erosion_peak_delta,absf(terrain_heights[i]-original[i]))
+    print("REBORN slope relaxation: moved=",erosion_moved," peak delta=",erosion_peak_delta)
+
 func build_terrain() -> void:
     var s := SurfaceTool.new()
     s.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -130,7 +193,12 @@ func build_terrain() -> void:
             var x := lerpf(-HALF_X,HALF_X,float(ix)/NX)
             var h := height_at(x,z)
             terrain_heights.append(h)
-            s.add_vertex(Vector3(x,h,z))
+    relax_terrain()
+    for iz in range(NZ+1):
+        var z := lerpf(-HALF_Z,HALF_Z,float(iz)/NZ)
+        for ix in range(NX+1):
+            var x := lerpf(-HALF_X,HALF_X,float(ix)/NX)
+            s.add_vertex(Vector3(x,terrain_heights[iz*(NX+1)+ix],z))
     for iz in range(NZ):
         for ix in range(NX):
             var a := iz*(NX+1)+ix
@@ -440,7 +508,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 0.6  |  Valley study\nWASD: move   Arrows / RMB: look   Space: view height"
+    label.text = "REBORN 0.7  |  Terrain study\nWASD: move   Arrows / RMB: look   Space: view height"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))

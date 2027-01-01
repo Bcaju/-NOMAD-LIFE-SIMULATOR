@@ -46,12 +46,15 @@ jobs:
           find /tmp/reborn-data -name reborn-ground.png -exec cp {} /tmp/reborn-ground.png \;
           test -s /tmp/reborn-preview.png
           test -s /tmp/reborn-ground.png
+          find /tmp/reborn-data -name reborn-river.png -exec cp {} /tmp/reborn-river.png \;
+          test -s /tmp/reborn-river.png
       - uses: actions/upload-artifact@v4
         with:
           name: REBORN-actual-preview
           path: |
             /tmp/reborn-preview.png
             /tmp/reborn-ground.png
+            /tmp/reborn-river.png
             /tmp/reborn-tests.log
             /tmp/reborn-render.log
           if-no-files-found: error

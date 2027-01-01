@@ -1,4 +1,4 @@
-# NOMAD LIFE SIMULATOR — REBORN 0.5
+# NOMAD LIFE SIMULATOR — REBORN 0.6
 
 An independent Godot environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
@@ -19,3 +19,6 @@ Five narrow blades per grass clump, wind vertex shader, exact mesh-surface place
 
 ## 0.5 woodland pass
 Seeded fictional groves, sparse river shrubs and slope outcrops. Two shared original larch-like meshes (not scanned trees), max 260 trees/420 shrubs/110 outcrops, shared MultiMesh batches. Triplanar rock photo sampling reduces cliff stretching. Water uses a sky-tinted Fresnel approximation, not real scene reflections. Added forest camera capture and placement/budget checks. No device FPS claims or APK yet. Still only environment development.
+
+## 0.6 lighting pass
+A single 512x512 R8 static contact shadow map for vegetation and large rock bases, with local directional shadow stamps. This is a baked visual approximation, not full global illumination. Near-only procedural micro-normal perturbation on terrain and soft solar sky glow. Real-time shadows remain opt-in. No new map size, gameplay or device performance claims. Existing four screenshot views retained for comparison.

@@ -1,4 +1,4 @@
-# NOMAD LIFE SIMULATOR — REBORN 0.7
+# NOMAD LIFE SIMULATOR — REBORN 0.8
 
 An independent Godot environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
@@ -25,3 +25,6 @@ A single 512x512 R8 static contact shadow map for vegetation and large rock base
 
 ## 0.7 terrain pass
 Fictional domain-warped drainage-like channels, bounded five-pass thermal slope relaxation, protected road/river and boundary samples, gently crowned road, perpendicular track-distance mapping, varied track spacing, damp bank shading and elevation-dependent vegetation. Tests check conservation, displacement bounds, unchanged protected samples and all previous placement checks. Same terrain triangle count and four camera captures; no real geographic data or device FPS measurements. Thermal relaxation is not hydraulic erosion simulation.
+
+## 0.8 meadow vegetation pass
+Moisture-dependent grass height, dry/green tint variation, original small pale and violet flower meshes in seeded clusters, seed heads, more irregular larch branch sprays and width variation. Up to 520 flowers and 680 seed heads in three shared MultiMesh batches. Not scanned vegetation or a botanical species inventory. Existing camera captures and tests retained, plus grounding, clearance and instance-budget checks. No FPS claims, vehicle, APK or merge.

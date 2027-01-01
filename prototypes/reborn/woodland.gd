@@ -6,6 +6,10 @@ const MAX_OUTCROPS := 110
 var tree_origins := PackedVector3Array()
 var shrub_origins := PackedVector3Array()
 var outcrop_origins := PackedVector3Array()
+var foliage_atlas: ImageTexture
+var foliage_batches := 0
+var foliage_near_triangles := 0
+var foliage_far_triangles := 0
 
 func triangle(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,tint: Color) -> void:
     # Godot front faces have clockwise winding. Materials are double-sided.
@@ -25,52 +29,143 @@ func tapered_section(s: SurfaceTool, center: Vector3, height: float, bottom: flo
         triangle(s,p,q,r,color)
         triangle(s,q,t,r,color)
 
-func tree_mesh(seed_value: int) -> ArrayMesh:
+# Draw a small original needle-spray atlas, with transparent gaps rather than solid pyramids.
+func ink_line(img: Image,a: Vector2,b: Vector2,tint: Color,width: int) -> void:
+    var steps := maxi(1,int(ceil(a.distance_to(b))))
+    for i in range(steps+1):
+        var p := a.lerp(b,float(i)/steps)
+        for dy in range(-width,width+1):
+            for dx in range(-width,width+1):
+                var x := int(round(p.x))+dx
+                var y := int(round(p.y))+dy
+                if x>=0 and y>=0 and x<img.get_width() and y<img.get_height():
+                    img.set_pixel(x,y,tint)
+
+func make_foliage_atlas() -> ImageTexture:
+    var img := Image.create(256,128,false,Image.FORMAT_RGBA8)
+    img.fill(Color(0.19,0.31,0.10,0.0))
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 91762
+    var root := Vector2(8,64)
+    var tip := Vector2(245,61)
+    ink_line(img,root,tip,Color(0.31,0.25,0.13),1)
+    for i in range(23):
+        var t := 0.08+0.88*float(i)/22.0
+        var center := root.lerp(tip,t)
+        var spread := (1.0-t)*42.0+5.0
+        for sign_value in [-1.0,1.0]:
+            var end := center+Vector2(rng.randf_range(12.0,28.0),sign_value*spread*rng.randf_range(0.68,1.04))
+            ink_line(img,center,end,Color(0.27,0.34,0.14),0)
+            for k in range(9):
+                var q := center.lerp(end,float(k)/9.0)
+                var needle := Vector2(rng.randf_range(5.0,15.0),sign_value*rng.randf_range(3.0,10.0))
+                var tint := Color(0.17,0.29,0.095).lerp(Color(0.49,0.59,0.27),rng.randf())
+                ink_line(img,q,q+needle,tint,0)
+                ink_line(img,q,q+Vector2(needle.x*0.65,-needle.y*0.52),tint.darkened(0.12),0)
+    img.generate_mipmaps()
+    return ImageTexture.create_from_image(img)
+
+func spray_card(s: SurfaceTool,root: Vector3,tip: Vector3,side: Vector3,width: float,tint: Color) -> void:
+    var a := root-side*width*0.50
+    var b := root+side*width*0.50
+    var c := tip-side*width*0.16
+    var d := tip+side*width*0.16
+    var points := [a,b,c,b,d,c]
+    var uvs := [Vector2(0,0),Vector2(0,1),Vector2(1,0),Vector2(0,1),Vector2(1,1),Vector2(1,0)]
+    for i in range(6):
+        s.set_uv(uvs[i])
+        s.set_color(tint)
+        s.set_normal(Vector3.UP)
+        s.add_vertex(points[i])
+
+func tree_mesh(seed_value: int, far: bool=false) -> ArrayMesh:
     var rng := RandomNumberGenerator.new()
     rng.seed = seed_value
-    var s := SurfaceTool.new()
-    s.begin(Mesh.PRIMITIVE_TRIANGLES)
-    # Eight metre larch-like silhouettes, narrow trunk and staggered irregular branch whorls.
-    tapered_section(s,Vector3.ZERO,6.8,0.19,0.045,7,Color(0.29,0.22,0.14),0.2)
-    for layer in range(8):
-        var y := 1.3+float(layer)*0.77
-        var radius := 1.65*(1.0-float(layer)/9.0)
-        var branch_count := 7 if layer<4 else 5
-        for k in range(branch_count):
-            var angle := TAU*float(k)/branch_count+float(layer)*1.13+rng.randf_range(-0.27,0.27)
+    var trunk := SurfaceTool.new()
+    trunk.begin(Mesh.PRIMITIVE_TRIANGLES)
+    tapered_section(trunk,Vector3.ZERO,7.2,0.20,0.035,5 if far else 8,Color(0.34,0.27,0.18),0.2)
+    trunk.generate_normals()
+    var bark := StandardMaterial3D.new()
+    bark.vertex_color_use_as_albedo = true
+    bark.cull_mode = BaseMaterial3D.CULL_DISABLED
+    bark.roughness = 1.0
+    var mesh := trunk.commit()
+    mesh.surface_set_material(0,bark)
+    var leaves := SurfaceTool.new()
+    leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var layers := 6 if far else 10
+    for layer in range(layers):
+        var fraction := float(layer)/float(layers-1)
+        var y := lerpf(1.5,7.3,fraction)
+        var radius := lerpf(2.05,0.28,pow(fraction,0.86))
+        var count := 4 if far else (8 if layer<6 else 6)
+        for k in range(count):
+            var angle := TAU*float(k)/count+layer*1.19+rng.randf_range(-0.25,0.25)
             var direction := Vector3(cos(angle),0,sin(angle))
-            var across := Vector3(-direction.z,0,direction.x)
-            var length := radius*rng.randf_range(0.58,1.18)
-            var inner := Vector3(0,y+0.30,0)
-            var tip := Vector3(0,y-0.25,0)+direction*length
-            var middle := inner.lerp(tip,0.56)
-            var left := middle-across*length*0.32-Vector3.UP*0.18
-            var right := middle+across*length*0.32-Vector3.UP*0.18
-            var crown := middle+Vector3.UP*length*0.34
-            var tint := Color(0.17,0.27,0.095).lerp(Color(0.39,0.46,0.20),rng.randf())
-            triangle(s,inner,left,crown,tint.darkened(0.12))
-            triangle(s,inner,crown,right,tint)
-            triangle(s,left,tip,crown,tint.darkened(0.18))
-            triangle(s,crown,tip,right,tint.lightened(0.06))
-            triangle(s,left,right,tip,tint.darkened(0.24))
-            # Narrow side sprays break the geometric silhouette without individual needles.
-            for twig in range(2):
-                var sign_value := -1.0 if twig==0 else 1.0
-                var fork := inner.lerp(tip,0.38+0.17*twig)
-                var twig_tip := fork+direction*length*0.30+across*sign_value*length*0.32-Vector3.UP*0.08
-                var crest := fork.lerp(twig_tip,0.50)+Vector3.UP*length*0.14
-                var edge := fork.lerp(twig_tip,0.50)-across*sign_value*length*0.09
-                triangle(s,fork,edge,crest,tint.darkened(0.12))
-                triangle(s,edge,twig_tip,crest,tint.lightened(0.06))
-    tapered_section(s,Vector3(0,6.5,0),0.95,0.29,0.0,7,Color(0.28,0.40,0.14),0.2)
-    s.generate_normals()
-    var mesh := s.commit()
-    var material := StandardMaterial3D.new()
-    material.vertex_color_use_as_albedo = true
-    material.cull_mode = BaseMaterial3D.CULL_DISABLED
-    material.roughness = 1.0
-    mesh.surface_set_material(0,material)
+            var side := Vector3(-direction.z,0,direction.x)
+            var length := radius*rng.randf_range(0.75,1.20)
+            var root := Vector3(0,y,0)+direction*0.06
+            var tip := root+direction*length+Vector3.UP*rng.randf_range(-0.28,0.17)
+            var width := length*0.70+0.10
+            var shade := rng.randf_range(0.72,1.0)
+            var tint := Color(shade,shade,shade*0.91)
+            spray_card(leaves,root,tip,side,width,tint)
+            spray_card(leaves,root,tip,Vector3.UP,width*0.78,tint)
+            if not far:
+                var fork := root.lerp(tip,0.35)
+                var fork_tip := root.lerp(tip,0.84)+side*length*0.32+Vector3.UP*0.10
+                spray_card(leaves,fork,fork_tip,side,width*0.55,tint)
+    mesh = leaves.commit(mesh)
+    var needles := StandardMaterial3D.new()
+    needles.albedo_texture = foliage_atlas
+    needles.vertex_color_use_as_albedo = true
+    needles.cull_mode = BaseMaterial3D.CULL_DISABLED
+    needles.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+    needles.alpha_scissor_threshold = 0.32
+    needles.roughness = 1.0
+    mesh.surface_set_material(1,needles)
     return mesh
+
+func mesh_triangles(mesh: ArrayMesh) -> int:
+    var total := 0
+    for i in range(mesh.get_surface_count()):
+        total += mesh.surface_get_array_len(i)/3
+    return total
+
+func place_tree_lod(label: String,transforms: Array[Transform3D],seed_value: int) -> void:
+    var near_mesh := tree_mesh(seed_value,false)
+    var far_mesh := tree_mesh(seed_value,true)
+    foliage_near_triangles = maxi(foliage_near_triangles,mesh_triangles(near_mesh))
+    foliage_far_triangles = maxi(foliage_far_triangles,mesh_triangles(far_mesh))
+    var cells: Dictionary = {}
+    for tr in transforms:
+        var key := Vector2i(int(floor(tr.origin.x/48.0)),int(floor(tr.origin.z/48.0)))
+        if not cells.has(key):
+            cells[key] = []
+        cells[key].append(tr)
+    for key in cells:
+        var center := Vector3((float(key.x)+0.5)*48.0,0,(float(key.y)+0.5)*48.0)
+        for lod in range(2):
+            var multi := MultiMesh.new()
+            multi.transform_format = MultiMesh.TRANSFORM_3D
+            multi.mesh = near_mesh if lod==0 else far_mesh
+            var batch: Array = cells[key]
+            multi.instance_count = batch.size()
+            for i in range(batch.size()):
+                var tr: Transform3D = batch[i]
+                tr.origin -= center
+                multi.set_instance_transform(i,tr)
+            var node := MultiMeshInstance3D.new()
+            node.name = "%s_%d_%d_%d" % [label,key.x,key.y,lod]
+            node.multimesh = multi
+            node.position = center
+            node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            if lod==0:
+                node.visibility_range_end = 110.0
+            else:
+                node.visibility_range_begin = 110.0
+            add_child(node)
+            foliage_batches += 1
 
 func shrub_mesh() -> ArrayMesh:
     var s := SurfaceTool.new()
@@ -182,8 +277,9 @@ func populate(world: Node3D) -> void:
         b = b.scaled(Vector3(scale*1.5,scale*0.70,scale))
         stones.append(Transform3D(b,p+Vector3.UP*scale*0.12))
         outcrop_origins.append(p)
-    place_batch("LarchA",tree_mesh(23),trees_a)
-    place_batch("LarchB",tree_mesh(71),trees_b)
+    foliage_atlas = make_foliage_atlas()
+    place_tree_lod("LarchA",trees_a,23)
+    place_tree_lod("LarchB",trees_b,71)
     place_batch("RiverShrubs",shrub_mesh(),bushes)
     place_batch("SlopeOutcrops",rock,stones)
     print("REBORN woodland: ",tree_origins.size()," trees, ",shrub_origins.size()," shrubs, ",outcrop_origins.size()," outcrops")

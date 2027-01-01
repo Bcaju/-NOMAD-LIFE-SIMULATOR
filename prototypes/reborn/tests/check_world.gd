@@ -1,0 +1,39 @@
+extends SceneTree
+const WORLD = preload("res://world.tscn")
+var failures := 0
+
+func check(condition: bool, message: String) -> void:
+    if not condition:
+        failures += 1
+        push_error(message)
+
+func _initialize() -> void:
+    call_deferred("run")
+
+func run() -> void:
+    var world = WORLD.instantiate()
+    root.add_child(world)
+    await process_frame
+    check(world.terrain_mesh != null,"Missing terrain mesh")
+    if world.terrain_mesh != null:
+        var arrays = world.terrain_mesh.surface_get_arrays(0)
+        check(arrays[Mesh.ARRAY_VERTEX].size() == (world.NX+1)*(world.NZ+1),"Vertex count")
+        check(arrays[Mesh.ARRAY_INDEX].size() == world.NX*world.NZ*6,"Index count")
+        var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+        check(normals[normals.size()/2].y > 0.0,"Normals must face up")
+    for z in [-400.0,-150.0,0.0,150.0,400.0]:
+        check(world.height_at(world.river_x(z),z)<world.water_y(z),"River channel must be underwater")
+        check(world.height_at(world.road_x(z),z)>world.water_y(z),"Road must be above river")
+    check(world.grass_count>1000 and world.grass_count<=5200,"Grass budget")
+    check(is_instance_valid(world.camera),"Camera missing")
+    if "--capture" in OS.get_cmdline_user_args() and failures==0:
+        for i in range(12):
+            await process_frame
+        await RenderingServer.frame_post_draw
+        var image := root.get_texture().get_image()
+        check(image.get_width()>0 and image.get_height()>0,"Empty render")
+        if failures==0:
+            check(image.save_png("user://reborn-preview.png")==OK,"Screenshot save")
+            print("SCREENSHOT: ",ProjectSettings.globalize_path("user://reborn-preview.png"))
+    print("REBORN checks: ", "PASS" if failures==0 else "FAIL")
+    quit(0 if failures==0 else 1)

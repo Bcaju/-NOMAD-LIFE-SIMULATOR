@@ -35,11 +35,12 @@ void fragment() {
     vec3 transmitted=deep*(1.0-absorption)+bed*vec3(0.67,0.87,0.81)*absorption;
     float fresnel=0.025+0.975*pow(1.0-clamp(dot(NORMAL,normalize(VIEW)),0.0,1.0),5.0);
     vec3 sky_color=reflection_tint*(0.84+0.04*sin(c));
+    // Fresnel-tinted ambient reflection remains visible under indirect twilight light.
     float glints=pow(max(dot(reflect(-normalize(sun_direction),n),normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz)),0.0),72.0);
     float foam=smoothstep(0.03,0.14,depth_m)*(1.0-smoothstep(0.14,0.30,depth_m));
     foam*=smoothstep(0.83,0.98,sin(across*3.7+z*1.6+TIME*1.35)*0.5+0.5)*0.16;
     ALBEDO=mix(mix(transmitted,sky_color,fresnel*0.88),vec3(0.72,0.77,0.71),foam);
-    EMISSION=vec3(1.0,0.84,0.63)*glints*0.18*sun_strength + sky_color*fresnel*(1.0-daylight)*0.09;
+    EMISSION=vec3(1.0,0.84,0.63)*glints*0.18*sun_strength + sky_color*fresnel*(0.025+0.075*(1.0-daylight));
     ROUGHNESS=mix(0.40,0.24,damp);
     SPECULAR=0.52;
 }

@@ -42,8 +42,13 @@ void fragment() {
         vec3 dirt2=texture(road_photo,vec2(-ground.z,ground.x)*0.31+vec2(0.26,0.73)).rgb;
         dirt=mix(dirt,dirt2,0.18+0.24*middle.r);
         soil=mix(soil,dirt*(0.74+0.42*middle.r),0.90);
-        vec3 stone=texture(rock_photo,ground.xz*0.38).rgb;
-        rock=mix(rock,stone*(0.83+0.35*broad),0.85);
+        vec3 axis=pow(abs(normalize(up_normal)),vec3(4.0));
+        axis/=max(axis.x+axis.y+axis.z,0.001);
+        vec3 stone=texture(rock_photo,ground.yz*0.21).rgb*axis.x
+                  +texture(rock_photo,ground.xz*0.38).rgb*axis.y
+                  +texture(rock_photo,ground.xy*0.21).rgb*axis.z;
+        float strata=0.90+0.10*sin(ground.y*0.43+ground.x*0.06+ground.z*0.08+middle.r*2.0);
+        rock=mix(rock,stone*(0.83+0.35*broad)*strata,0.85);
     }
     vec3 base=mix(meadow,rock,slope*0.92);
     if (paint_tracks) {

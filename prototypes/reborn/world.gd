@@ -9,6 +9,7 @@ const WATER_SHADER = preload("res://water.gdshader")
 const SKY_SHADER = preload("res://sky.gdshader")
 const GRASS_SHADER = preload("res://grass.gdshader")
 const STONE_SHADER = preload("res://stone.gdshader")
+const Woodland = preload("res://woodland.gd")
 var hills := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
 var camera: Camera3D
@@ -26,6 +27,7 @@ var backdrop_triangles := 0
 var terrain_heights := PackedFloat32Array()
 var grass_max_height := 0.0
 var grass_origins := PackedVector3Array()
+var woodland: Node3D
 
 func _ready() -> void:
     hills.seed = 1908
@@ -44,6 +46,10 @@ func _ready() -> void:
     build_river()
     build_meadow()
     build_rocks()
+    woodland = Woodland.new()
+    woodland.name = "Woodland"
+    add_child(woodland)
+    woodland.populate(self)
     build_camera()
     print("REBORN ready: ", NX * NZ * 2, " terrain triangles; ", grass_count, " grass clumps")
 
@@ -385,7 +391,7 @@ func build_camera() -> void:
     camera.near = 0.15
     camera.far = 4200.0
     camera.position = Vector3(road_x(95.0)-1.0,0,95.0)
-    camera.position.y = height_at(camera.position.x,camera.position.z)+height_offset
+    camera.position.y = surface_height(camera.position.x,camera.position.z)+height_offset
     camera.rotation = Vector3(pitch,yaw,0)
     add_child(camera)
     camera.make_current()
@@ -393,7 +399,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 0.4  |  Valley study\nWASD: move   Arrows / RMB: look   Space: view height"
+    label.text = "REBORN 0.5  |  Valley study\nWASD: move   Arrows / RMB: look   Space: view height"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))

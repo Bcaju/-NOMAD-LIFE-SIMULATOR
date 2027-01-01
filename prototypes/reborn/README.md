@@ -1,4 +1,4 @@
-# NOMAD LIFE SIMULATOR — REBORN 0.4
+# NOMAD LIFE SIMULATOR — REBORN 0.5
 
 An independent Godot environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
@@ -16,3 +16,6 @@ WASD moves the camera, arrows/right mouse button look, Space switches viewpoint 
 Credits: Poly Haven CC0 https://polyhaven.com. No real-world reconstruction, vehicle or APK in this milestone. Evaluate actual Godot visuals and measure Chromebook/Android performance before adding simulation systems.
 ## 0.4 detail pass
 Five narrow blades per grass clump, wind vertex shader, exact mesh-surface placement, textured irregular stones, varied gravel wear. Up to 9600 grass instances and 320 stones. Optional `-- --quality-shadows` enables nearby sun shadows; default remains off for Compatibility devices. CI captures overview, road and river bank. No real location or geographical download. Device FPS has not been measured.
+
+## 0.5 woodland pass
+Seeded fictional groves, sparse river shrubs and slope outcrops. Two shared original larch-like meshes (not scanned trees), max 260 trees/420 shrubs/110 outcrops, shared MultiMesh batches. Triplanar rock photo sampling reduces cliff stretching. Water uses a sky-tinted Fresnel approximation, not real scene reflections. Added forest camera capture and placement/budget checks. No device FPS claims or APK yet. Still only environment development.

@@ -45,6 +45,17 @@ func run() -> void:
             if DisplayServer.get_name()!="headless":
                 check(multi.get_instance_transform(i).origin.distance_to(p)<0.001,"Rendered grass placement")
     check(is_instance_valid(world.camera),"Camera missing")
+    check(is_instance_valid(world.contact_shadow_texture),"Contact shadow texture")
+    if is_instance_valid(world.contact_shadow_texture):
+        var shadow_map: Image = world.contact_shadow_texture.get_image()
+        if DisplayServer.get_name()!="headless":
+            check(shadow_map.get_width()==512 and shadow_map.get_height()==512,"Shadow map budget")
+            var min_shade := 1.0
+            for y in range(512):
+                for x in range(512):
+                    min_shade = minf(min_shade,shadow_map.get_pixel(x,y).r)
+            check(min_shade>=0.56 and min_shade<0.94,"Contact shade contrast")
+    check(is_instance_valid(world.sun_light),"Sun missing")
     check(is_instance_valid(world.woodland),"Woodland missing")
     if is_instance_valid(world.woodland):
         check(world.woodland.tree_origins.size()>=100 and world.woodland.tree_origins.size()<=260,"Tree budget")

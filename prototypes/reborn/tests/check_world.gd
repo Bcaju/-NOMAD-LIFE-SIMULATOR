@@ -368,7 +368,10 @@ func run() -> void:
                     min_b=minf(min_b,c.b)
                     max_b=maxf(max_b,c.b)
             check(max_r-min_r>0.025,"Non-flat normal channel")
-            check(max_b-min_b>0.01,"Non-uniform roughness channel")
+            # A genuine source roughness map may be constant (e.g. a uniformly matte surface).
+            check(min_b>=0.0 and max_b<=1.0 and max_b>=min_b,"Valid source roughness channel")
+            if info.get("roughness","")=="luma_derived":
+                check(max_b-min_b>0.01,"Inferred roughness retains luma variation")
             check(info.get("normal","") in ["nor_gl","normal_gl","nor_dx","normal_dx","luma_derived"],"Normal provenance")
             check(info.get("roughness","") in ["rough","roughness","luma_derived"],"Roughness provenance")
             print("REBORN surface asset: ",role," normal=",info.get("normal")," roughness=",info.get("roughness"))

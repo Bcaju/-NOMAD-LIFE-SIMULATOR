@@ -28,6 +28,18 @@ func run() -> void:
     check(world.rock_count>100 and world.rock_count<=320,"Rock budget")
     check(world.grass_max_height<=0.36,"Steppe grass height")
     check(world.terrain_heights.size()==(world.NX+1)*(world.NZ+1),"Cached terrain heights")
+    check(world.erosion_moved>0.0,"Slope relaxation active")
+    check(world.erosion_peak_delta<=4.61,"Bounded terrain modification")
+    var total_delta := 0.0
+    for iz in range(world.NZ+1):
+        var z: float = lerpf(-world.HALF_Z,world.HALF_Z,float(iz)/world.NZ)
+        for ix in range(world.NX+1):
+            var x: float = lerpf(-world.HALF_X,world.HALF_X,float(ix)/world.NX)
+            var change: float = world.terrain_heights[iz*(world.NX+1)+ix]-world.height_at(x,z)
+            total_delta += change
+            if not world.erosion_allowed(ix,iz):
+                check(absf(change)<0.001,"Protected corridor or boundary changed")
+    check(absf(total_delta)<0.5,"Conservative slope material transfer")
     if world.terrain_mesh != null:
         var vertices: PackedVector3Array = world.terrain_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
         for i in [0,world.NX,world.NX+1,vertices.size()/2,vertices.size()-1]:
@@ -88,7 +100,7 @@ func run() -> void:
             world.height_offset = 1.75
             world.yaw = 0.08
             world.pitch = -0.035
-            world.camera.position = Vector3(world.road_x(70.0),world.height_at(world.road_x(70.0),70.0)+1.75,70.0)
+            world.camera.position = Vector3(world.road_x(70.0),world.surface_height(world.road_x(70.0),70.0)+1.75,70.0)
             for i in range(12):
                 await process_frame
             await RenderingServer.frame_post_draw

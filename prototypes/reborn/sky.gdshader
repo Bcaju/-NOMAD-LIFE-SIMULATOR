@@ -20,17 +20,25 @@ void sky() {
     float toward_sun=max(dot(d,sun),0.0);
     vec3 horizon=mix(vec3(0.025,0.045,0.085),vec3(0.66,0.78,0.88),daylight);
     vec3 zenith=mix(vec3(0.006,0.013,0.036),vec3(0.17,0.42,0.72),daylight);
-    float warm=twilight*pow(toward_sun,3.0)*(1.0-smoothstep(0.0,0.6,y));
-    horizon=mix(horizon,vec3(0.98,0.38,0.12),warm*0.9);
+    vec3 sun_horizontal=normalize(vec3(sun.x,0.0001,sun.z));
+    vec3 view_horizontal=normalize(vec3(d.x,0.0001,d.z));
+    float sun_side=clamp(dot(sun_horizontal,view_horizontal)*0.5+0.5,0.0,1.0);
+    float warm=twilight*pow(sun_side,2.6)*(1.0-smoothstep(0.02,0.60,y));
+    horizon=mix(horizon,vec3(0.97,0.53,0.26),warm*0.87);
+    zenith=mix(zenith,vec3(0.22,0.32,0.58),twilight*0.30);
     vec3 base=mix(horizon,zenith,pow(y,0.48));
+    // Opposite-horizon belt and a soft warm atmospheric layer.
+    base+=vec3(0.13,0.07,0.06)*twilight*(1.0-sun_side)*exp(-pow((y-0.12)*8.0,2.0));
     float cloud=0.0;
     if (d.y>0.025) {
-        vec2 p=d.xz/(0.30+y)*3.7+vec2(cloud_phase*0.7,cloud_phase*0.23);
+        vec2 drift=vec2(sin(cloud_phase*6.2831853),cos(cloud_phase*6.2831853))*0.28;
+        vec2 p=d.xz/(0.30+y)*3.7+drift;
         float n=noise2(p)*0.53+noise2(p*2.04+13.3)*0.26+noise2(p*4.12-4.2)*0.13+noise2(p*8.3+3.1)*0.08;
-        cloud=smoothstep(0.46,0.67,n)*smoothstep(0.025,0.15,y);
-        vec3 white=mix(vec3(0.67,0.72,0.77),vec3(0.99,0.98,0.94),smoothstep(0.45,0.78,n));
-        white=mix(vec3(0.035,0.049,0.085),white,daylight);
-        white=mix(white,vec3(0.98,0.48,0.23),warm*0.72);
+        cloud=smoothstep(0.45,0.66,n)*smoothstep(0.025,0.15,y);
+        float rim=smoothstep(0.46,0.58,n)*(1.0-smoothstep(0.58,0.73,n));
+        vec3 white=mix(vec3(0.53,0.60,0.68),vec3(0.99,0.98,0.94),smoothstep(0.45,0.78,n));
+        white=mix(vec3(0.030,0.045,0.080),white,daylight);
+        white=mix(white,vec3(0.98,0.62,0.36),warm*(0.42+rim*0.38));
         base=mix(base,white,cloud*0.88);
         // Sparse stylised stars, not a real constellation map.
         vec2 star_uv=d.xz/(0.24+y)*175.0;

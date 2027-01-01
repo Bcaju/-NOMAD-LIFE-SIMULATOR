@@ -568,20 +568,23 @@ func set_world_hour(hour: float) -> void:
     var phase := (world_hour-6.0)*TAU/24.0
     solar_direction = Vector3(cos(phase),sin(phase)*0.82,-0.44).normalized()
     var elevation := solar_direction.y
-    daylight = smoothstep(-0.12,0.24,elevation)
-    var direct := smoothstep(-0.045,0.28,elevation)
-    var warmth := (1.0-smoothstep(0.02,0.45,elevation))*smoothstep(-0.14,-0.025,elevation)
-    var solar_color := Color(1.0,0.96,0.87).lerp(Color(1.0,0.58,0.29),warmth)
+    # Indirect sky light begins before the solar disc rises. Keep direct sunlight separate.
+    daylight = smoothstep(-0.20,0.13,elevation)
+    var direct := smoothstep(-0.015,0.22,elevation)
+    var warmth := (1.0-smoothstep(0.04,0.48,elevation))*smoothstep(-0.19,-0.02,elevation)
+    var solar_color := Color(1.0,0.97,0.90).lerp(Color(1.0,0.68,0.40),warmth)
     sun_light.look_at(sun_light.global_position-solar_direction,Vector3.UP)
     sun_light.light_color = solar_color
     sun_light.light_energy = 1.20*direct
     sun_light.shadow_enabled = "--quality-shadows" in OS.get_cmdline_user_args() and direct>0.08
-    var sky_horizon := Color(0.65,0.77,0.88).lerp(Color(0.95,0.47,0.22),warmth*0.72)
-    var fog := Color(0.043,0.065,0.12).lerp(sky_horizon,daylight)
-    scene_environment.ambient_light_color = Color(0.45,0.59,0.92).lerp(Color(0.78,0.84,0.96),daylight)
-    scene_environment.ambient_light_energy = lerpf(0.16,0.48,daylight)
+    var sky_horizon := Color(0.65,0.77,0.88).lerp(Color(0.89,0.66,0.48),warmth*0.55)
+    var fog := Color(0.042,0.065,0.12).lerp(sky_horizon,daylight)
+    var sky_fill := Color(0.78,0.84,0.96).lerp(Color(0.78,0.81,0.92),warmth)
+    scene_environment.ambient_light_color = Color(0.47,0.59,0.85).lerp(sky_fill,daylight)
+    # Readable twilight terrain without turning night into daytime.
+    scene_environment.ambient_light_energy = lerpf(0.13,0.50,daylight)+0.15*warmth*daylight
     scene_environment.fog_light_color = fog
-    scene_environment.fog_density = lerpf(0.00048,0.00072,daylight)
+    scene_environment.fog_density = lerpf(0.00044,0.00064,daylight)+0.00008*warmth
     sky_material.set_shader_parameter("sun_direction",solar_direction)
     sky_material.set_shader_parameter("daylight",daylight)
     sky_material.set_shader_parameter("twilight",warmth)
@@ -618,7 +621,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 1.1  |  Vegetation detail\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time"
+    label.text = "REBORN 1.2  |  Natural light\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))

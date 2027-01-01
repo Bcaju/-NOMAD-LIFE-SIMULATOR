@@ -8,6 +8,7 @@ uniform bool has_photos = false;
 uniform bool paint_tracks = true;
 uniform sampler2D contact_shadow : filter_linear_mipmap, repeat_disable;
 uniform bool has_contact_shadow = false;
+uniform float weather_wetness=0.0;
 varying vec3 ground;
 varying vec3 up_normal;
 void vertex() {
@@ -87,10 +88,12 @@ void fragment() {
         vec3 bump_world=vec3(-hx,0.0,-hz)*detail_fade*0.22;
         NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump_world,0.0)).xyz);
     }
-    ALBEDO=base*micro*shade;
+    float rain_soak=weather_wetness*mix(0.50,1.0,paint_tracks?verge:0.0);
+    ALBEDO=base*micro*shade*mix(vec3(1.0),vec3(0.55,0.62,0.65),rain_soak*0.82);
     float shore_wet=0.0;
     if (paint_tracks) {
         shore_wet=(1.0-smoothstep(0.1,0.85,abs(ground.y-(1.312+ground.z*0.003))))*(1.0-smoothstep(9.0,13.0,abs(ground.x-river_x)));
     }
-    ROUGHNESS=mix(0.94,0.66,shore_wet);
+    ROUGHNESS=mix(mix(0.94,0.66,shore_wet),0.40,rain_soak);
+    SPECULAR=mix(0.45,0.63,rain_soak);
 }

@@ -35,10 +35,15 @@ func run() -> void:
             check(absf(world.surface_height(p.x,p.z)-p.y)<0.001,"Surface interpolation vertex")
     if world.has_node("MeadowGrass"):
         var multi: MultiMesh = world.get_node("MeadowGrass").multimesh
+        check(world.grass_origins.size()==multi.instance_count,"Grass instance origin count")
+        # Dummy headless renderer does not preserve GPU MultiMesh readback.
+        # Validate the actual placement inputs in both modes; verify GPU data on display.
         for i in range(0,multi.instance_count,31):
-            var p := multi.get_instance_transform(i).origin
+            var p: Vector3 = world.grass_origins[i]
             check(absf(world.surface_height(p.x,p.z)-p.y)<0.03,"Grounded grass")
             check(absf(p.x-world.road_x(p.z))>=2.24,"Clear wheel tracks")
+            if DisplayServer.get_name()!="headless":
+                check(multi.get_instance_transform(i).origin.distance_to(p)<0.001,"Rendered grass placement")
     check(is_instance_valid(world.camera),"Camera missing")
     check(world.backdrop_triangles==4*(world.NX+world.NZ)*16,"Backdrop geometry budget")
     check(world.has_node("MountainBackdrop"),"Backdrop not built")

@@ -28,6 +28,9 @@ var backdrop_triangles := 0
 var terrain_heights := PackedFloat32Array()
 var grass_max_height := 0.0
 var grass_origins := PackedVector3Array()
+var grass_batches: Array[MultiMeshInstance3D] = []
+var grass_batch_origins: Array[PackedVector3Array] = []
+const MAX_GRASS := 18000
 var woodland: Node3D
 var wild_meadow: Node3D
 var contact_shadow_texture: ImageTexture
@@ -398,13 +401,13 @@ func build_meadow() -> void:
     var transforms: Array[Transform3D] = []
     var colors: Array[Color] = []
     # Denser foreground; patchy distribution instead of isolated triangles.
-    for i in range(9600):
+    for i in range(MAX_GRASS):
         var z := rng.randf_range(-135.0,140.0)
         var x := road_x(z)+rng.randf_range(-48.0,48.0)
-        if i < 6800:
-            z = rng.randf_range(18.0,112.0)
+        if i < 12000:
+            z = rng.randf_range(-35.0,120.0)
             var side := -1.0 if i%2==0 else 1.0
-            x = road_x(z)+side*rng.randf_range(2.3,17.0)
+            x = road_x(z)+side*rng.randf_range(2.3,18.0)
         if absf(x-road_x(z))<2.25 or absf(x-river_x(z))<9.0:
             continue
         if detail.get_noise_2d(x,z) < -0.16 and rng.randf()<0.68:
@@ -418,23 +421,45 @@ func build_meadow() -> void:
         var dry := clampf(0.5+detail.get_noise_2d(x*0.4+19.0,z*0.4)*1.4-moisture*0.28,0.0,1.0)
         var tint := Color(0.74,1.0,0.82).lerp(Color(1.0,0.87,0.58),dry)
         colors.append(tint*Color(rng.randf_range(0.80,1.0),1.0,1.0,1.0))
-    var multi := MultiMesh.new()
-    multi.transform_format = MultiMesh.TRANSFORM_3D
-    multi.use_colors = true
-    multi.mesh = mesh
-    multi.instance_count = transforms.size()
-    for i in range(transforms.size()):
-        multi.set_instance_transform(i,transforms[i])
-        multi.set_instance_color(i,colors[i])
+    # Spatially bounded batches allow the renderer to discard distant grass.
+    var cells: Dictionary = {}
     grass_count = transforms.size()
     grass_origins.clear()
-    for tr in transforms:
-        grass_origins.append(tr.origin)
-    var node := MultiMeshInstance3D.new()
-    node.name = "MeadowGrass"
-    node.multimesh = multi
-    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    add_child(node)
+    for i in range(transforms.size()):
+        var p := transforms[i].origin
+        grass_origins.append(p)
+        var key := Vector2i(int(floor(p.x/24.0)),int(floor(p.z/24.0)))
+        if not cells.has(key):
+            cells[key] = []
+        cells[key].append(i)
+    var group := Node3D.new()
+    group.name = "MeadowGrass"
+    add_child(group)
+    for key in cells:
+        var center := Vector3((float(key.x)+0.5)*24.0,0,(float(key.y)+0.5)*24.0)
+        var indices: Array = cells[key]
+        var multi := MultiMesh.new()
+        multi.transform_format = MultiMesh.TRANSFORM_3D
+        multi.use_colors = true
+        multi.mesh = mesh
+        multi.instance_count = indices.size()
+        var origins := PackedVector3Array()
+        for k in range(indices.size()):
+            var index: int = indices[k]
+            var tr := transforms[index]
+            origins.append(tr.origin)
+            tr.origin -= center
+            multi.set_instance_transform(k,tr)
+            multi.set_instance_color(k,colors[index])
+        var node := MultiMeshInstance3D.new()
+        node.name = "Grass_%d_%d" % [key.x,key.y]
+        node.multimesh = multi
+        node.position = center
+        node.visibility_range_end = 85.0
+        node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        group.add_child(node)
+        grass_batches.append(node)
+        grass_batch_origins.append(origins)
 
 func build_rocks() -> void:
     var mesh := SphereMesh.new()
@@ -593,7 +618,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 1.0  |  World foundation\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time"
+    label.text = "REBORN 1.1  |  Vegetation detail\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))

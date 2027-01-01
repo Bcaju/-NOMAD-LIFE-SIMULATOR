@@ -401,16 +401,9 @@ func populate(world: Node3D) -> void:
         bushes.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale),p-Vector3.UP*0.035))
         shrub_origins.append(p)
         shadow_shrubs.append(bushes[-1])
-    var rock := SphereMesh.new()
-    rock.radial_segments = 8
-    rock.rings = 4
-    var mat := ShaderMaterial.new()
-    mat.shader = preload("res://stone.gdshader")
-    var photo: Texture2D = world.photo_texture("rock")
-    mat.set_shader_parameter("has_photo",photo!=null)
-    if photo!=null:
-        mat.set_shader_parameter("rock_photo",photo)
-    rock.material = mat
+    var stone_factory = preload("res://stone_mesh.gd")
+    var rock: ArrayMesh = stone_factory.make(782)
+    rock.surface_set_material(0,world.stone_material)
     for attempt in range(350):
         if outcrop_origins.size()>=MAX_OUTCROPS:
             break
@@ -434,7 +427,17 @@ func populate(world: Node3D) -> void:
     place_tree_lod("Larch",trees_a)
     print("REBORN tree LOD: ",foliage_batches," batches, near=",foliage_near_instances,", far=",foliage_far_instances)
     place_batch("RiverShrubs",shrub_mesh(),bushes)
-    place_batch("SlopeOutcrops",rock,stones)
+    var alternate: ArrayMesh=stone_factory.make(783)
+    alternate.surface_set_material(0,world.stone_material)
+    var a: Array[Transform3D]=[]
+    var b: Array[Transform3D]=[]
+    for i in range(stones.size()):
+        if i%2==0:
+            a.append(stones[i])
+        else:
+            b.append(stones[i])
+    place_batch("SlopeOutcropsA",rock,a)
+    place_batch("SlopeOutcropsB",alternate,b)
     print("REBORN woodland: ",tree_origins.size()," trees, ",shrub_origins.size()," shrubs, ",outcrop_origins.size()," outcrops")
     print("REBORN alpha coverage: foliage=",foliage_coverage," bare=",bare_coverage," shrubs=",shrub_coverage)
 

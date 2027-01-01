@@ -52,6 +52,40 @@ func run() -> void:
             check(water_vertices[b].y>water_vertices[a].y,"Consistent downhill river grade")
     check(world.grass_count>=20000 and world.grass_count<=world.MAX_GRASS,"Grass budget")
     check(world.rock_count>100 and world.rock_count<=320,"Rock budget")
+    check(world.rock_triangles==48,"Angular boulder triangle budget")
+    check(world.rock_origins.size()==world.rock_count,"Rock placement origins")
+    for p in world.rock_origins:
+        check(absf(world.surface_height(p.x,p.z)-p.y)<0.001,"Angular rock grounds on actual terrain")
+    check(is_instance_valid(world.terrain_detail),"Gravel detail group")
+    if is_instance_valid(world.terrain_detail):
+        var detail=world.terrain_detail
+        check(detail.origins.size()>=1800 and detail.origins.size()<=detail.MAX_PEBBLES,"Gravel instance budget")
+        check(detail.pebble_triangles==20,"Pebble mesh triangle budget")
+        check(detail.origins.size()==detail.radii.size() and detail.radii.size()==detail.categories.size(),"Pebble metadata matches geometry")
+        var total_pebbles := 0
+        for node in detail.batches:
+            total_pebbles+=node.multimesh.instance_count
+            check(node.visibility_range_end==detail.CULL_DISTANCE,"Pebble local culling distance")
+            check(node.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"Pebbles do not burden shadow maps")
+            check(node.multimesh.custom_aabb.size.x>0.0,"Valid pebble culling bounds")
+        check(total_pebbles==detail.origins.size() and detail.batches.size()<=80,"Batched coverage and draw budget")
+        var road_count := 0
+        var bank_count := 0
+        for i in range(detail.origins.size()):
+            var p: Vector3=detail.origins[i]
+            var radius: float=detail.radii[i]
+            check(radius>=0.024 and radius<=0.121,"Pebble scale range")
+            check(absf(world.surface_height(p.x,p.z)-p.y)<0.001,"Pebbles grounded on exact triangles")
+            check(p.y>=world.water_y(p.z)+0.10,"No submerged shore pebbles")
+            if detail.categories[i]==0:
+                var d: float=absf(world.road_distance(p.x,p.z))
+                check(d<=0.471 or (d>=1.819 and d<=4.401),"Pebbles avoid main wheel ruts")
+                road_count+=1
+            else:
+                bank_count+=1
+        check(road_count>=1000 and bank_count>=300,"Road and bank gravel regions represented")
+        print("REBORN gravel coverage: road=",road_count," bank=",bank_count)
+
     check(world.grass_max_height<=0.40,"Steppe grass height")
     check(world.terrain_heights.size()==(world.NX+1)*(world.NZ+1),"Cached terrain heights")
     check(world.erosion_moved>0.0,"Slope relaxation active")
@@ -313,6 +347,38 @@ func run() -> void:
         check(normals[normals.size()/2].y>0.0,"Backdrop normals must face up")
     if "--require-assets" in OS.get_cmdline_user_args():
         check(world.photo_ready,"Licensed photo materials missing")
+        check(world.material_detail_ready,"Packed surface detail missing")
+        check(world.detail_textures.size()==3 and world.diffuse_textures.size()==3,"Material texture cache shared by mesh instances")
+        for role in ["grass","road","rock"]:
+            var detail_map: ImageTexture=world.detail_texture(role)
+            check(is_instance_valid(detail_map) and detail_map.get_width()==512 and detail_map.get_height()==512,"Packed surface map size")
+            var info: Dictionary=world.material_detail_sources.get(role,{})
+            var path: String = "res://generated/"+str(role)+"_detail.png"
+            check(info.get("packed_sha256","")==FileAccess.get_sha256(path),"Packed map integrity")
+            var img := Image.load_from_file(path)
+            var min_r := 1.0
+            var max_r := 0.0
+            var min_b := 1.0
+            var max_b := 0.0
+            for y in range(0,512,17):
+                for x in range(0,512,17):
+                    var c := img.get_pixel(x,y)
+                    min_r=minf(min_r,c.r)
+                    max_r=maxf(max_r,c.r)
+                    min_b=minf(min_b,c.b)
+                    max_b=maxf(max_b,c.b)
+            check(max_r-min_r>0.025,"Non-flat normal channel")
+            check(max_b-min_b>0.01,"Non-uniform roughness channel")
+            check(info.get("normal","") in ["nor_gl","normal_gl","nor_dx","normal_dx","luma_derived"],"Normal provenance")
+            check(info.get("roughness","") in ["rough","roughness","luma_derived"],"Roughness provenance")
+            print("REBORN surface asset: ",role," normal=",info.get("normal")," roughness=",info.get("roughness"))
+        world.set_weather(2,true)
+        check(float(world.stone_material.get_shader_parameter("weather_wetness"))>0.80,"Rock wetness follows rain")
+        world.set_weather(0,true)
+        world.set_season(3,true)
+        check(float(world.stone_material.get_shader_parameter("snow_cover"))>0.80,"Rock snow follows winter")
+        world.set_season(1,true)
+
     if "--capture" in OS.get_cmdline_user_args() and failures==0:
         for i in range(12):
             await process_frame
@@ -496,6 +562,67 @@ func run() -> void:
             var quality_image := root.get_texture().get_image()
             check(quality_image.save_png("user://reborn-quality-shadow.png")==OK,"Quality shadow capture")
             world.set_quality_shadows(false)
+            # Near-ground comparison captures: actual clustered geometry and surface normals.
+            world.set_world_hour(12.75)
+            var road_target:=Vector3.ZERO
+            var bank_target:=Vector3.ZERO
+            var best_road:=INF
+            var best_bank:=INF
+            for i in range(world.terrain_detail.origins.size()):
+                var p: Vector3=world.terrain_detail.origins[i]
+                if world.terrain_detail.categories[i]==0 and absf(world.road_distance(p.x,p.z))>1.82:
+                    var d:=Vector2(p.x-(world.road_x(70.0)+2.5),p.z-70.0).length_squared()
+                    if d<best_road:
+                        road_target=p
+                        best_road=d
+                elif world.terrain_detail.categories[i]==1:
+                    var d:=Vector2(p.x-(world.river_x(60.0)+11.5),p.z-60.0).length_squared()
+                    if d<best_bank:
+                        bank_target=p
+                        best_bank=d
+            world.height_offset=0.92
+            world.yaw=0.16
+            world.pitch=-0.33
+            var near_x:=road_target.x+0.20
+            var near_z:=road_target.z+1.65
+            world.camera.position=Vector3(near_x,world.surface_height(near_x,near_z)+world.height_offset,near_z)
+            for gravel_view in [[0,"gravel-dry"],[2,"gravel-wet"]]:
+                world.set_weather(int(gravel_view[0]),true)
+                for frame in range(12):
+                    await process_frame
+                await RenderingServer.frame_post_draw
+                check(root.get_texture().get_image().save_png("user://reborn-"+str(gravel_view[1])+".png")==OK,"Gravel material capture")
+            world.set_weather(0,true)
+            world.height_offset=1.25
+            world.yaw=0.36
+            world.pitch=-0.34
+            near_x=bank_target.x+0.75
+            near_z=bank_target.z+2.0
+            world.camera.position=Vector3(near_x,world.surface_height(near_x,near_z)+world.height_offset,near_z)
+            for frame in range(12):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            check(root.get_texture().get_image().save_png("user://reborn-bank-gravel.png")==OK,"Bank gravel capture")
+            var target_outcrop: Vector3=world.woodland.outcrop_origins[0]
+            var score:=INF
+            for i in range(world.woodland.outcrop_origins.size()):
+                var p: Vector3=world.woodland.outcrop_origins[i]
+                var tr: Transform3D=world.woodland.shadow_rocks[i]
+                var d:=Vector2(p.x+150.0,p.z+85.0).length_squared()/maxf(tr.basis.get_scale().x,0.1)
+                if d<score:
+                    score=d
+                    target_outcrop=p
+            var cam_x:=target_outcrop.x+5.4
+            var cam_z:=target_outcrop.z+5.4
+            world.height_offset=2.3
+            var cam_y: float=world.surface_height(cam_x,cam_z)+world.height_offset
+            world.yaw=atan2(cam_x-target_outcrop.x,cam_z-target_outcrop.z)
+            world.pitch=clampf(atan2(target_outcrop.y+0.60-cam_y,Vector2(cam_x-target_outcrop.x,cam_z-target_outcrop.z).length()),-0.70,0.55)
+            world.camera.position=Vector3(cam_x,cam_y,cam_z)
+            for frame in range(12):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            check(root.get_texture().get_image().save_png("user://reborn-rock-outcrop.png")==OK,"Rock relief capture")
             # Wall time includes render, readback, and scheduling; not device gameplay FPS.
             var start_us := Time.get_ticks_usec()
             for frame in range(16):

@@ -7,6 +7,10 @@ uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform sampler2D grass_photo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D road_photo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_photo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_detail : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D road_detail : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_detail : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool has_surface_detail=false;
 uniform bool has_photos = false;
 uniform bool paint_tracks = true;
 uniform sampler2D contact_shadow : filter_linear_mipmap, repeat_disable;
@@ -57,7 +61,7 @@ void fragment() {
         vec3 g0=texture(grass_photo,ground.xz*0.53).rgb;
         vec3 g1=texture(grass_photo,vec2(ground.z,-ground.x)*0.23+vec2(0.31,0.62)).rgb;
         vec3 g=mix(g0,g1,0.32+0.3*middle.r);
-        meadow=mix(meadow,g*vec3(0.83,1.10,0.71)*(0.80+0.4*broad),0.88);
+        meadow=mix(meadow,g*vec3(0.91,1.06,0.80)*(0.75+0.5*broad),0.92);
         vec3 dirt=texture(road_photo,ground.xz*1.12).rgb;
         vec3 dirt2=texture(road_photo,vec2(-ground.z,ground.x)*0.31+vec2(0.26,0.73)).rgb;
         dirt=mix(dirt,dirt2,0.18+0.24*middle.r);
@@ -67,7 +71,7 @@ void fragment() {
         vec3 stone=texture(rock_photo,ground.yz*0.21).rgb*axis.x
                   +texture(rock_photo,ground.xz*0.38).rgb*axis.y
                   +texture(rock_photo,ground.xy*0.21).rgb*axis.z;
-        float strata=0.90+0.10*sin(ground.y*0.43+ground.x*0.06+ground.z*0.08+middle.r*2.0);
+        float strata=0.84+0.16*sin(ground.y*0.43+ground.x*0.06+ground.z*0.08+middle.r*2.0);
         rock=mix(rock,stone*(0.83+0.35*broad)*strata,0.85);
     }
     // Slope and elevation vary the vegetation rather than repeating one grass tone.
@@ -76,24 +80,37 @@ void fragment() {
     // Broad irregular patches interrupt the uniform prairie color.
     float dry_patch=smoothstep(0.45,0.78,coarse.b*0.65+middle.r*0.35);
     meadow=mix(meadow,meadow*vec3(1.18,0.95,0.76),dry_patch*0.42);
-    float exposed=clamp(slope*0.92+altitude*smoothstep(0.58,0.86,broad)*0.28,0.0,1.0);
+    float veins=smoothstep(0.53,0.70,coarse.r*0.60+middle.b*0.40);
+    float talus=smoothstep(12.0,50.0,ground.y)*smoothstep(0.08,0.32,1.0-normalize(up_normal).y)*veins;
+    float exposed=clamp(slope*0.94+altitude*smoothstep(0.52,0.82,broad)*0.33+talus*0.42,0.0,1.0);
+    // Weathered dry patches break up the broad, uniformly green meadow.
+    float bare_patch=smoothstep(0.55,0.79,coarse.b*0.62+middle.r*0.38);
+    meadow=mix(meadow,soil*vec3(0.80,0.75,0.61),bare_patch*0.40*(1.0-exposed));
     float meadow_luma=dot(meadow,vec3(0.30,0.59,0.11));
     vec3 dry_meadow=mix(meadow*vec3(1.22,0.90,0.67),vec3(meadow_luma)*vec3(1.24,1.02,0.68),0.62);
     meadow=mix(meadow,dry_meadow,season_dryness);
     vec3 base=mix(meadow,rock,exposed);
+    float soil_weight=bare_patch*0.40*(1.0-exposed);
     if (paint_tracks) {
         float water_level=1.312+ground.z*0.003;
         float wet=(1.0-smoothstep(0.08,0.85,abs(ground.y-water_level)))*(1.0-smoothstep(9.0,13.0,abs(ground.x-river_x)));
         vec3 bank_soil=soil*mix(vec3(1.0),vec3(0.58,0.66,0.66),wet*0.85);
-        base=mix(base,bank_soil,max(bank*0.78,wet*0.84));
+        float bank_mix=max(bank*0.82,wet*0.90);
+        base=mix(base,bank_soil,bank_mix);
+        soil_weight=mix(soil_weight,1.0,bank_mix);
         // Gravel accumulates on the shoulders and center; compacted tracks are finer and darker.
-        vec3 loose=soil*(1.10+0.17*middle.r);
+        vec3 loose=soil*(1.04+0.20*middle.r);
         loose=mix(loose,vec3(0.55,0.51,0.43),gravel*(0.28+0.35*wash));
-        vec3 packed=soil*(0.78+0.19*middle.r);
+        vec3 packed=soil*(0.73+0.22*middle.r);
         float exposed_dirt=verge*(0.37+0.24*patch)+track*verge*0.55+shoulder*0.16;
         base=mix(base,loose,clamp(exposed_dirt,0.0,1.0));
-        base=mix(base,packed,track*verge*(0.60+0.25*wash));
-        base=mix(base,meadow,crown*verge*(0.32+0.52*(1.0-patch)));
+        soil_weight=mix(soil_weight,1.0,clamp(exposed_dirt,0.0,1.0));
+        float compressed=track*verge*(0.60+0.25*wash);
+        base=mix(base,packed,compressed);
+        soil_weight=mix(soil_weight,1.0,compressed);
+        float crown_grass=crown*verge*(0.32+0.52*(1.0-patch));
+        base=mix(base,meadow,crown_grass);
+        soil_weight*=1.0-crown_grass;
         // Rainwater staining and small irregular rut pools are purely visual.
         float basin=smoothstep(0.50,0.76,coarse.b*0.50+middle.r*0.50);
         puddle=rut_core*verge*basin*smoothstep(0.48,0.90,weather_wetness)*(1.0-snow_cover);
@@ -104,21 +121,43 @@ void fragment() {
         vec2 shadow_uv=(ground.xz+vec2(340.0,560.0))/vec2(680.0,1120.0);
         shade=texture(contact_shadow,shadow_uv).r;
     }
-    // Subtle close-range micro relief from adjacent texture samples.
-    // Derivative bump is disabled in the distance to limit aliasing and extra samples.
-    float detail_fade=1.0-smoothstep(12.0,65.0,length(VERTEX));
-    if (has_photos && detail_fade>0.01) {
-        float hx=texture(grain,ground.xz*1.3+vec2(0.002,0.0)).r-fine.r;
-        float hz=texture(grain,ground.xz*1.3+vec2(0.0,0.002)).r-fine.r;
-        vec3 bump_world=vec3(-hx,0.0,-hz)*detail_fade*0.22;
-        NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump_world,0.0)).xyz);
-    }
+    float detail_fade=paint_tracks?1.0-smoothstep(12.0,58.0,length(VERTEX)):0.0;
+    float surface_rough=0.94;
     float rain_soak=weather_wetness*mix(0.50,1.0,paint_tracks?verge:0.0);
     float snow_hold=clamp(normalize(up_normal).y,0.0,1.0);
     float snow_distribution=clamp(0.58+coarse.r*0.48+middle.r*0.14,0.0,1.0);
     float snow_mask=snow_cover*snow_hold*snow_distribution;
     if (paint_tracks) {
         snow_mask*=1.0-track*verge*0.70;
+    }
+    if (has_surface_detail && detail_fade>0.008) {
+        // Packed map: RG = tangent normal XY (linear); B = roughness.
+        vec3 g=texture(grass_detail,ground.xz*0.53).rgb;
+        vec3 r=texture(road_detail,ground.xz*1.12).rgb;
+        vec2 gm=g.rg*2.0-1.0,rm=r.rg*2.0-1.0;
+        vec3 delta=mix(vec3(gm.x,0.0,-gm.y)*0.66,vec3(rm.x,0.0,-rm.y)*mix(0.96,0.57,track*verge),soil_weight);
+        surface_rough=mix(g.b,r.b,soil_weight);
+        if (exposed>0.025) {
+            vec3 axis=pow(abs(normalize(up_normal)),vec3(4.0));
+            axis/=max(axis.x+axis.y+axis.z,0.001);
+            vec3 a=texture(rock_detail,ground.yz*0.21).rgb;
+            vec3 b=texture(rock_detail,ground.xz*0.38).rgb;
+            vec3 c=texture(rock_detail,ground.xy*0.21).rgb;
+            vec2 ax=a.rg*2.0-1.0,by=b.rg*2.0-1.0,cz=c.rg*2.0-1.0;
+            vec3 rock_delta=vec3(0.0,ax.x,-ax.y)*axis.x+vec3(by.x,0.0,-by.y)*axis.y+vec3(cz.x,-cz.y,0.0)*axis.z;
+            float exposed_weight=exposed*(1.0-soil_weight);
+            delta=mix(delta,rock_delta*0.88,exposed_weight);
+            surface_rough=mix(surface_rough,dot(vec3(a.b,b.b,c.b),axis),exposed_weight);
+        }
+        vec3 n=normalize(up_normal);
+        delta-=n*dot(delta,n);
+        float strength=detail_fade*(1.0-0.72*snow_mask)*(1.0-0.82*puddle);
+        NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(delta*strength,0.0)).xyz);
+        surface_rough=mix(0.94,clamp(surface_rough,0.35,1.0),detail_fade*0.72);
+    } else if (detail_fade>0.008) {
+        float hx=texture(grain,ground.xz*1.3+vec2(0.002,0.0)).r-fine.r;
+        float hz=texture(grain,ground.xz*1.3+vec2(0.0,0.002)).r-fine.r;
+        NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(vec3(-hx,0.0,-hz)*detail_fade*0.22,0.0)).xyz);
     }
     vec3 snowy=mix(vec3(0.70,0.76,0.81),vec3(0.94,0.96,0.97),fine.r);
     vec3 soaked=base*micro*mix(vec3(1.0),vec3(0.55,0.62,0.65),rain_soak*0.82);
@@ -136,7 +175,7 @@ void fragment() {
     if (paint_tracks) {
         shore_wet=(1.0-smoothstep(0.1,0.85,abs(ground.y-(1.312+ground.z*0.003))))*(1.0-smoothstep(9.0,13.0,abs(ground.x-river_x)));
     }
-    ROUGHNESS=mix(mix(mix(mix(0.94,0.66,shore_wet),0.47,rain_soak),0.16,puddle),0.87,snow_mask);
+    ROUGHNESS=mix(mix(mix(mix(surface_rough,0.66,shore_wet),0.43,rain_soak),0.16,puddle),0.87,snow_mask);
     SPECULAR=mix(mix(0.40,0.58,rain_soak),0.72,puddle);
 }
 

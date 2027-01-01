@@ -14,6 +14,8 @@ const SKY_SHADER = preload("res://sky.gdshader")
 const GRASS_SHADER = preload("res://grass.gdshader")
 const STONE_SHADER = preload("res://stone.gdshader")
 const SolarShadows = preload("res://solar_shadows.gd")
+const StoneMesh = preload("res://stone_mesh.gd")
+const TerrainDetail = preload("res://terrain_detail.gd")
 const Woodland = preload("res://woodland.gd")
 const WildMeadow = preload("res://wild_meadow.gd")
 var hills := FastNoiseLite.new()
@@ -26,6 +28,15 @@ var mouse_look := false
 var terrain_mesh: ArrayMesh
 var grass_count := 0
 var rock_count := 0
+var rock_triangles := 0
+var rock_origins := PackedVector3Array()
+var detail_textures: Dictionary = {}
+var diffuse_textures: Dictionary = {}
+var material_detail_ready := false
+var material_detail_sources: Dictionary = {}
+var terrain_detail: Node3D
+var stone_material: ShaderMaterial
+var detail_noise := FastNoiseLite.new()
 var photo_ready := false
 var horizon_noise := FastNoiseLite.new()
 var terrain_material: ShaderMaterial
@@ -105,6 +116,9 @@ func _ready() -> void:
     erosion_noise.seed = 5279
     erosion_noise.frequency = 0.014
     erosion_noise.fractal_octaves = 4
+    detail_noise.seed=1819
+    detail_noise.frequency=0.034
+    detail_noise.fractal_octaves=3
     horizon_noise.seed = 6128
     horizon_noise.frequency = 0.0019
     horizon_noise.fractal_octaves = 5
@@ -115,6 +129,10 @@ func _ready() -> void:
     build_river()
     build_meadow()
     build_rocks()
+    terrain_detail=TerrainDetail.new()
+    terrain_detail.name="TerrainGravel"
+    add_child(terrain_detail)
+    terrain_detail.populate(self,stone_material)
     woodland = Woodland.new()
     woodland.name = "Woodland"
     add_child(woodland)
@@ -203,6 +221,12 @@ func height_at(x: float, z: float) -> float:
     meadow += lowland*(0.72*erosion_noise.get_noise_2d(x*1.8,z*1.8)+0.38*sin(x*0.11+z*0.071)*sin(z*0.078-x*0.09))
     var ground := meadow + side*maxf(12.0,ridge+spur+detail.get_noise_2d(x,z)*6.0)+shoulder-cut
     var rd := absf(road_distance(x,z))
+    # Local rock ribs and low talus relief: fade out at the river, road and old seams.
+    var protected_blend := smoothstep(20.0,48.0,rd)*smoothstep(20.0,45.0,dist)
+    var boundary_fade := (1.0-smoothstep(HALF_X-36.0,HALF_X,absf(x)))*(1.0-smoothstep(HALF_Z-48.0,HALF_Z,absf(z)))
+    var relief := detail_noise.get_noise_2d(x,z)
+    var ribs := sin(x*0.062+z*0.031+relief*2.7)*sin(z*0.049-x*0.034)
+    ground += protected_blend*boundary_fade*(0.30*relief+side*(2.8*relief+1.7*ribs))
     var road_level := water_y(z)+4.1+4.5*hills.get_noise_2d(road_x(z),z)+0.22*sin(z*0.049)
     var width := road_width(z)
     ground = lerpf(road_level+road_profile(x,z),ground,smoothstep(width,9.5,rd))
@@ -358,32 +382,57 @@ func build_terrain() -> void:
     terrain_material.shader = LAND_SHADER
     terrain_material.set_shader_parameter("grain",grain_texture())
     terrain_material.set_shader_parameter("has_photos",photo_ready)
+    terrain_material.set_shader_parameter("has_surface_detail",material_detail_ready)
     for role in ["grass","road","rock"]:
         var texture := photo_texture(role)
         if texture != null:
             terrain_material.set_shader_parameter(role+"_photo",texture)
+        var packed := detail_texture(role)
+        if packed!=null:
+            terrain_material.set_shader_parameter(role+"_detail",packed)
     node.material_override = terrain_material
     add_child(node)
 
-func photo_texture(role: String) -> ImageTexture:
-    var path := ProjectSettings.globalize_path("res://generated/"+role+".jpg")
+func cached_texture(role: String, suffix: String, cache: Dictionary) -> ImageTexture:
+    if cache.has(role):
+        return cache[role] as ImageTexture
+    var path := ProjectSettings.globalize_path("res://generated/"+role+suffix)
     if not FileAccess.file_exists(path):
         return null
     var image := Image.new()
     if image.load(path)!=OK or image.is_empty():
         return null
     image.generate_mipmaps()
-    return ImageTexture.create_from_image(image)
+    var texture := ImageTexture.create_from_image(image)
+    cache[role]=texture
+    return texture
+
+func photo_texture(role: String) -> ImageTexture:
+    return cached_texture(role,".jpg",diffuse_textures)
+
+func detail_texture(role: String) -> ImageTexture:
+    return cached_texture(role,"_detail.png",detail_textures)
 
 func load_source_data() -> void:
     if not FileAccess.file_exists("res://generated/manifest.json"):
         print("REBORN sources absent: procedural fallback")
         return
-    photo_ready = true
+    var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://generated/manifest.json"))
+    if not data is Dictionary or not data.has("materials"):
+        return
+    photo_ready=true
+    material_detail_ready=true
     for role in ["grass","road","rock"]:
-        if photo_texture(role)==null:
-            photo_ready = false
-    print("REBORN data: photo=",photo_ready)
+        var entry: Dictionary=data.materials.get(role,{})
+        if entry.get("license","")!="CC0" or photo_texture(role)==null:
+            photo_ready=false
+        var packed := detail_texture(role)
+        var provenance: Dictionary=entry.get("surface_detail",{})
+        if packed==null or packed.get_width()!=512 or packed.get_height()!=512 or not provenance.has("normal"):
+            material_detail_ready=false
+        else:
+            material_detail_sources[role]=provenance
+    print("REBORN data: photo=",photo_ready," packed surface=",material_detail_ready," provenance=",material_detail_sources.keys())
 
 func horizon_height(x: float,z: float) -> float:
     # Authored fictional ridges: no geographic coordinates or elevation downloads.
@@ -617,19 +666,25 @@ func build_meadow() -> void:
     print("REBORN grass LOD: ",grass_count," clumps, ",grass_batches.size()," near/far cells, triangles ",grass_near_triangles,"/",grass_far_triangles)
 
 func build_rocks() -> void:
-    var mesh := SphereMesh.new()
-    mesh.radial_segments = 9
-    mesh.rings = 4
-    var material := ShaderMaterial.new()
-    material.shader = STONE_SHADER
+    stone_material=ShaderMaterial.new()
+    stone_material.shader=STONE_SHADER
     var photo := photo_texture("rock")
-    material.set_shader_parameter("has_photo",photo!=null)
+    var packed := detail_texture("rock")
+    stone_material.set_shader_parameter("has_photo",photo!=null)
+    stone_material.set_shader_parameter("has_detail",packed!=null)
     if photo!=null:
-        material.set_shader_parameter("rock_photo",photo)
-    mesh.material = material
+        stone_material.set_shader_parameter("rock_photo",photo)
+    if packed!=null:
+        stone_material.set_shader_parameter("rock_detail",packed)
+    var meshes: Array[ArrayMesh]=[]
+    var groups: Array[Array]=[[],[],[]]
+    for i in range(3):
+        var mesh := StoneMesh.make(722+i)
+        mesh.surface_set_material(0,stone_material)
+        meshes.append(mesh)
+        rock_triangles=maxi(rock_triangles,mesh.surface_get_array_len(0)/3)
     var rng := RandomNumberGenerator.new()
     rng.seed = 611
-    var transforms: Array[Transform3D] = []
     for i in range(320):
         var z := rng.randf_range(-180.0,180.0)
         var x := river_x(z)+rng.randf_range(8.0,16.0)*(1.0 if i%2==0 else -1.0)
@@ -639,19 +694,23 @@ func build_rocks() -> void:
             continue
         var size := rng.randf_range(0.10,0.58)
         var b := Basis(Vector3.UP,rng.randf_range(0,TAU)).rotated(Vector3.RIGHT,rng.randf_range(-0.22,0.22)).scaled(Vector3(size*rng.randf_range(1.1,1.8),size*rng.randf_range(0.50,0.92),size))
-        transforms.append(Transform3D(b,Vector3(x,surface_height(x,z)+size*0.10,z)))
-    var multi := MultiMesh.new()
-    multi.transform_format = MultiMesh.TRANSFORM_3D
-    multi.mesh = mesh
-    multi.instance_count = transforms.size()
-    for i in range(transforms.size()):
-        multi.set_instance_transform(i,transforms[i])
-    rock_count = transforms.size()
-    var node := MultiMeshInstance3D.new()
-    node.name = "RiverbankRocks"
-    node.multimesh = multi
-    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    add_child(node)
+        var p := Vector3(x,surface_height(x,z),z)
+        groups[i%3].append(Transform3D(b,p))
+        rock_origins.append(p)
+    rock_count=rock_origins.size()
+    for i in range(3):
+        var multi := MultiMesh.new()
+        multi.transform_format=MultiMesh.TRANSFORM_3D
+        multi.mesh=meshes[i]
+        multi.instance_count=groups[i].size()
+        for k in range(groups[i].size()):
+            multi.set_instance_transform(k,groups[i][k])
+        var node := MultiMeshInstance3D.new()
+        node.name="RiverbankRocks_%d"%i
+        node.multimesh=multi
+        node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(node)
+    print("REBORN angular rocks: ",rock_count," rocks, ",rock_triangles," triangles per rock")
 
 # Bake a small, local AO-like map once; the low-end renderer needs just one texture sample.
 # Tree shadows use a consistent sun direction. This is a stylised static approximation.
@@ -734,7 +793,7 @@ func build_light() -> void:
 
 func setup_projected_lighting() -> void:
     projected_shadows.initialize()
-    for material in [terrain_material,backdrop_material,grass_material,river_material]:
+    for material in [terrain_material,backdrop_material,grass_material,river_material,stone_material]:
         material.set_shader_parameter("cloud_noise",cloud_noise_texture)
     for material in [terrain_material,grass_material]:
         material.set_shader_parameter("solar_shadow",projected_shadows.texture)
@@ -777,7 +836,7 @@ func set_world_hour(hour: float) -> void:
     var solar_mask := 0.0 if quality_shadows else smoothstep(0.035,0.22,elevation)*filtered_direct*1.0
     cloud_shadow_strength = filtered_direct*0.74
     cloud_phase_offset=Vector2(sin(world_hour*TAU/24.0),cos(world_hour*TAU/24.0))*0.30
-    for material in [terrain_material,backdrop_material,grass_material,river_material,sky_material]:
+    for material in [terrain_material,backdrop_material,grass_material,river_material,sky_material,stone_material]:
         material.set_shader_parameter("cloud_offset",cloud_phase_offset)
         material.set_shader_parameter("cloud_cover",cloud_cover)
         material.set_shader_parameter("cloud_strength",cloud_shadow_strength)
@@ -807,6 +866,8 @@ func set_world_hour(hour: float) -> void:
     river_material.set_shader_parameter("wind_strength",wind)
     river_material.set_shader_parameter("reflection_tint",Vector3(fog.r,fog.g,fog.b))
     terrain_material.set_shader_parameter("weather_wetness",ground_wetness)
+    stone_material.set_shader_parameter("weather_wetness",ground_wetness)
+    stone_material.set_shader_parameter("snow_cover",snow_cover)
     backdrop_material.set_shader_parameter("weather_wetness",ground_wetness*0.6)
     grass_material.set_shader_parameter("wind_strength",wind)
     for material in [terrain_material,backdrop_material,grass_material]:
@@ -905,7 +966,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 1.7  |  Lighting & Shadow Pro\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter  L: Shadow mode"
+    label.text = "REBORN 1.8  |  Terrain & Textures Pro\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter  L: Shadow mode"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))

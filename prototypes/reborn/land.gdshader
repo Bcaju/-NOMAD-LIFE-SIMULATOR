@@ -8,21 +8,29 @@ void vertex() {
     up_normal = NORMAL;
 }
 void fragment() {
-    float small = texture(grain, ground.xz * 0.58).r;
-    float broad = texture(grain, ground.xz * 0.016).r;
-    float road_x = 27.0 + 16.0*sin(ground.z*0.012) + 6.0*sin(ground.z*0.027);
+    vec3 coarse = texture(grain,ground.xz*0.019).rgb;
+    vec3 middle = texture(grain,ground.xz*0.19).rgb;
+    vec3 fine = texture(grain,ground.xz*1.3).rgb;
+    float broad = clamp(coarse.r*0.75+middle.r*0.25,0.0,1.0);
+    float rough = smoothstep(0.18,0.84,fine.r);
+    float road_x = 27.0+16.0*sin(ground.z*0.012)+6.0*sin(ground.z*0.027);
     float d = abs(ground.x-road_x);
-    float track = 1.0-smoothstep(0.46,0.82,abs(d-1.13));
-    float verge = 1.0-smoothstep(2.3,3.8,d);
-    vec3 meadow = mix(vec3(0.19,0.25,0.087),vec3(0.40,0.43,0.19),broad);
-    float slope = smoothstep(0.20,0.62,1.0-normalize(up_normal).y);
-    vec3 rock = mix(vec3(0.31,0.29,0.24),vec3(0.52,0.48,0.40),broad);
-    vec3 soil = mix(vec3(0.39,0.32,0.21),vec3(0.57,0.49,0.35),small);
+    float track = 1.0-smoothstep(0.39,0.75,abs(d-1.13)+(middle.r-0.5)*0.28);
+    float verge = 1.0-smoothstep(2.0,3.25,d+(middle.r-0.5)*0.5);
+    vec3 meadow = mix(vec3(0.16,0.25,0.075),vec3(0.36,0.46,0.19),broad);
+    float dry = smoothstep(0.48,0.79,coarse.b*0.7+middle.r*0.3);
+    meadow=mix(meadow,vec3(0.44,0.44,0.23),dry*0.50);
+    float slope = smoothstep(0.15,0.47,1.0-normalize(up_normal).y+(middle.r-0.5)*0.08);
+    vec3 rock = mix(vec3(0.28,0.29,0.26),vec3(0.52,0.49,0.40),middle.r);
+    vec3 soil = mix(vec3(0.33,0.27,0.19),vec3(0.59,0.52,0.39),rough);
+    float gravel=smoothstep(0.73,0.91,fine.b)*smoothstep(0.40,0.70,middle.b);
+    soil=mix(soil,vec3(0.61,0.59,0.54),gravel*0.55);
     float river_x = -43.0+19.0*sin(ground.z*0.009)+7.0*sin(ground.z*0.021);
-    float bank = 1.0-smoothstep(6.0,13.0,abs(ground.x-river_x));
-    vec3 base = mix(meadow,rock,slope);
-    base = mix(base,soil,bank*0.65);
-    base = mix(base,soil,verge*0.47 + track*verge*0.49);
-    ALBEDO = base*(0.79+small*0.40);
-    ROUGHNESS = 0.95;
+    float bank = 1.0-smoothstep(6.0,13.0,abs(ground.x-river_x)+(middle.r-0.5)*2.0);
+    vec3 base=mix(meadow,rock,slope*0.92);
+    base=mix(base,soil,bank*0.78);
+    base=mix(base,soil,verge*0.22+track*verge*0.76);
+    float micro=0.81+0.28*fine.r+0.12*fine.g;
+    ALBEDO=base*micro;
+    ROUGHNESS=0.94;
 }

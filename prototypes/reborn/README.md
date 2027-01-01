@@ -1,14 +1,16 @@
-# NOMAD LIFE SIMULATOR — REBORN 0.2
+# NOMAD LIFE SIMULATOR — REBORN 0.3
 
-An independent environment prototype. Original project and entry scene remain unchanged. The initial landscape is artist-directed procedural terrain, NOT surveyed Ikhtamir elevation or a photorealistic asset pack. No vehicles, simulation, terrain collision, mobile controls or release APK in this milestone.
+An independent Godot environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
-Run with Godot 4.5.1 or newer (Compatibility renderer):
+Install Pillow and run:
+    python3 prototypes/reborn/tools/prepare_assets.py
+
+This fetches 1K CC0 ground photographs from Poly Haven, verifies source size and checksum, records provenance in generated/manifest.json and caches the textures. The game does not fetch resources from the network. If the materials are absent, procedural materials are used.
+
+Run with Godot 4.5.1 or newer:
     godot --path prototypes/reborn
-    godot --headless --path prototypes/reborn --script res://tests/check_world.gd
+    godot --headless --path prototypes/reborn --script res://tests/check_world.gd -- --require-assets
 
-WASD moves the survey camera, arrow keys or right mouse button look around, Space switches between ground and overview height. Escape releases the mouse. The initial scene uses one terrain mesh (~98k triangles), one river mesh, one instanced grass mesh (at most 7600 grass clumps and 320 rock instances), simple materials and no expensive dynamic shadows. These are initial budget choices, not measured FPS.
+WASD moves the camera, arrows/right mouse button look, Space switches viewpoint height. Escape releases mouse. The authored 680 x 1120 m valley is surrounded by a 4.8 km fictional mountain backdrop. Both inner and outer terrain use consistent edge vertex counts. The backdrop is a visual extension only, not a playable map expansion. The screenshot CI captures overview and ground-level images.
 
-Acceptance gate: obtain real Godot screenshots and approve composition, terrain silhouette, path, river banks, ground-level scale and vegetation density. Measure actual Chromebook and Android FPS before increasing quality. Then replace procedural surface detail with licensed real materials, add geographically grounded height data, layered horizon/trees/rocks, and improve water and lighting. Do not begin vehicles until world visuals are accepted. No external assets are represented as included.
-
-## 0.2 Visual iteration
-Asymmetric ridges, layered procedural gravel/grass material, custom cloud sky and reduced haze, curved multi-blade grass, instanced riverbank stones, revised camera, two actual render captures (overview and ground level). This is still a procedural study; not real photographic textures or DEM data. No measured device FPS or release build. The original 0.1 branch remains available.
+Credits: Poly Haven CC0 https://polyhaven.com. No real-world reconstruction, vehicle or APK in this milestone. Evaluate actual Godot visuals and measure Chromebook/Android performance before adding simulation systems.

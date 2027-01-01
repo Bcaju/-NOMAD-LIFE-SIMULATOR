@@ -27,6 +27,14 @@ func run() -> void:
     check(world.grass_count>1000 and world.grass_count<=7600,"Grass budget")
     check(world.rock_count>100 and world.rock_count<=320,"Rock budget")
     check(is_instance_valid(world.camera),"Camera missing")
+    check(world.backdrop_triangles==4*(world.NX+world.NZ)*16,"Backdrop geometry budget")
+    check(world.has_node("MountainBackdrop"),"Backdrop not built")
+    if world.has_node("MountainBackdrop"):
+        var arr = world.get_node("MountainBackdrop").mesh.surface_get_arrays(0)
+        var normals: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+        check(normals[normals.size()/2].y>0.0,"Backdrop normals must face up")
+    if "--require-assets" in OS.get_cmdline_user_args():
+        check(world.photo_ready,"Licensed photo materials missing")
     if "--capture" in OS.get_cmdline_user_args() and failures==0:
         for i in range(12):
             await process_frame

@@ -2,6 +2,10 @@ shader_type spatial;
 render_mode cull_back, diffuse_lambert;
 uniform sampler2D bed_photo : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool has_gravel = false;
+uniform vec3 sun_direction=vec3(0.0,0.85,-0.45);
+uniform float daylight=1.0;
+uniform float sun_strength=1.0;
+uniform vec3 reflection_tint=vec3(0.66,0.77,0.88);
 varying vec3 river_pos;
 varying float depth_m;
 void vertex() {
@@ -30,12 +34,12 @@ void fragment() {
     vec3 deep=vec3(0.055,0.18,0.16);
     vec3 transmitted=deep*(1.0-absorption)+bed*vec3(0.67,0.87,0.81)*absorption;
     float fresnel=0.025+0.975*pow(1.0-clamp(dot(NORMAL,normalize(VIEW)),0.0,1.0),5.0);
-    vec3 sky_color=mix(vec3(0.28,0.49,0.66),vec3(0.63,0.74,0.81),0.5+0.5*sin(c)*0.06);
-    float glints=pow(max(dot(reflect(-normalize(vec3(0.60,0.68,0.42)),n),normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz)),0.0),72.0);
+    vec3 sky_color=reflection_tint*(0.84+0.04*sin(c));
+    float glints=pow(max(dot(reflect(-normalize(sun_direction),n),normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz)),0.0),72.0);
     float foam=smoothstep(0.03,0.14,depth_m)*(1.0-smoothstep(0.14,0.30,depth_m));
     foam*=smoothstep(0.83,0.98,sin(across*3.7+z*1.6+TIME*1.35)*0.5+0.5)*0.16;
     ALBEDO=mix(mix(transmitted,sky_color,fresnel*0.88),vec3(0.72,0.77,0.71),foam);
-    EMISSION=vec3(1.0,0.84,0.63)*glints*0.18;
+    EMISSION=vec3(1.0,0.84,0.63)*glints*0.18*sun_strength + sky_color*fresnel*(1.0-daylight)*0.09;
     ROUGHNESS=mix(0.40,0.24,damp);
     SPECULAR=0.52;
 }

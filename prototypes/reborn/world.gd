@@ -41,6 +41,15 @@ const RIVER_COLS := 16
 const RIVER_HALF_WIDTH := 13.0
 var river_mesh: ArrayMesh
 var river_depth_samples := PackedFloat32Array()
+var sky_material: ShaderMaterial
+var river_material: ShaderMaterial
+var clock_label: Label
+var world_hour := 12.75
+var clock_running := true
+var clock_accumulator := 0.0
+var solar_direction := Vector3.UP
+var daylight := 1.0
+const REAL_SECONDS_PER_HOUR := 60.0
 
 func _ready() -> void:
     hills.seed = 1908
@@ -72,6 +81,8 @@ func _ready() -> void:
     wild_meadow.populate(self)
     build_contact_shadows()
     build_camera()
+    clock_running = not ("--capture" in OS.get_cmdline_user_args() or "--freeze-clock" in OS.get_cmdline_user_args()) and DisplayServer.get_name()!="headless"
+    set_world_hour(world_hour)
     print("REBORN ready: ", NX * NZ * 2, " terrain triangles; ", grass_count, " grass clumps")
 
 func road_x(z: float) -> float:
@@ -345,6 +356,7 @@ func build_river() -> void:
     river_mesh = s.commit()
     var material := ShaderMaterial.new()
     material.shader = WATER_SHADER
+    river_material = material
     var gravel := photo_texture("road")
     material.set_shader_parameter("has_gravel",gravel!=null)
     if gravel!=null:
@@ -468,10 +480,8 @@ func build_contact_shadows() -> void:
     var map := Image.create(SIZE,SIZE,false,Image.FORMAT_R8)
     map.fill(Color.WHITE)
     for p in woodland.tree_origins:
-        stamp_shadow(map,p,2.7,0.29)
-        for step in range(1,5):
-            var offset := Vector3(-0.82,0,-0.57)*float(step)*1.25
-            stamp_shadow(map,p+offset,2.15,0.13)
+        # Contact-only shade stays valid as the sun moves.
+        stamp_shadow(map,p,2.7,0.34)
     for p in woodland.shrub_origins:
         stamp_shadow(map,p,1.2,0.18)
     for p in woodland.outcrop_origins:
@@ -497,10 +507,11 @@ func stamp_shadow(map: Image,p: Vector3,radius: float,strength: float) -> void:
             map.set_pixel(x,y,Color(value,value,value))
 
 func build_light() -> void:
-    var sky_material := ShaderMaterial.new()
+    sky_material = ShaderMaterial.new()
     sky_material.shader = SKY_SHADER
     var sky := Sky.new()
     sky.sky_material = sky_material
+    sky.radiance_size = Sky.RADIANCE_SIZE_64
     var environment := Environment.new()
     environment.background_mode = Environment.BG_SKY
     environment.sky = sky
@@ -525,6 +536,48 @@ func build_light() -> void:
     sun_light = sun
     add_child(sun)
 
+# Fictional local time, not a real latitude/date astronomical model.
+# Positive X is east; the light and both shaders share the same solar direction.
+func set_world_hour(hour: float) -> void:
+    world_hour = fposmod(hour,24.0)
+    var phase := (world_hour-6.0)*TAU/24.0
+    solar_direction = Vector3(cos(phase),sin(phase)*0.82,-0.44).normalized()
+    var elevation := solar_direction.y
+    daylight = smoothstep(-0.12,0.24,elevation)
+    var direct := smoothstep(-0.045,0.28,elevation)
+    var warmth := (1.0-smoothstep(0.02,0.45,elevation))*smoothstep(-0.14,-0.025,elevation)
+    var solar_color := Color(1.0,0.96,0.87).lerp(Color(1.0,0.58,0.29),warmth)
+    sun_light.look_at(sun_light.global_position-solar_direction,Vector3.UP)
+    sun_light.light_color = solar_color
+    sun_light.light_energy = 1.20*direct
+    sun_light.shadow_enabled = "--quality-shadows" in OS.get_cmdline_user_args() and direct>0.08
+    var sky_horizon := Color(0.65,0.77,0.88).lerp(Color(0.95,0.47,0.22),warmth*0.72)
+    var fog := Color(0.043,0.065,0.12).lerp(sky_horizon,daylight)
+    scene_environment.ambient_light_color = Color(0.45,0.59,0.92).lerp(Color(0.78,0.84,0.96),daylight)
+    scene_environment.ambient_light_energy = lerpf(0.16,0.48,daylight)
+    scene_environment.fog_light_color = fog
+    scene_environment.fog_density = lerpf(0.00048,0.00072,daylight)
+    sky_material.set_shader_parameter("sun_direction",solar_direction)
+    sky_material.set_shader_parameter("daylight",daylight)
+    sky_material.set_shader_parameter("twilight",warmth)
+    sky_material.set_shader_parameter("cloud_phase",world_hour/24.0)
+    river_material.set_shader_parameter("sun_direction",solar_direction)
+    river_material.set_shader_parameter("daylight",daylight)
+    river_material.set_shader_parameter("sun_strength",direct)
+    river_material.set_shader_parameter("reflection_tint",Vector3(fog.r,fog.g,fog.b))
+    if is_instance_valid(clock_label):
+        var mins := int(world_hour*60.0)%1440
+        clock_label.text = "%02d:%02d  |  %s" % [mins/60,mins%60,"Time running" if clock_running else "Time paused"]
+
+func advance_clock(delta: float) -> void:
+    if not clock_running:
+        return
+    clock_accumulator += delta
+    if clock_accumulator>=0.25:
+        var elapsed := clock_accumulator
+        clock_accumulator = 0.0
+        set_world_hour(world_hour+elapsed/REAL_SECONDS_PER_HOUR)
+
 func build_camera() -> void:
     camera = Camera3D.new()
     camera.name = "LandscapeCamera"
@@ -540,13 +593,18 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 0.9  |  River study\nWASD: move   Arrows / RMB: look   Space: view height"
+    label.text = "REBORN 1.0  |  World foundation\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))
     label.add_theme_constant_override("shadow_offset_x",2)
     label.add_theme_constant_override("shadow_offset_y",2)
     ui.add_child(label)
+    clock_label = Label.new()
+    clock_label.position = Vector2(12,92)
+    clock_label.visible = label.visible
+    clock_label.add_theme_color_override("font_shadow_color",Color.BLACK)
+    ui.add_child(clock_label)
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
@@ -558,6 +616,14 @@ func _unhandled_input(event: InputEvent) -> void:
     elif event is InputEventKey and event.pressed and not event.echo:
         if event.keycode == KEY_SPACE:
             height_offset = 1.75 if height_offset>3.0 else 5.5
+        elif event.keycode in [KEY_1,KEY_2,KEY_3,KEY_4]:
+            var hours := {KEY_1:6.25,KEY_2:12.75,KEY_3:17.75,KEY_4:0.0}
+            clock_accumulator = 0.0
+            set_world_hour(float(hours[event.keycode]))
+        elif event.keycode == KEY_T:
+            clock_running = not clock_running
+            clock_accumulator = 0.0
+            set_world_hour(world_hour)
         elif event.keycode == KEY_ESCAPE:
             mouse_look = false
             Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -565,6 +631,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
     if not is_instance_valid(camera):
         return
+    advance_clock(delta)
     yaw += (float(Input.is_physical_key_pressed(KEY_LEFT))-float(Input.is_physical_key_pressed(KEY_RIGHT)))*delta
     pitch = clampf(pitch+(float(Input.is_physical_key_pressed(KEY_UP))-float(Input.is_physical_key_pressed(KEY_DOWN)))*delta,-0.9,0.7)
     camera.rotation = Vector3(pitch,yaw,0)

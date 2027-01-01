@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_back, diffuse_lambert;
 uniform sampler2D bed_photo : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool has_gravel = false;
-uniform vec3 sun_direction=vec3(0.0,0.85,-0.45);
+#include "res://cloud_lighting.gdshaderinc"
 uniform float daylight=1.0;
 uniform float sun_strength=1.0;
 uniform float rain_amount=0.0;
@@ -47,15 +47,17 @@ void fragment() {
     float fresnel=0.025+0.975*pow(1.0-clamp(dot(NORMAL,normalize(VIEW)),0.0,1.0),5.0);
     vec3 sky_color=reflection_tint*(0.84+0.04*sin(c));
     // Fresnel-tinted ambient reflection remains visible under indirect twilight light.
+    float cloud=cloud_shadow(river_pos);
     float glints=pow(max(dot(reflect(-normalize(sun_direction),n),normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz)),0.0),72.0);
     float foam=smoothstep(0.03,0.14,depth_m)*(1.0-smoothstep(0.14,0.30,depth_m));
     foam*=smoothstep(0.83,0.98,sin(across*3.7+z*1.6+TIME*1.35)*0.5+0.5)*0.16;
     ALBEDO=mix(mix(transmitted,sky_color,fresnel*0.88),vec3(0.72,0.77,0.71),foam);
-    EMISSION=vec3(1.0,0.84,0.63)*glints*0.18*sun_strength + sky_color*fresnel*(0.025+0.075*(1.0-daylight));
+    EMISSION=vec3(1.0,0.84,0.63)*glints*0.24*sun_strength*(1.0-cloud) + sky_color*fresnel*(0.025+0.075*(1.0-daylight));
     float ice_lines=pow(1.0-abs(sin(x*0.77+z*0.29+sin(z*0.40)*1.7)),18.0);
     vec3 ice=mix(vec3(0.41,0.57,0.65),vec3(0.78,0.85,0.89),ice_lines*0.7+(1.0-damp)*0.23);
-    ALBEDO=mix(ALBEDO,ice,freeze);
+    ALBEDO=mix(ALBEDO,ice,freeze)*mix(vec3(1.0),vec3(0.70,0.78,0.88),cloud);
     EMISSION*=1.0-freeze*0.65;
     ROUGHNESS=mix(mix(mix(0.40,0.24,damp),0.46,rain_amount),0.36,freeze);
     SPECULAR=0.52;
 }
+

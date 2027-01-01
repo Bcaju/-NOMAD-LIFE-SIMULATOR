@@ -4,6 +4,9 @@ const MAX_TREES := 260
 const MAX_SHRUBS := 420
 const MAX_OUTCROPS := 110
 var tree_origins := PackedVector3Array()
+var shadow_trees: Array[Transform3D] = []
+var shadow_shrubs: Array[Transform3D] = []
+var shadow_rocks: Array[Transform3D] = []
 var shrub_origins := PackedVector3Array()
 var outcrop_origins := PackedVector3Array()
 var foliage_atlas: ImageTexture
@@ -221,7 +224,8 @@ func tree_mesh(seed_value: int, far: bool=false) -> ArrayMesh:
     needles.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
     needles.alpha_scissor_threshold = 0.29
     needles.roughness = 1.0
-    needles.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+    needles.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+    needles.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
     mesh.surface_set_material(1,needles)
     foliage_materials.append(needles)
     return mesh
@@ -235,11 +239,11 @@ func apply_season(dryness: float,snow: float) -> void:
         # Larch-like deciduous conifers lose needles in winter.
         material.albedo_texture = bare_atlas if snow>0.55 else foliage_atlas
         material.alpha_scissor_threshold = 0.46 if snow>0.55 else 0.29
-        material.albedo_color = Color.WHITE.lerp(Color(1.0,0.66,0.31),dryness*0.83) if snow<=0.55 else Color(0.82,0.81,0.79)
+        material.albedo_color = Color(0.87,0.92,0.83).lerp(Color(0.94,0.66,0.31),dryness*0.83) if snow<=0.55 else Color(0.82,0.81,0.79)
     if is_instance_valid(shrub_material):
         shrub_material.albedo_texture = shrub_bare_atlas if snow>0.55 else shrub_atlas
         shrub_material.alpha_scissor_threshold = 0.46 if snow>0.55 else 0.29
-        shrub_material.albedo_color = Color.WHITE.lerp(Color(1.0,0.69,0.36),dryness*0.72) if snow<=0.55 else Color(0.84,0.81,0.77)
+        shrub_material.albedo_color = Color(0.88,0.92,0.84).lerp(Color(0.95,0.69,0.36),dryness*0.72) if snow<=0.55 else Color(0.84,0.81,0.77)
 
 func mesh_triangles(mesh: ArrayMesh) -> int:
     var total := 0
@@ -291,6 +295,7 @@ func place_tree_lod(label: String,transforms: Array[Transform3D]) -> void:
             node.position = center
             node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             if lod==0:
+                node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
                 node.visibility_range_end = 110.0
                 foliage_near_instances += batch.size()
             else:
@@ -323,7 +328,8 @@ func shrub_mesh() -> ArrayMesh:
     shrub_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
     shrub_material.alpha_scissor_threshold = 0.29
     shrub_material.roughness = 1.0
-    shrub_material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+    shrub_material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+    shrub_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
     mesh.surface_set_material(0,shrub_material)
     shrub_triangles=mesh_triangles(mesh)
     return mesh
@@ -340,7 +346,7 @@ func place_batch(label: String,mesh: Mesh,transforms: Array[Transform3D]) -> voi
     var node := MultiMeshInstance3D.new()
     node.name = label
     node.multimesh = multi
-    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     add_child(node)
 
 func populate(world: Node3D) -> void:
@@ -379,6 +385,7 @@ func populate(world: Node3D) -> void:
         else:
             trees_b.append(tr)
         tree_origins.append(p)
+        shadow_trees.append(tr)
     for attempt in range(1000):
         if shrub_origins.size()>=MAX_SHRUBS:
             break
@@ -393,6 +400,7 @@ func populate(world: Node3D) -> void:
         var scale := rng.randf_range(0.65,1.55)
         bushes.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale),p-Vector3.UP*0.035))
         shrub_origins.append(p)
+        shadow_shrubs.append(bushes[-1])
     var rock := SphereMesh.new()
     rock.radial_segments = 8
     rock.rings = 4
@@ -417,6 +425,7 @@ func populate(world: Node3D) -> void:
         b = b.scaled(Vector3(scale*1.5,scale*0.70,scale))
         stones.append(Transform3D(b,p+Vector3.UP*scale*0.12))
         outcrop_origins.append(p)
+        shadow_rocks.append(stones[-1])
     foliage_atlas = make_foliage_atlas()
     bare_atlas = make_foliage_atlas(true)
     shrub_atlas = make_foliage_atlas(false,true)

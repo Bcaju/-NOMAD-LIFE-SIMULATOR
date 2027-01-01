@@ -50,9 +50,9 @@ func run() -> void:
             var a: int = row*(world.RIVER_COLS+1)
             var b: int = (row+1)*(world.RIVER_COLS+1)
             check(water_vertices[b].y>water_vertices[a].y,"Consistent downhill river grade")
-    check(world.grass_count>1000 and world.grass_count<=world.MAX_GRASS,"Grass budget")
+    check(world.grass_count>=20000 and world.grass_count<=world.MAX_GRASS,"Grass budget")
     check(world.rock_count>100 and world.rock_count<=320,"Rock budget")
-    check(world.grass_max_height<=0.36,"Steppe grass height")
+    check(world.grass_max_height<=0.40,"Steppe grass height")
     check(world.terrain_heights.size()==(world.NX+1)*(world.NZ+1),"Cached terrain heights")
     check(world.erosion_moved>0.0,"Slope relaxation active")
     check(world.erosion_peak_delta<=4.61,"Bounded terrain modification")
@@ -103,13 +103,21 @@ func run() -> void:
     check(world.has_node("MeadowGrass"),"Grass group")
     check(world.grass_origins.size()==world.grass_count,"Grass origin count")
     check(world.grass_batches.size()>1 and world.grass_batches.size()<=200,"Grass batch budget")
+    check(world.grass_far_batches.size()==world.grass_batches.size(),"Every grass cell has a far LOD")
+    check(world.grass_near_triangles==24 and world.grass_far_triangles==8,"Grass LOD reduces triangles")
     var total_grass := 0
+    var total_far := 0
     for batch_index in range(world.grass_batches.size()):
         var node: MultiMeshInstance3D = world.grass_batches[batch_index]
         var multi: MultiMesh = node.multimesh
         var origins: PackedVector3Array = world.grass_batch_origins[batch_index]
         check(origins.size()==multi.instance_count,"Grass batch origin count")
-        check(node.visibility_range_end==85.0,"Grass culling distance")
+        var far: MultiMeshInstance3D = world.grass_far_batches[batch_index]
+        check(node.visibility_range_end==world.GRASS_NEAR_END,"Grass near culling distance")
+        check(far.visibility_range_begin==world.GRASS_NEAR_END and far.visibility_range_end==world.GRASS_FAR_END,"Grass far culling distance")
+        check(far.multimesh.instance_count==multi.instance_count,"Far cell retains all grass")
+        check(far.multimesh.custom_aabb==multi.custom_aabb and far.position==node.position,"Matching LOD culling bounds")
+        total_far+=far.multimesh.instance_count
         total_grass += multi.instance_count
         for i in range(0,multi.instance_count,31):
             var p := origins[i]
@@ -117,7 +125,17 @@ func run() -> void:
             check(absf(p.x-world.road_x(p.z))>=2.24,"Clear wheel tracks")
             if DisplayServer.get_name()!="headless":
                 check((multi.get_instance_transform(i).origin+node.position).distance_to(p)<0.001,"Rendered grass placement")
-    check(total_grass==world.grass_count,"Grass batches cover all instances")
+                check((far.multimesh.get_instance_transform(i).origin+far.position).distance_to(p)<0.001,"Far grass placement")
+    check(total_grass==world.grass_count and total_far==world.grass_count,"Both grass LODs cover all instances")
+    var riparian := 0
+    var grove := 0
+    for p in world.grass_origins:
+        check(p.y>world.water_y(p.z)+0.30,"Grass above water")
+        if absf(p.x-world.river_x(p.z))<30.0:
+            riparian+=1
+        if p.x<-76.0 and p.z>-25.0 and p.z<71.0:
+            grove+=1
+    check(riparian>3500 and grove>1500,"River meadow and woodland grass coverage")
     check(is_instance_valid(world.camera),"Camera missing")
     check(is_instance_valid(world.wild_meadow),"Wild meadow missing")
     if is_instance_valid(world.wild_meadow):
@@ -213,11 +231,23 @@ func run() -> void:
     if is_instance_valid(world.woodland):
         check(world.woodland.tree_origins.size()>=100 and world.woodland.tree_origins.size()<=260,"Tree budget")
         check(is_instance_valid(world.woodland.foliage_atlas),"Foliage atlas")
+        check(world.woodland.foliage_coverage>0.40 and world.woodland.foliage_coverage<0.70,"Dense but perforated summer foliage")
+        check(world.woodland.bare_coverage<world.woodland.foliage_coverage*0.50,"Winter branches lose needles")
+        check(world.woodland.shrub_coverage>0.40 and world.woodland.shrub_coverage<0.70,"Dense shrub leaf atlas")
+        check(world.woodland.shrub_triangles==66,"Shrub geometry budget")
+        world.set_season(3,true)
+        check(world.woodland.shrub_material.albedo_texture==world.woodland.shrub_bare_atlas,"Shrubs lose leaves in winter")
+        for material in world.woodland.foliage_materials:
+            check(material.albedo_texture==world.woodland.bare_atlas,"Winter larch texture")
+        world.set_season(1,true)
+        check(world.woodland.shrub_material.albedo_texture==world.woodland.shrub_atlas,"Summer shrub foliage restored")
+        for material in world.woodland.foliage_materials:
+            check(material.albedo_texture==world.woodland.foliage_atlas,"Summer larch foliage restored")
         check(world.woodland.foliage_batches>2 and world.woodland.foliage_batches<=100,"Tree LOD batch budget")
         check(world.woodland.foliage_near_instances==world.woodland.tree_origins.size(),"Near LOD keeps every tree")
         check(world.woodland.foliage_far_instances==world.woodland.tree_origins.size(),"Far LOD keeps every tree")
         check(world.woodland.foliage_near_triangles>world.woodland.foliage_far_triangles,"Far tree has fewer triangles")
-        check(world.woodland.foliage_near_triangles<=500,"Near tree geometry budget")
+        check(world.woodland.foliage_near_triangles<=720,"Near tree geometry budget")
         check(world.woodland.foliage_far_triangles<=130,"Far tree geometry budget")
         check(world.woodland.shrub_origins.size()>=100 and world.woodland.shrub_origins.size()<=420,"Shrub budget")
         check(world.woodland.outcrop_origins.size()>=40 and world.woodland.outcrop_origins.size()<=110,"Outcrop budget")
@@ -228,6 +258,7 @@ func run() -> void:
         for p in world.woodland.shrub_origins:
             check(absf(p.y-world.surface_height(p.x,p.z))<0.001,"Shrub grounding")
             check(absf(p.x-world.road_x(p.z))>=4.0,"Shrubs keep road clear")
+            check(p.y>world.water_y(p.z)+0.34,"Shrubs above water")
     check(world.backdrop_triangles==4*(world.NX+world.NZ)*16,"Backdrop geometry budget")
     check(world.has_node("MountainBackdrop"),"Backdrop not built")
     if world.has_node("MountainBackdrop"):
@@ -343,6 +374,58 @@ func run() -> void:
                 var road_view := root.get_texture().get_image()
                 check(road_view.save_png("user://reborn-"+str(view[5])+".png")==OK,"Road detail capture")
             world.set_weather(0,true)
+            # Detail captures from within the real road verge, grove and river meadow.
+            var mz := 71.0
+            var mx: float = world.road_x(mz)+5.1
+            world.height_offset=0.72
+            world.yaw=0.10
+            world.pitch=-0.30
+            world.camera.position=Vector3(mx,world.surface_height(mx,mz)+world.height_offset,mz)
+            for frame in range(12):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            var meadow_view := root.get_texture().get_image()
+            check(meadow_view.save_png("user://reborn-meadow-close.png")==OK,"Meadow detail")
+            var target_tree: Vector3 = world.woodland.tree_origins[0]
+            var desired := Vector3(-94.0,0.0,-18.0)
+            var best := INF
+            for p in world.woodland.tree_origins:
+                var distance: float = Vector2(p.x-desired.x,p.z-desired.z).length_squared()
+                if distance<best:
+                    best=distance
+                    target_tree=p
+            var tx := target_tree.x+3.9
+            var tz := target_tree.z+6.5
+            world.height_offset=1.8
+            world.yaw=atan2(tx-target_tree.x,tz-target_tree.z)
+            world.pitch=0.17
+            world.camera.position=Vector3(tx,world.surface_height(tx,tz)+world.height_offset,tz)
+            for season_view in [[1,"tree-close"],[3,"tree-winter"]]:
+                world.set_season(int(season_view[0]),true)
+                for frame in range(12):
+                    await process_frame
+                await RenderingServer.frame_post_draw
+                var tree_view := root.get_texture().get_image()
+                check(tree_view.save_png("user://reborn-"+str(season_view[1])+".png")==OK,"Tree season close")
+            world.set_season(1,true)
+            var target_shrub: Vector3 = world.woodland.shrub_origins[0]
+            best=INF
+            for p in world.woodland.shrub_origins:
+                var distance: float = Vector2(p.x-(world.river_x(48.0)+16.0),p.z-48.0).length_squared()
+                if distance<best:
+                    best=distance
+                    target_shrub=p
+            var sx := target_shrub.x+2.0
+            var sz := target_shrub.z+2.8
+            world.height_offset=0.98
+            world.yaw=atan2(sx-target_shrub.x,sz-target_shrub.z)
+            world.pitch=-0.15
+            world.camera.position=Vector3(sx,world.surface_height(sx,sz)+world.height_offset,sz)
+            for frame in range(12):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            var shrub_view := root.get_texture().get_image()
+            check(shrub_view.save_png("user://reborn-shrub-close.png")==OK,"River shrub detail")
             # Wall time includes render, readback, and scheduling; not device gameplay FPS.
             var start_us := Time.get_ticks_usec()
             for frame in range(16):

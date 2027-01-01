@@ -35,24 +35,33 @@ func tree_mesh(seed_value: int) -> ArrayMesh:
     for layer in range(8):
         var y := 1.3+float(layer)*0.77
         var radius := 1.65*(1.0-float(layer)/9.0)
-        var branch_count := 6 if layer<5 else 4
+        var branch_count := 7 if layer<4 else 5
         for k in range(branch_count):
             var angle := TAU*float(k)/branch_count+float(layer)*1.13+rng.randf_range(-0.27,0.27)
             var direction := Vector3(cos(angle),0,sin(angle))
             var across := Vector3(-direction.z,0,direction.x)
-            var length := radius*rng.randf_range(0.65,1.2)
+            var length := radius*rng.randf_range(0.58,1.18)
             var inner := Vector3(0,y+0.30,0)
             var tip := Vector3(0,y-0.25,0)+direction*length
             var middle := inner.lerp(tip,0.56)
             var left := middle-across*length*0.32-Vector3.UP*0.18
             var right := middle+across*length*0.32-Vector3.UP*0.18
             var crown := middle+Vector3.UP*length*0.34
-            var tint := Color(0.19,0.31,0.10).lerp(Color(0.37,0.47,0.20),rng.randf())
+            var tint := Color(0.17,0.27,0.095).lerp(Color(0.39,0.46,0.20),rng.randf())
             triangle(s,inner,left,crown,tint.darkened(0.12))
             triangle(s,inner,crown,right,tint)
             triangle(s,left,tip,crown,tint.darkened(0.18))
             triangle(s,crown,tip,right,tint.lightened(0.06))
             triangle(s,left,right,tip,tint.darkened(0.24))
+            # Narrow side sprays break the geometric silhouette without individual needles.
+            for twig in range(2):
+                var sign_value := -1.0 if twig==0 else 1.0
+                var fork := inner.lerp(tip,0.38+0.17*twig)
+                var twig_tip := fork+direction*length*0.30+across*sign_value*length*0.32-Vector3.UP*0.08
+                var crest := fork.lerp(twig_tip,0.50)+Vector3.UP*length*0.14
+                var edge := fork.lerp(twig_tip,0.50)-across*sign_value*length*0.09
+                triangle(s,fork,edge,crest,tint.darkened(0.12))
+                triangle(s,edge,twig_tip,crest,tint.lightened(0.06))
     tapered_section(s,Vector3(0,6.5,0),0.95,0.29,0.0,7,Color(0.28,0.40,0.14),0.2)
     s.generate_normals()
     var mesh := s.commit()
@@ -128,8 +137,9 @@ func populate(world: Node3D) -> void:
                 break
         if crowded:
             continue
-        var scale := rng.randf_range(0.58,1.22)
-        var basis := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(scale,scale,scale))
+        var scale := rng.randf_range(0.60,1.25)
+        var width := scale*rng.randf_range(0.71,1.10)
+        var basis := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale,width))
         var tr := Transform3D(basis,p-Vector3.UP*0.10)
         if attempt%2==0:
             trees_a.append(tr)

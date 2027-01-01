@@ -39,8 +39,9 @@ func run() -> void:
         var dry_count := 0
         for k in range(water_vertices.size()):
             var p := water_vertices[k]
-            var expected := maxf(0.0,p.y-world.surface_height(p.x,p.z))
-            check(absf(water_uv[k].x-expected)<0.002,"Water depth follows rendered bed")
+            var expected: float = p.y-world.surface_height(p.x,p.z)
+            check(absf(water_uv[k].x-expected)<0.002,"Signed water depth follows rendered bed")
+            check(absf(water_uv[k].x-world.river_depth_samples[k])<0.002,"Signed depth cache agreement")
             deepest=maxf(deepest,water_uv[k].x)
             if water_uv[k].x<0.001:
                 dry_count+=1
@@ -50,6 +51,39 @@ func run() -> void:
             var a: int = row*(world.RIVER_COLS+1)
             var b: int = (row+1)*(world.RIVER_COLS+1)
             check(water_vertices[b].y>water_vertices[a].y,"Consistent downhill river grade")
+    for z in [-180.0,-60.0,0.0,38.0,64.0,160.0]:
+        for side in [-1.0,1.0]:
+            var shore: float=world.river_shore_x(z,side)
+            check(absf(world.surface_height(shore,z)-(world.water_y(z)+0.012))<0.015,"Exact rendered shoreline intersection")
+    check(is_instance_valid(world.river_detail),"River detail module")
+    if is_instance_valid(world.river_detail):
+        var stream=world.river_detail
+        check(stream.origins.size()>=140 and stream.origins.size()<=stream.MAX_STONES,"Stream stone budget")
+        check(stream.origins.size()==stream.bounds.size() and stream.bounds.size()==stream.radii.size(),"Stream metadata agreement")
+        check(stream.wake_count>=30 and stream.wake_count<stream.origins.size(),"Both protruding and submerged stones")
+        var counted := 0
+        for node in stream.batches:
+            counted+=node.multimesh.instance_count
+            check(node.visibility_range_end==stream.CULL_DISTANCE,"Stone cell culling")
+            check(node.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"No stream shadow burden")
+            check(node.multimesh.custom_aabb.size.y>0.0,"Valid stream cell bounds")
+        check(counted==stream.origins.size() and stream.batches.size()<=85,"Stream draw budget")
+        for i in range(stream.origins.size()):
+            var p: Vector3=stream.origins[i]
+            var depth: float=world.water_y(p.z)+0.012-p.y
+            check(depth>0.035 and depth<1.15,"Stream stone in shallow water")
+            check(absf(world.surface_height(p.x,p.z)-p.y)<0.001,"Stream stone grounds on exact triangles")
+            check(stream.radii[i]>=0.24 and stream.radii[i]<=0.64,"Stream size")
+        check(stream.field.get_width()==128 and stream.field.get_height()==1024 and stream.field.get_format()==Image.FORMAT_RG8,"Compact two-channel bed and wake field")
+        var max_bed := 0.0
+        var max_wake := 0.0
+        for y in range(stream.FIELD_HEIGHT):
+            for x in range(stream.FIELD_WIDTH):
+                var pixel: Color=stream.field.get_pixel(x,y)
+                max_bed=maxf(max_bed,pixel.r)
+                max_wake=maxf(max_wake,pixel.g)
+        check(max_bed>0.75 and max_wake>0.5,"Bed and wake masks non-empty")
+        check(world.river_material.get_shader_parameter("stream_features")==stream.feature_texture,"Shared wake texture bound")
     check(world.grass_count>=20000 and world.grass_count<=world.MAX_GRASS,"Grass budget")
     check(world.rock_count>100 and world.rock_count<=320,"Rock budget")
     check(world.rock_triangles==48,"Angular boulder triangle budget")
@@ -279,6 +313,7 @@ func run() -> void:
     check(world.sun_light.light_energy<clear_sun,"Cloud cover reduces direct light")
     world.set_weather(2,true)
     check(world.ground_wetness>0.8,"Rain wets ground")
+    check(float(world.river_material.get_shader_parameter("rain_amount"))>0.80,"Rain drives ripple rings")
     check(world.rain_field.drops.visible,"Rain batch enabled")
     check(world.rain_field.drops.multimesh.visible_instance_count<=640,"Rain instance budget")
     world.set_weather(0)
@@ -294,6 +329,7 @@ func run() -> void:
     world.set_season(3,true)
     check(world.season_state.w<0.0 and world.snow_cover>0.8,"Winter snow and temperature")
     check(world.season_state.z>0.8,"Winter river ice")
+    check(float(world.river_material.get_shader_parameter("ice_cover"))>0.80,"Ice drives river shader")
     check(not world.wild_meadow.visible,"Winter flowers hidden")
     world.set_weather(2,true)
     check(world.rain_field.active_snow>0.99,"Winter precipitation is snow")
@@ -632,6 +668,65 @@ func run() -> void:
                 await process_frame
             await RenderingServer.frame_post_draw
             check(root.get_texture().get_image().save_png("user://reborn-rock-outcrop.png")==OK,"Rock relief capture")
+            # Actual water-specific camera views. No image postprocessing or alternate scene.
+            world.set_season(1,true)
+            world.set_weather(0,true)
+            world.set_world_hour(12.75)
+            for view in [
+                [38.0,7.0,7.0,0.60,-0.17,"river-vista"],
+                [64.0,0.9,1.70,1.25,-0.56,"river-shallows"],
+                [72.0,0.20,1.6,1.60,-0.78,"river-bed"],
+                [50.0,0.35,1.35,0.25,-0.10,"river-reflection"]
+            ]:
+                var rz := float(view[0])
+                var rx: float=world.river_shore_x(rz,1.0)+float(view[1])
+                world.height_offset=float(view[2])
+                world.yaw=float(view[3])
+                world.pitch=float(view[4])
+                world.camera.position=Vector3(rx,world.surface_height(rx,rz)+world.height_offset,rz)
+                for frame in range(6):
+                    await process_frame
+                await RenderingServer.frame_post_draw
+                check(root.get_texture().get_image().save_png("user://reborn-"+str(view[5])+".png")==OK,"River view")
+            # Focus on one actual protruding stone near the east shore.
+            var anchor:=Vector3.ZERO
+            var nearest:=INF
+            for i in range(world.river_detail.origins.size()):
+                var p: Vector3=world.river_detail.origins[i]
+                if world.river_detail.bounds[i]>0.08 and p.x>world.river_x(p.z):
+                    var score19:=absf(p.z-64.0)+absf(p.x-world.river_shore_x(p.z,1.0))*2.5
+                    if score19<nearest:
+                        nearest=score19
+                        anchor=p
+            var az:=anchor.z+1.7
+            var ax: float=world.river_shore_x(az,1.0)+0.50
+            world.height_offset=1.24
+            var ay: float=world.surface_height(ax,az)+world.height_offset
+            world.yaw=atan2(ax-anchor.x,az-anchor.z)
+            world.pitch=clampf(atan2(world.water_y(anchor.z)-ay,Vector2(ax-anchor.x,az-anchor.z).length()),-0.82,-0.12)
+            world.camera.position=Vector3(ax,ay,az)
+            for frame in range(6):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            check(root.get_texture().get_image().save_png("user://reborn-stream-stones.png")==OK,"Stream obstacles")
+            # Matched camera for rain, late-day lighting and winter ice.
+            var rz19:=45.0
+            var rx19: float=world.river_shore_x(rz19,1.0)+1.35
+            world.height_offset=2.2
+            world.yaw=0.78
+            world.pitch=-0.25
+            world.camera.position=Vector3(rx19,world.surface_height(rx19,rz19)+world.height_offset,rz19)
+            for state in [[2,1,12.75,"river-rain"],[0,1,17.75,"river-sunset"],[0,3,12.75,"river-ice"]]:
+                world.set_season(int(state[1]),true)
+                world.set_weather(int(state[0]),true)
+                world.set_world_hour(float(state[2]))
+                for frame in range(8):
+                    await process_frame
+                await RenderingServer.frame_post_draw
+                check(root.get_texture().get_image().save_png("user://reborn-"+str(state[3])+".png")==OK,"River weather/season")
+            world.set_season(1,true)
+            world.set_weather(0,true)
+            world.set_world_hour(12.75)
             # Wall time includes render, readback, and scheduling; not device gameplay FPS.
             var start_us := Time.get_ticks_usec()
             for frame in range(16):

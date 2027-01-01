@@ -15,6 +15,7 @@ const GRASS_SHADER = preload("res://grass.gdshader")
 const STONE_SHADER = preload("res://stone.gdshader")
 const SolarShadows = preload("res://solar_shadows.gd")
 const StoneMesh = preload("res://stone_mesh.gd")
+const RiverDetail = preload("res://river_detail.gd")
 const TerrainDetail = preload("res://terrain_detail.gd")
 const Woodland = preload("res://woodland.gd")
 const WildMeadow = preload("res://wild_meadow.gd")
@@ -69,9 +70,10 @@ var erosion_noise := FastNoiseLite.new()
 var erosion_moved := 0.0
 var erosion_peak_delta := 0.0
 const RIVER_ROWS := 512
-const RIVER_COLS := 16
+const RIVER_COLS := 24
 const RIVER_HALF_WIDTH := 13.0
 var river_mesh: ArrayMesh
+var river_detail: Node3D
 var river_depth_samples := PackedFloat32Array()
 var sky_material: ShaderMaterial
 var river_material: ShaderMaterial
@@ -129,6 +131,11 @@ func _ready() -> void:
     build_river()
     build_meadow()
     build_rocks()
+    river_detail=RiverDetail.new()
+    river_detail.name="StreamDetail"
+    add_child(river_detail)
+    river_detail.populate(self,stone_material)
+    river_material.set_shader_parameter("stream_features",river_detail.feature_texture)
     terrain_detail=TerrainDetail.new()
     terrain_detail.name="TerrainGravel"
     add_child(terrain_detail)
@@ -198,6 +205,20 @@ func river_x(z: float) -> float:
 
 func water_y(z: float) -> float:
     return 1.3 + z * 0.003
+
+# Sample the intersection of the current triangular ground with the water plane.
+func river_shore_x(z: float,side: float) -> float:
+    var center := river_x(z)
+    var level := water_y(z)+0.012
+    var low := 0.0
+    var high := RIVER_HALF_WIDTH
+    for i in range(14):
+        var mid := (low+high)*0.5
+        if surface_height(center+side*mid,z)<level:
+            low=mid
+        else:
+            high=mid
+    return center+side*(low+high)*0.5
 
 func height_at(x: float, z: float) -> float:
     var center := river_x(z)
@@ -513,8 +534,7 @@ func build_river() -> void:
             var transverse := lerpf(-RIVER_HALF_WIDTH,RIVER_HALF_WIDTH,float(col)/RIVER_COLS)
             var x := cx+transverse
             var level := water_y(z)+0.012
-            var depth := maxf(level-surface_height(x,z),0.0)
-            river_depth_samples.append(depth)
+            var depth := level-surface_height(x,z)
             s.set_uv(Vector2(depth,transverse/RIVER_HALF_WIDTH))
             s.add_vertex(Vector3(x,level,z))
     for row in range(RIVER_ROWS):
@@ -531,6 +551,10 @@ func build_river() -> void:
             s.add_index(c)
     s.generate_normals()
     river_mesh = s.commit()
+    # SurfaceTool can reorder indexed vertices. Cache in final mesh order.
+    var river_uvs: PackedVector2Array=river_mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+    for uv in river_uvs:
+        river_depth_samples.append(uv.x)
     var material := ShaderMaterial.new()
     material.shader = WATER_SHADER
     river_material = material
@@ -538,6 +562,10 @@ func build_river() -> void:
     material.set_shader_parameter("has_gravel",gravel!=null)
     if gravel!=null:
         material.set_shader_parameter("bed_photo",gravel)
+    var packed := detail_texture("road")
+    material.set_shader_parameter("has_bed_detail",packed!=null)
+    if packed!=null:
+        material.set_shader_parameter("bed_detail",packed)
     var node := MeshInstance3D.new()
     node.name = "River"
     node.mesh = river_mesh
@@ -876,6 +904,7 @@ func set_world_hour(hour: float) -> void:
     river_material.set_shader_parameter("sun_direction",solar_direction)
     river_material.set_shader_parameter("daylight",daylight)
     river_material.set_shader_parameter("sun_strength",filtered_direct)
+    river_material.set_shader_parameter("twilight",warmth)
     river_material.set_shader_parameter("rain_amount",rain)
     river_material.set_shader_parameter("wind_strength",wind)
     river_material.set_shader_parameter("reflection_tint",Vector3(fog.r,fog.g,fog.b))
@@ -980,7 +1009,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 1.8  |  Terrain & Textures Pro\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter  L: Shadow mode"
+    label.text = "REBORN 1.9  |  River & Water Pro\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter  L: Shadow mode"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))

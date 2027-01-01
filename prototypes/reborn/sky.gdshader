@@ -22,5 +22,9 @@ void sky() {
         vec3 white=mix(vec3(0.67,0.72,0.77),vec3(0.99,0.98,0.94),smoothstep(0.45,0.78,n));
         base=mix(base,white,cloud*0.92);
     }
+    // Soft solar glow matching the authored daylight. No expensive volumetric clouds.
+    vec3 sun_dir=normalize(vec3(0.60,0.68,0.42));
+    float solar=pow(max(dot(d,sun_dir),0.0),48.0);
+    base+=vec3(0.12,0.09,0.045)*solar;
     COLOR=base;
 }

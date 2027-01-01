@@ -10,6 +10,7 @@ const SKY_SHADER = preload("res://sky.gdshader")
 const GRASS_SHADER = preload("res://grass.gdshader")
 const STONE_SHADER = preload("res://stone.gdshader")
 const Woodland = preload("res://woodland.gd")
+const WildMeadow = preload("res://wild_meadow.gd")
 var hills := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
 var camera: Camera3D
@@ -28,6 +29,7 @@ var terrain_heights := PackedFloat32Array()
 var grass_max_height := 0.0
 var grass_origins := PackedVector3Array()
 var woodland: Node3D
+var wild_meadow: Node3D
 var contact_shadow_texture: ImageTexture
 var sun_light: DirectionalLight3D
 var scene_environment: Environment
@@ -59,6 +61,10 @@ func _ready() -> void:
     woodland.name = "Woodland"
     add_child(woodland)
     woodland.populate(self)
+    wild_meadow = WildMeadow.new()
+    wild_meadow.name = "WildMeadow"
+    add_child(wild_meadow)
+    wild_meadow.populate(self)
     build_contact_shadows()
     build_camera()
     print("REBORN ready: ", NX * NZ * 2, " terrain triangles; ", grass_count, " grass clumps")
@@ -368,12 +374,15 @@ func build_meadow() -> void:
             continue
         if detail.get_noise_2d(x,z) < -0.16 and rng.randf()<0.68:
             continue
-        var factor := rng.randf_range(0.48,1.22)
-        var b := Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(factor,factor,factor))
+        var moisture := 1.0-smoothstep(12.0,65.0,absf(x-river_x(z)))
+        var factor := rng.randf_range(0.48,1.10)*lerpf(0.91,1.10,moisture)
+        var width := rng.randf_range(0.75,1.24)*factor
+        var b := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,factor,width))
         transforms.append(Transform3D(b,Vector3(x,surface_height(x,z)-0.015,z)))
         grass_max_height = maxf(grass_max_height,0.29*factor)
-        var tint := rng.randf_range(0.68,1.0)
-        colors.append(Color(tint,0.90+0.10*tint,0.68+0.32*tint))
+        var dry := clampf(0.5+detail.get_noise_2d(x*0.4+19.0,z*0.4)*1.4-moisture*0.28,0.0,1.0)
+        var tint := Color(0.74,1.0,0.82).lerp(Color(1.0,0.87,0.58),dry)
+        colors.append(tint*Color(rng.randf_range(0.80,1.0),1.0,1.0,1.0))
     var multi := MultiMesh.new()
     multi.transform_format = MultiMesh.TRANSFORM_3D
     multi.use_colors = true
@@ -508,7 +517,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 0.7  |  Terrain study\nWASD: move   Arrows / RMB: look   Space: view height"
+    label.text = "REBORN 0.8  |  Meadow study\nWASD: move   Arrows / RMB: look   Space: view height"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))

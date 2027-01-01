@@ -88,7 +88,7 @@ func make_foliage_atlas(bare: bool=false,broadleaf: bool=false) -> ImageTexture:
     rng.seed = 82617 if broadleaf else 91762
     var root := Vector2(13,128)
     var tip := Vector2(494,117)
-    ink_line(img,root,tip,Color(0.37,0.28,0.19),2)
+    ink_line(img,root,tip,Color(0.37,0.28,0.19),1 if bare else 2)
     # Each side branch varies in length, angle and overlapping needle clusters.
     for i in range(25):
         var t := 0.055+0.915*float(i)/24.0
@@ -96,9 +96,9 @@ func make_foliage_atlas(bare: bool=false,broadleaf: bool=false) -> ImageTexture:
         var spread := 15.0+88.0*pow(1.0-t,0.68)
         for side in [-1.0,1.0]:
             var end := center+Vector2(rng.randf_range(22.0,57.0),side*spread*rng.randf_range(0.76,1.08))
-            ink_line(img,center,end,Color(0.39,0.30,0.19),1)
-            for k in range(11):
-                var q := center.lerp(end,float(k+1)/12.0)
+            ink_line(img,center,end,Color(0.39,0.30,0.19),0 if bare else 1)
+            for k in range(6 if bare else 11):
+                var q := center.lerp(end,float(k+1)/(7.0 if bare else 12.0))
                 var fork := q+Vector2(rng.randf_range(8.0,23.0),side*rng.randf_range(3.0,14.0))
                 ink_line(img,q,fork,Color(0.42,0.32,0.21),0)
                 if bare:
@@ -219,7 +219,7 @@ func tree_mesh(seed_value: int, far: bool=false) -> ArrayMesh:
     needles.vertex_color_use_as_albedo = true
     needles.cull_mode = BaseMaterial3D.CULL_DISABLED
     needles.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-    needles.alpha_scissor_threshold = 0.22
+    needles.alpha_scissor_threshold = 0.29
     needles.roughness = 1.0
     needles.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
     mesh.surface_set_material(1,needles)
@@ -234,9 +234,11 @@ func apply_season(dryness: float,snow: float) -> void:
     for material in foliage_materials:
         # Larch-like deciduous conifers lose needles in winter.
         material.albedo_texture = bare_atlas if snow>0.55 else foliage_atlas
+        material.alpha_scissor_threshold = 0.46 if snow>0.55 else 0.29
         material.albedo_color = Color.WHITE.lerp(Color(1.0,0.66,0.31),dryness*0.83) if snow<=0.55 else Color(0.82,0.81,0.79)
     if is_instance_valid(shrub_material):
         shrub_material.albedo_texture = shrub_bare_atlas if snow>0.55 else shrub_atlas
+        shrub_material.alpha_scissor_threshold = 0.46 if snow>0.55 else 0.29
         shrub_material.albedo_color = Color.WHITE.lerp(Color(1.0,0.69,0.36),dryness*0.72) if snow<=0.55 else Color(0.84,0.81,0.77)
 
 func mesh_triangles(mesh: ArrayMesh) -> int:
@@ -319,7 +321,7 @@ func shrub_mesh() -> ArrayMesh:
     shrub_material.vertex_color_use_as_albedo = true
     shrub_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     shrub_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-    shrub_material.alpha_scissor_threshold = 0.22
+    shrub_material.alpha_scissor_threshold = 0.29
     shrub_material.roughness = 1.0
     shrub_material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
     mesh.surface_set_material(0,shrub_material)

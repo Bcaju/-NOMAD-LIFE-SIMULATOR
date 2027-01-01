@@ -7,6 +7,8 @@ const NZ := 256
 const LAND_SHADER = preload("res://land.gdshader")
 const WATER_SHADER = preload("res://water.gdshader")
 const SKY_SHADER = preload("res://sky.gdshader")
+const GRASS_SHADER = preload("res://grass.gdshader")
+const STONE_SHADER = preload("res://stone.gdshader")
 var hills := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
 var camera: Camera3D
@@ -21,6 +23,8 @@ var photo_ready := false
 var horizon_noise := FastNoiseLite.new()
 var terrain_material: ShaderMaterial
 var backdrop_triangles := 0
+var terrain_heights := PackedFloat32Array()
+var grass_max_height := 0.0
 
 func _ready() -> void:
     hills.seed = 1908
@@ -69,6 +73,25 @@ func height_at(x: float, z: float) -> float:
     ground = lerpf(road_level,ground,smoothstep(2.5,13.0,rd))
     return lerpf(water_y(z)-1.3,ground,smoothstep(4.0,12.0,dist))
 
+# Interpolate the exact triangles of the rendered mesh, not the analytic height.
+# Small plants and stones then sit on the surface rather than float or sink.
+func surface_height(x: float,z: float) -> float:
+    if terrain_heights.size() != (NX+1)*(NZ+1):
+        return height_at(x,z)
+    var fx := clampf((x+HALF_X)/(2.0*HALF_X)*NX,0.0,float(NX))
+    var fz := clampf((z+HALF_Z)/(2.0*HALF_Z)*NZ,0.0,float(NZ))
+    var ix := mini(int(fx),NX-1)
+    var iz := mini(int(fz),NZ-1)
+    var u := fx-ix
+    var v := fz-iz
+    var a := terrain_heights[iz*(NX+1)+ix]
+    var b := terrain_heights[iz*(NX+1)+ix+1]
+    var c := terrain_heights[(iz+1)*(NX+1)+ix]
+    var d := terrain_heights[(iz+1)*(NX+1)+ix+1]
+    if u+v<=1.0:
+        return a+(b-a)*u+(c-a)*v
+    return d+(c-d)*(1.0-u)+(b-d)*(1.0-v)
+
 func grain_texture() -> ImageTexture:
     var noise := FastNoiseLite.new()
     noise.seed = 333
@@ -89,11 +112,14 @@ func grain_texture() -> ImageTexture:
 func build_terrain() -> void:
     var s := SurfaceTool.new()
     s.begin(Mesh.PRIMITIVE_TRIANGLES)
+    terrain_heights.clear()
     for iz in range(NZ+1):
         var z := lerpf(-HALF_Z,HALF_Z,float(iz)/NZ)
         for ix in range(NX+1):
             var x := lerpf(-HALF_X,HALF_X,float(ix)/NX)
-            s.add_vertex(Vector3(x,height_at(x,z),z))
+            var h := height_at(x,z)
+            terrain_heights.append(h)
+            s.add_vertex(Vector3(x,h,z))
     for iz in range(NZ):
         for ix in range(NX):
             var a := iz*(NX+1)+ix
@@ -226,27 +252,25 @@ func build_river() -> void:
 func build_meadow() -> void:
     var blade := SurfaceTool.new()
     blade.begin(Mesh.PRIMITIVE_TRIANGLES)
-    # Four tapered curved blades per clump, with upward normals and a green tip.
-    for i in range(4):
-        var angle := float(i)*TAU/4.0
+    # Narrow, curved blades with varying lengths: small steppe grasses rather than broad leaves.
+    for i in range(5):
+        var angle := float(i)*TAU/5.0+0.31*sin(float(i)*7.2)
         var direction := Vector3(cos(angle),0,sin(angle))
         var cross := Vector3(-direction.z,0,direction.x)
-        var foot := direction*0.055
-        var left := foot-cross*0.045
-        var right := foot+cross*0.045
-        var mid := foot+direction*0.075+Vector3.UP*0.20
-        var ml := mid-cross*0.025
-        var mr := mid+cross*0.025
-        var tip := foot+direction*0.18+Vector3.UP*(0.33+0.045*i)
+        var h := 0.15+0.035*float(i)
+        var foot := direction*0.028
+        var left := foot-cross*0.011
+        var right := foot+cross*0.011
+        var mid := foot+direction*0.045+Vector3.UP*h*0.60
+        var ml := mid-cross*0.007
+        var mr := mid+cross*0.007
+        var tip := foot+direction*(0.07+0.009*float(i))+Vector3.UP*h
         for p in [left,right,ml,right,mr,ml,ml,mr,tip]:
             blade.set_normal(Vector3.UP)
-            blade.set_color(Color(0.57,0.68,0.42).lerp(Color(0.94,1.0,0.62),clampf(p.y*3.0,0,1)))
+            blade.set_color(Color(0.45,0.56,0.27).lerp(Color(0.85,0.91,0.55),clampf(p.y/h,0.0,1.0)))
             blade.add_vertex(p)
-    var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.31,0.37,0.15)
-    material.vertex_color_use_as_albedo = true
-    material.cull_mode = BaseMaterial3D.CULL_DISABLED
-    material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+    var material := ShaderMaterial.new()
+    material.shader = GRASS_SHADER
     var mesh := blade.commit()
     mesh.surface_set_material(0,material)
     var rng := RandomNumberGenerator.new()
@@ -254,21 +278,23 @@ func build_meadow() -> void:
     var transforms: Array[Transform3D] = []
     var colors: Array[Color] = []
     # Denser foreground; patchy distribution instead of isolated triangles.
-    for i in range(7600):
+    for i in range(9600):
         var z := rng.randf_range(-135.0,140.0)
         var x := road_x(z)+rng.randf_range(-48.0,48.0)
-        if i < 5000:
-            z = rng.randf_range(12.0,111.0)
-            x = road_x(z)+rng.randf_range(-33.0,26.0)
-        if absf(x-road_x(z))<2.8 or absf(x-river_x(z))<10.0:
+        if i < 6800:
+            z = rng.randf_range(18.0,112.0)
+            var side := -1.0 if i%2==0 else 1.0
+            x = road_x(z)+side*rng.randf_range(2.3,17.0)
+        if absf(x-road_x(z))<2.25 or absf(x-river_x(z))<9.0:
             continue
-        if detail.get_noise_2d(x,z) < -0.26 and rng.randf()<0.75:
+        if detail.get_noise_2d(x,z) < -0.16 and rng.randf()<0.68:
             continue
-        var factor := rng.randf_range(0.48,1.20)
+        var factor := rng.randf_range(0.48,1.22)
         var b := Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(factor,factor,factor))
-        transforms.append(Transform3D(b,Vector3(x,height_at(x,z)-0.045,z)))
-        var tint := rng.randf_range(0.72,1.0)
-        colors.append(Color(tint,1.0,0.65+0.35*tint))
+        transforms.append(Transform3D(b,Vector3(x,surface_height(x,z)-0.015,z)))
+        grass_max_height = maxf(grass_max_height,0.29*factor)
+        var tint := rng.randf_range(0.68,1.0)
+        colors.append(Color(tint,0.90+0.10*tint,0.68+0.32*tint))
     var multi := MultiMesh.new()
     multi.transform_format = MultiMesh.TRANSFORM_3D
     multi.use_colors = true
@@ -286,11 +312,14 @@ func build_meadow() -> void:
 
 func build_rocks() -> void:
     var mesh := SphereMesh.new()
-    mesh.radial_segments = 7
-    mesh.rings = 3
-    var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.47,0.43,0.35)
-    material.roughness = 1.0
+    mesh.radial_segments = 9
+    mesh.rings = 4
+    var material := ShaderMaterial.new()
+    material.shader = STONE_SHADER
+    var photo := photo_texture("rock")
+    material.set_shader_parameter("has_photo",photo!=null)
+    if photo!=null:
+        material.set_shader_parameter("rock_photo",photo)
     mesh.material = material
     var rng := RandomNumberGenerator.new()
     rng.seed = 611
@@ -302,9 +331,9 @@ func build_rocks() -> void:
             x = road_x(z)+rng.randf_range(3.2,8.0)*(1.0 if i%2==0 else -1.0)
         if absf(x-road_x(z))<2.8 or absf(x-river_x(z))<7.5:
             continue
-        var size := rng.randf_range(0.17,0.74)
-        var b := Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(size*1.6,size*0.75,size))
-        transforms.append(Transform3D(b,Vector3(x,height_at(x,z)+size*0.14,z)))
+        var size := rng.randf_range(0.10,0.58)
+        var b := Basis(Vector3.UP,rng.randf_range(0,TAU)).rotated(Vector3.RIGHT,rng.randf_range(-0.22,0.22)).scaled(Vector3(size*rng.randf_range(1.1,1.8),size*rng.randf_range(0.50,0.92),size))
+        transforms.append(Transform3D(b,Vector3(x,surface_height(x,z)+size*0.10,z)))
     var multi := MultiMesh.new()
     multi.transform_format = MultiMesh.TRANSFORM_3D
     multi.mesh = mesh
@@ -340,7 +369,9 @@ func build_light() -> void:
     sun.rotation_degrees = Vector3(-43,-125,0)
     sun.light_color = Color(1.0,0.95,0.84)
     sun.light_energy = 1.2
-    sun.shadow_enabled = false
+    # Local shadows are opt-in for higher-capability hardware.
+    sun.shadow_enabled = "--quality-shadows" in OS.get_cmdline_user_args()
+    sun.directional_shadow_max_distance = 90.0
     add_child(sun)
 
 func build_camera() -> void:
@@ -358,7 +389,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 0.3  |  Valley study\nWASD: move   Arrows / RMB: look   Space: view height"
+    label.text = "REBORN 0.4  |  Valley study\nWASD: move   Arrows / RMB: look   Space: view height"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))
@@ -393,4 +424,4 @@ func _process(delta: float) -> void:
     camera.position += move.normalized()*delta*12.0
     camera.position.x = clampf(camera.position.x,-HALF_X+15.0,HALF_X-15.0)
     camera.position.z = clampf(camera.position.z,-HALF_Z+15.0,HALF_Z-15.0)
-    camera.position.y = lerpf(camera.position.y,height_at(camera.position.x,camera.position.z)+height_offset,minf(delta*8.0,1.0))
+    camera.position.y = lerpf(camera.position.y,surface_height(camera.position.x,camera.position.z)+height_offset,minf(delta*8.0,1.0))

@@ -57,6 +57,17 @@ func run() -> void:
             if DisplayServer.get_name()!="headless":
                 check(multi.get_instance_transform(i).origin.distance_to(p)<0.001,"Rendered grass placement")
     check(is_instance_valid(world.camera),"Camera missing")
+    check(is_instance_valid(world.wild_meadow),"Wild meadow missing")
+    if is_instance_valid(world.wild_meadow):
+        check(world.wild_meadow.flower_origins.size()>=150 and world.wild_meadow.flower_origins.size()<=520,"Flower budget")
+        check(world.wild_meadow.seed_origins.size()>=200 and world.wild_meadow.seed_origins.size()<=680,"Seed head budget")
+        for p in world.wild_meadow.flower_origins:
+            check(absf(p.y-world.surface_height(p.x,p.z))<0.001,"Flower grounding")
+            check(absf(p.x-world.road_x(p.z))>=3.4,"Flower road clearance")
+            check(p.y>world.water_y(p.z)+0.4,"Flower above water")
+        for p in world.wild_meadow.seed_origins:
+            check(absf(p.y-world.surface_height(p.x,p.z))<0.001,"Seed grounding")
+            check(absf(p.x-world.road_x(p.z))>=2.99,"Seed road clearance")
     check(is_instance_valid(world.contact_shadow_texture),"Contact shadow texture")
     if is_instance_valid(world.contact_shadow_texture):
         var shadow_map: Image = world.contact_shadow_texture.get_image()

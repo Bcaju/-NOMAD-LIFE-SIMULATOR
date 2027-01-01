@@ -351,6 +351,8 @@ func build_terrain() -> void:
     terrain_mesh = s.commit()
     var node := MeshInstance3D.new()
     node.name = "ValleyTerrain"
+    # Avoid self-shadow acne on the sheared terrain; it still receives tree/rock shadows.
+    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     node.mesh = terrain_mesh
     terrain_material = ShaderMaterial.new()
     terrain_material.shader = LAND_SHADER
@@ -687,7 +689,7 @@ func stamp_shadow(map: Image,p: Vector3,radius: float,strength: float) -> void:
 func build_light() -> void:
     var cloud_noise := FastNoiseLite.new()
     cloud_noise.seed=6817
-    cloud_noise.frequency=0.027
+    cloud_noise.frequency=0.016
     cloud_noise.fractal_octaves=4
     cloud_noise.fractal_gain=0.55
     var cloud_image := cloud_noise.get_seamless_image(256,256,false,false,0.17)
@@ -725,8 +727,8 @@ func build_light() -> void:
     sun.directional_shadow_split_1 = 0.32
     sun.directional_shadow_fade_start = 0.8
     sun.directional_shadow_blend_splits = true
-    sun.shadow_bias = 0.10
-    sun.shadow_normal_bias = 0.8
+    sun.shadow_bias = 0.14
+    sun.shadow_normal_bias = 1.15
     sun_light = sun
     add_child(sun)
 
@@ -772,8 +774,8 @@ func set_world_hour(hour: float) -> void:
     direct_sun = filtered_direct
     sun_light.light_energy = 1.34*filtered_direct
     sun_light.shadow_enabled = quality_shadows and filtered_direct>0.08
-    var solar_mask := 0.0 if quality_shadows else smoothstep(0.035,0.22,elevation)*filtered_direct*0.95
-    cloud_shadow_strength = filtered_direct*0.60
+    var solar_mask := 0.0 if quality_shadows else smoothstep(0.035,0.22,elevation)*filtered_direct*1.0
+    cloud_shadow_strength = filtered_direct*0.74
     cloud_phase_offset=Vector2(sin(world_hour*TAU/24.0),cos(world_hour*TAU/24.0))*0.30
     for material in [terrain_material,backdrop_material,grass_material,river_material,sky_material]:
         material.set_shader_parameter("cloud_offset",cloud_phase_offset)

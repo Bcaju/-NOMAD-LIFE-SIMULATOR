@@ -19,7 +19,8 @@ void sky() {
     float horizon_layer=exp(-y*4.2);
     float warm=twilight*pow(sun_side,2.3)*horizon_layer;
     vec3 base=mix(zenith,horizon,exp(-pow(y*2.2,0.72)));
-    base=mix(base,vec3(0.97,0.49,0.24),warm*0.85);
+    base=mix(base,vec3(0.97,0.47,0.22),warm*0.94);
+    base=mix(base,mix(vec3(0.035,0.046,0.072),vec3(0.63,0.70,0.76),daylight),cloud_cover*0.56);
     base+=vec3(0.12,0.045,0.065)*twilight*(1.0-sun_side)*exp(-pow((y-0.12)*9.0,2.0));
     // Broad atmospheric aureole, a tight warm halo, and a small solar disk.
     float sun_vis=smoothstep(-0.025,0.05,sun.y)*(1.0-cloud_cover*0.90);
@@ -29,13 +30,13 @@ void sky() {
     if (d.y>0.015) {
         vec2 projection=POSITION.xz+d.xz*max(CLOUD_HEIGHT-POSITION.y,0.0)/max(d.y,0.05);
         float n=cloud_field(projection);
-        cloud=cloud_density(n)*smoothstep(0.015,0.115,y);
+        cloud=cloud_density(n)*smoothstep(0.035,0.23,y);
         // Forward scattering lights the sun-facing edge; thick centers stay shaded.
         vec2 sun_xz=normalize(vec2(sun.x+0.0001,sun.z));
         float lit_edge=clamp((n-cloud_field(projection+sun_xz*22.0))*4.0+0.48,0.0,1.0);
         float thickness=smoothstep(0.54-cloud_cover*0.17,0.86,n);
-        vec3 cloud_dark=vec3(0.57,0.64,0.71);
-        vec3 cloud_bright=vec3(0.98,0.97,0.94);
+        vec3 cloud_dark=mix(vec3(0.57,0.64,0.71),vec3(0.43,0.49,0.54),cloud_cover*0.7);
+        vec3 cloud_bright=mix(vec3(0.98,0.97,0.94),vec3(0.73,0.77,0.80),cloud_cover*0.75);
         vec3 tint=mix(cloud_dark,cloud_bright,clamp(lit_edge*0.65+thickness*0.40,0.0,1.0));
         tint=mix(tint,vec3(0.99,0.64,0.39),warm*(0.55+lit_edge*0.42));
         tint=mix(tint,vec3(0.39,0.44,0.50),rain_amount*0.75+mist*0.10);

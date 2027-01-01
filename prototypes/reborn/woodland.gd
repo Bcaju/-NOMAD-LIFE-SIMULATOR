@@ -224,7 +224,8 @@ func tree_mesh(seed_value: int, far: bool=false) -> ArrayMesh:
     needles.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
     needles.alpha_scissor_threshold = 0.29
     needles.roughness = 1.0
-    needles.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+    needles.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+    needles.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
     mesh.surface_set_material(1,needles)
     foliage_materials.append(needles)
     return mesh
@@ -238,11 +239,11 @@ func apply_season(dryness: float,snow: float) -> void:
         # Larch-like deciduous conifers lose needles in winter.
         material.albedo_texture = bare_atlas if snow>0.55 else foliage_atlas
         material.alpha_scissor_threshold = 0.46 if snow>0.55 else 0.29
-        material.albedo_color = Color.WHITE.lerp(Color(1.0,0.66,0.31),dryness*0.83) if snow<=0.55 else Color(0.82,0.81,0.79)
+        material.albedo_color = Color(0.87,0.92,0.83).lerp(Color(0.94,0.66,0.31),dryness*0.83) if snow<=0.55 else Color(0.82,0.81,0.79)
     if is_instance_valid(shrub_material):
         shrub_material.albedo_texture = shrub_bare_atlas if snow>0.55 else shrub_atlas
         shrub_material.alpha_scissor_threshold = 0.46 if snow>0.55 else 0.29
-        shrub_material.albedo_color = Color.WHITE.lerp(Color(1.0,0.69,0.36),dryness*0.72) if snow<=0.55 else Color(0.84,0.81,0.77)
+        shrub_material.albedo_color = Color(0.88,0.92,0.84).lerp(Color(0.95,0.69,0.36),dryness*0.72) if snow<=0.55 else Color(0.84,0.81,0.77)
 
 func mesh_triangles(mesh: ArrayMesh) -> int:
     var total := 0
@@ -327,7 +328,8 @@ func shrub_mesh() -> ArrayMesh:
     shrub_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
     shrub_material.alpha_scissor_threshold = 0.29
     shrub_material.roughness = 1.0
-    shrub_material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+    shrub_material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+    shrub_material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
     mesh.surface_set_material(0,shrub_material)
     shrub_triangles=mesh_triangles(mesh)
     return mesh

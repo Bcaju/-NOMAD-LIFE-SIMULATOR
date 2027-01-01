@@ -2,13 +2,19 @@ shader_type spatial;
 render_mode cull_disabled;
 varying vec3 river_pos;
 void vertex() {
-    river_pos = VERTEX;
+    river_pos=VERTEX;
 }
 void fragment() {
-    float r = sin(river_pos.x*2.8+river_pos.z*0.9+TIME*1.2);
-    float s = sin(river_pos.x*0.5-river_pos.z*2.3+TIME*0.8);
-    ALBEDO = mix(vec3(0.10,0.23,0.22),vec3(0.25,0.40,0.38),0.5+0.23*r+0.15*s);
-    ROUGHNESS=0.22;
-    SPECULAR=0.7;
-    NORMAL_MAP=vec3(0.5+r*0.035,0.5+s*0.035,1.0);
+    float x=river_pos.x,z=river_pos.z;
+    float r=sin(x*2.8+z*0.9+TIME*1.2);
+    float s=sin(x*0.5-z*2.3+TIME*0.8);
+    float q=sin(x*1.13+z*0.17+TIME*0.43);
+    float river_x=-43.0+19.0*sin(z*0.009)+7.0*sin(z*0.021);
+    float edge=smoothstep(3.5,7.5,abs(x-river_x));
+    vec3 base=mix(vec3(0.085,0.20,0.22),vec3(0.30,0.44,0.42),0.36+0.14*r+0.10*s+0.12*q);
+    base=mix(base,vec3(0.43,0.48,0.40),edge*0.33);
+    ALBEDO=base;
+    ROUGHNESS=0.28;
+    SPECULAR=0.65;
+    NORMAL_MAP=vec3(0.5+r*0.055,0.5+s*0.055,1.0);
 }

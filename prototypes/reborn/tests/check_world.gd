@@ -24,7 +24,8 @@ func run() -> void:
     for z in [-400.0,-150.0,0.0,150.0,400.0]:
         check(world.height_at(world.river_x(z),z)<world.water_y(z),"River channel must be underwater")
         check(world.height_at(world.road_x(z),z)>world.water_y(z),"Road must be above river")
-    check(world.grass_count>1000 and world.grass_count<=5200,"Grass budget")
+    check(world.grass_count>1000 and world.grass_count<=7600,"Grass budget")
+    check(world.rock_count>100 and world.rock_count<=320,"Rock budget")
     check(is_instance_valid(world.camera),"Camera missing")
     if "--capture" in OS.get_cmdline_user_args() and failures==0:
         for i in range(12):
@@ -35,5 +36,14 @@ func run() -> void:
         if failures==0:
             check(image.save_png("user://reborn-preview.png")==OK,"Screenshot save")
             print("SCREENSHOT: ",ProjectSettings.globalize_path("user://reborn-preview.png"))
+            world.height_offset = 1.75
+            world.yaw = 0.08
+            world.pitch = -0.035
+            world.camera.position = Vector3(world.road_x(70.0),world.height_at(world.road_x(70.0),70.0)+1.75,70.0)
+            for i in range(12):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            var road_image := root.get_texture().get_image()
+            check(road_image.save_png("user://reborn-ground.png")==OK,"Ground-level screenshot save")
     print("REBORN checks: ", "PASS" if failures==0 else "FAIL")
     quit(0 if failures==0 else 1)

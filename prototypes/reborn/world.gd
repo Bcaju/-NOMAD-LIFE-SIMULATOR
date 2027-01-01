@@ -6,15 +6,17 @@ const NX := 192
 const NZ := 256
 const LAND_SHADER = preload("res://land.gdshader")
 const WATER_SHADER = preload("res://water.gdshader")
+const SKY_SHADER = preload("res://sky.gdshader")
 var hills := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
 var camera: Camera3D
-var height_offset := 8.0
-var yaw := 0.16
-var pitch := -0.12
+var height_offset := 5.5
+var yaw := 0.36
+var pitch := -0.065
 var mouse_look := false
 var terrain_mesh: ArrayMesh
 var grass_count := 0
+var rock_count := 0
 
 func _ready() -> void:
     hills.seed = 1908
@@ -27,6 +29,7 @@ func _ready() -> void:
     build_terrain()
     build_river()
     build_meadow()
+    build_rocks()
     build_camera()
     print("REBORN ready: ", NX * NZ * 2, " terrain triangles; ", grass_count, " grass clumps")
 
@@ -42,13 +45,16 @@ func water_y(z: float) -> float:
 func height_at(x: float, z: float) -> float:
     var center := river_x(z)
     var dist := absf(x-center)
-    var side := smoothstep(40.0, 265.0, absf(x+8.0))
-    var ridge := 80.0 + 37.0*sin(z*0.006+1.4) + 31.0*hills.get_noise_2d(x,z)
-    if x > 0.0:
-        ridge += 26.0*sin(z*0.012+0.6)
-    var foothill := 9.0*hills.get_noise_2d(x,z)
-    var meadow := water_y(z)+4.1+foothill*0.45+detail.get_noise_2d(x,z)*0.75
-    var ground := meadow + side*ridge
+    # Asymmetric ridgelines with broad spurs and smaller gullies.
+    var bank_side := x+8.0+21.0*sin(z*0.007)
+    var side := smoothstep(62.0,285.0,absf(bank_side))
+    var ridge := 52.0+38.0*sin(z*0.0048+1.3)+20.0*sin(z*0.011+0.8)
+    if bank_side > 0.0:
+        ridge = 67.0+39.0*sin(z*0.0052-0.9)+23.0*sin(z*0.013+0.6)
+    ridge += 39.0*hills.get_noise_2d(x*0.85,z*0.85)
+    var spur := sin(z*0.023+x*0.012)*sin(z*0.009-x*0.013)*12.0
+    var meadow := water_y(z)+3.8+3.4*hills.get_noise_2d(x,z)+detail.get_noise_2d(x,z)*0.5
+    var ground := meadow + side*maxf(12.0,ridge+spur+detail.get_noise_2d(x,z)*6.0)
     var rd := absf(x-road_x(z))
     var road_level := water_y(z)+4.1+4.5*hills.get_noise_2d(road_x(z),z)
     ground = lerpf(road_level,ground,smoothstep(2.5,13.0,rd))
@@ -59,11 +65,15 @@ func grain_texture() -> ImageTexture:
     noise.seed = 333
     noise.frequency = 0.21
     noise.fractal_octaves = 3
-    var image := Image.create(256,256,false,Image.FORMAT_RGB8)
-    for z in range(256):
-        for x in range(256):
-            var value := clampf(0.5+noise.get_noise_2d(x,z)*0.65,0.0,1.0)
-            image.set_pixel(x,z,Color(value,value,value))
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 392
+    var image := Image.create(512,512,false,Image.FORMAT_RGB8)
+    for z in range(512):
+        for x in range(512):
+            var broad := clampf(0.5+noise.get_noise_2d(x,z)*0.65,0.0,1.0)
+            var fine := rng.randf()
+            var fleck := clampf(0.5+noise.get_noise_2d(x*2.7,z*2.7)*0.8,0.0,1.0)
+            image.set_pixel(x,z,Color(broad,fine,fleck))
     image.generate_mipmaps()
     return ImageTexture.create_from_image(image)
 
@@ -128,14 +138,24 @@ func build_river() -> void:
 func build_meadow() -> void:
     var blade := SurfaceTool.new()
     blade.begin(Mesh.PRIMITIVE_TRIANGLES)
-    for angle in [0.0,PI/2.0,PI/4.0]:
+    # Four tapered curved blades per clump, with upward normals and a green tip.
+    for i in range(4):
+        var angle := float(i)*TAU/4.0
         var direction := Vector3(cos(angle),0,sin(angle))
-        blade.add_vertex(-direction*0.085)
-        blade.add_vertex(direction*0.085)
-        blade.add_vertex(Vector3(0.05,0.48,0.02))
-    blade.generate_normals()
+        var cross := Vector3(-direction.z,0,direction.x)
+        var foot := direction*0.055
+        var left := foot-cross*0.045
+        var right := foot+cross*0.045
+        var mid := foot+direction*0.075+Vector3.UP*0.20
+        var ml := mid-cross*0.025
+        var mr := mid+cross*0.025
+        var tip := foot+direction*0.18+Vector3.UP*(0.33+0.045*i)
+        for p in [left,right,ml,right,mr,ml,ml,mr,tip]:
+            blade.set_normal(Vector3.UP)
+            blade.set_color(Color(0.57,0.68,0.42).lerp(Color(0.94,1.0,0.62),clampf(p.y*3.0,0,1)))
+            blade.add_vertex(p)
     var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.46,0.50,0.22)
+    material.albedo_color = Color(0.47,0.58,0.25)
     material.vertex_color_use_as_albedo = true
     material.cull_mode = BaseMaterial3D.CULL_DISABLED
     material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
@@ -145,16 +165,22 @@ func build_meadow() -> void:
     rng.seed = 8341
     var transforms: Array[Transform3D] = []
     var colors: Array[Color] = []
-    for i in range(5200):
-        var z := rng.randf_range(-165.0,165.0)
-        var x := road_x(z)+rng.randf_range(-51.0,51.0)
-        if absf(x-road_x(z))<3.5 or absf(x-river_x(z))<12.0:
+    # Denser foreground; patchy distribution instead of isolated triangles.
+    for i in range(7600):
+        var z := rng.randf_range(-135.0,140.0)
+        var x := road_x(z)+rng.randf_range(-48.0,48.0)
+        if i < 5000:
+            z = rng.randf_range(12.0,111.0)
+            x = road_x(z)+rng.randf_range(-33.0,26.0)
+        if absf(x-road_x(z))<2.8 or absf(x-river_x(z))<10.0:
             continue
-        var factor := rng.randf_range(0.5,1.3)
+        if detail.get_noise_2d(x,z) < -0.26 and rng.randf()<0.75:
+            continue
+        var factor := rng.randf_range(0.48,1.20)
         var b := Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(factor,factor,factor))
-        transforms.append(Transform3D(b,Vector3(x,height_at(x,z)-0.03,z)))
-        var tint := rng.randf_range(0.68,1.0)
-        colors.append(Color(tint,tint,0.7+0.3*tint))
+        transforms.append(Transform3D(b,Vector3(x,height_at(x,z)-0.045,z)))
+        var tint := rng.randf_range(0.72,1.0)
+        colors.append(Color(tint,1.0,0.65+0.35*tint))
     var multi := MultiMesh.new()
     multi.transform_format = MultiMesh.TRANSFORM_3D
     multi.use_colors = true
@@ -170,12 +196,43 @@ func build_meadow() -> void:
     node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(node)
 
+func build_rocks() -> void:
+    var mesh := SphereMesh.new()
+    mesh.radial_segments = 7
+    mesh.rings = 3
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.47,0.43,0.35)
+    material.roughness = 1.0
+    mesh.material = material
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 611
+    var transforms: Array[Transform3D] = []
+    for i in range(320):
+        var z := rng.randf_range(-180.0,180.0)
+        var x := river_x(z)+rng.randf_range(8.0,16.0)*(1.0 if i%2==0 else -1.0)
+        if i>210:
+            x = road_x(z)+rng.randf_range(3.2,8.0)*(1.0 if i%2==0 else -1.0)
+        if absf(x-road_x(z))<2.8 or absf(x-river_x(z))<7.5:
+            continue
+        var size := rng.randf_range(0.17,0.74)
+        var b := Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(size*1.6,size*0.75,size))
+        transforms.append(Transform3D(b,Vector3(x,height_at(x,z)+size*0.14,z)))
+    var multi := MultiMesh.new()
+    multi.transform_format = MultiMesh.TRANSFORM_3D
+    multi.mesh = mesh
+    multi.instance_count = transforms.size()
+    for i in range(transforms.size()):
+        multi.set_instance_transform(i,transforms[i])
+    rock_count = transforms.size()
+    var node := MultiMeshInstance3D.new()
+    node.name = "RiverbankRocks"
+    node.multimesh = multi
+    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(node)
+
 func build_light() -> void:
-    var sky_material := ProceduralSkyMaterial.new()
-    sky_material.sky_top_color = Color(0.20,0.42,0.68)
-    sky_material.sky_horizon_color = Color(0.74,0.79,0.83)
-    sky_material.ground_bottom_color = Color(0.24,0.28,0.20)
-    sky_material.ground_horizon_color = Color(0.74,0.77,0.75)
+    var sky_material := ShaderMaterial.new()
+    sky_material.shader = SKY_SHADER
     var sky := Sky.new()
     sky.sky_material = sky_material
     var environment := Environment.new()
@@ -183,27 +240,28 @@ func build_light() -> void:
     environment.sky = sky
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     environment.ambient_light_color = Color(0.75,0.83,0.96)
-    environment.ambient_light_energy = 0.65
+    environment.ambient_light_energy = 0.72
     environment.fog_enabled = true
     environment.fog_light_color = Color(0.67,0.73,0.79)
-    environment.fog_density = 0.0013
+    environment.fog_density = 0.00055
+    environment.fog_sky_affect = 0.0
     var world_environment := WorldEnvironment.new()
     world_environment.environment = environment
     add_child(world_environment)
     var sun := DirectionalLight3D.new()
-    sun.rotation_degrees = Vector3(-37,-48,0)
-    sun.light_color = Color(1.0,0.91,0.77)
-    sun.light_energy = 1.15
+    sun.rotation_degrees = Vector3(-43,-125,0)
+    sun.light_color = Color(1.0,0.95,0.84)
+    sun.light_energy = 1.05
     sun.shadow_enabled = false
     add_child(sun)
 
 func build_camera() -> void:
     camera = Camera3D.new()
     camera.name = "LandscapeCamera"
-    camera.fov = 72.0
+    camera.fov = 76.0
     camera.near = 0.15
     camera.far = 1500.0
-    camera.position = Vector3(road_x(95.0)+5.0,0,95.0)
+    camera.position = Vector3(road_x(95.0)-1.0,0,95.0)
     camera.position.y = height_at(camera.position.x,camera.position.z)+height_offset
     camera.rotation = Vector3(pitch,yaw,0)
     add_child(camera)
@@ -212,7 +270,8 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 0.1  |  Valley study\nWASD: move   Arrows / RMB: look   Space: view height"
+    label.text = "REBORN 0.2  |  Valley study\nWASD: move   Arrows / RMB: look   Space: view height"
+    label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))
     label.add_theme_constant_override("shadow_offset_x",2)
     label.add_theme_constant_override("shadow_offset_y",2)
@@ -227,7 +286,7 @@ func _unhandled_input(event: InputEvent) -> void:
         pitch = clampf(pitch-event.relative.y*0.003,-0.9,0.7)
     elif event is InputEventKey and event.pressed and not event.echo:
         if event.keycode == KEY_SPACE:
-            height_offset = 1.75 if height_offset>3.0 else 8.0
+            height_offset = 1.75 if height_offset>3.0 else 5.5
         elif event.keycode == KEY_ESCAPE:
             mouse_look = false
             Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

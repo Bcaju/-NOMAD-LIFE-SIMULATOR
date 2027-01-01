@@ -21,10 +21,15 @@ void fragment() {
     float broad = clamp(coarse.r*0.75+middle.r*0.25,0.0,1.0);
     float rough = smoothstep(0.18,0.84,fine.r);
     float road_x = 27.0+16.0*sin(ground.z*0.012)+6.0*sin(ground.z*0.027);
-    float d = abs(ground.x-road_x);
+    float tangent=16.0*0.012*cos(ground.z*0.012)+6.0*0.027*cos(ground.z*0.027);
+    float signed_d=(ground.x-road_x)/sqrt(1.0+tangent*tangent);
+    float d=abs(signed_d);
     float wear = (middle.r-0.5)*0.35+(fine.r-0.5)*0.11;
-    float track = 1.0-smoothstep(0.34,0.76,abs(d-1.13)+wear);
-    float verge = 1.0-smoothstep(2.0,3.25,d+(middle.r-0.5)*0.5);
+    float spacing=1.13+0.10*sin(ground.z*0.035);
+    float track=1.0-smoothstep(0.31,0.75,abs(d-spacing)+wear);
+    float verge=1.0-smoothstep(1.95,3.2,d+(middle.r-0.5)*0.62);
+    float crown=1.0-smoothstep(0.32,0.65,d);
+    float shoulder=smoothstep(1.70,2.22,d)*(1.0-smoothstep(2.45,3.4,d));
     vec3 meadow = mix(vec3(0.16,0.25,0.075),vec3(0.36,0.46,0.19),broad);
     float dry = smoothstep(0.48,0.79,coarse.b*0.7+middle.r*0.3);
     meadow=mix(meadow,vec3(0.44,0.44,0.23),dry*0.50);
@@ -52,11 +57,19 @@ void fragment() {
         float strata=0.90+0.10*sin(ground.y*0.43+ground.x*0.06+ground.z*0.08+middle.r*2.0);
         rock=mix(rock,stone*(0.83+0.35*broad)*strata,0.85);
     }
-    vec3 base=mix(meadow,rock,slope*0.92);
+    // Slope and elevation vary the vegetation rather than repeating one grass tone.
+    float altitude=smoothstep(22.0,160.0,ground.y);
+    meadow=mix(meadow,meadow*vec3(1.10,0.94,0.82),altitude*0.55);
+    float exposed=clamp(slope*0.92+altitude*smoothstep(0.58,0.86,broad)*0.28,0.0,1.0);
+    vec3 base=mix(meadow,rock,exposed);
     if (paint_tracks) {
-        base=mix(base,soil,bank*0.78);
+        float wet=1.0-smoothstep(6.0,10.0,abs(ground.x-river_x));
+        vec3 bank_soil=soil*mix(vec3(1.0),vec3(0.65,0.72,0.74),wet*0.7);
+        base=mix(base,bank_soil,bank*0.78);
         float breaks=0.83+0.17*smoothstep(0.14,0.76,middle.r);
-        base=mix(base,soil,verge*0.15+track*verge*0.83*breaks);
+        vec3 worn=soil*(0.90+0.10*middle.r);
+        base=mix(base,worn,clamp(verge*0.13+track*verge*0.85*breaks+shoulder*0.20,0.0,1.0));
+        base=mix(base,meadow,crown*verge*0.28);
     }
     float micro=0.81+0.28*fine.r+0.12*fine.g;
     float shade=1.0;

@@ -46,7 +46,9 @@ void fragment() {
         rough=mix(rough,dot(vec3(a.b,b.b,c.b),w),near_fade*0.65);
     }
     float sediment=0.58+0.42*smoothstep(-0.46,0.25,local_pos.y);
-    float wet=weather_wetness*0.76;
+    float river_x=-43.0+19.0*sin(world_pos.z*0.009)+7.0*sin(world_pos.z*0.021);
+    float shoreline=(1.0-smoothstep(10.0,15.0,abs(world_pos.x-river_x)))*(1.0-smoothstep(0.06,0.35,world_pos.y-(1.312+world_pos.z*0.003)));
+    float wet=max(weather_wetness*0.76,shoreline*0.88);
     float snow=snow_cover*smoothstep(0.20,0.85,n.y)*smoothstep(-0.1,0.4,local_pos.y);
     vec3 shaded=base*COLOR.rgb*sediment*mix(vec3(1.0),vec3(0.55,0.60,0.67),wet);
     shaded=mix(shaded,vec3(0.83,0.88,0.92),snow);

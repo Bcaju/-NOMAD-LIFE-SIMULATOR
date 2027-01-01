@@ -56,7 +56,9 @@ void fragment() {
     float gravel=smoothstep(0.73,0.91,fine.b)*smoothstep(0.40,0.70,middle.b);
     soil=mix(soil,vec3(0.61,0.59,0.54),gravel*0.55);
     float river_x = -43.0+19.0*sin(ground.z*0.009)+7.0*sin(ground.z*0.021);
-    float bank = 1.0-smoothstep(6.0,13.0,abs(ground.x-river_x)+(middle.r-0.5)*2.0);
+    float bank_distance=abs(ground.x-river_x);
+    float elevation_above_water=ground.y-(1.312+ground.z*0.003);
+    float bank = (1.0-smoothstep(0.38,1.65,elevation_above_water+(middle.r-0.5)*0.35))*(1.0-smoothstep(11.5,16.0,bank_distance));
     if (has_photos) {
         vec3 g0=texture(grass_photo,ground.xz*0.53).rgb;
         vec3 g1=texture(grass_photo,vec2(ground.z,-ground.x)*0.23+vec2(0.31,0.62)).rgb;
@@ -93,9 +95,10 @@ void fragment() {
     float soil_weight=bare_patch*0.40*(1.0-exposed);
     if (paint_tracks) {
         float water_level=1.312+ground.z*0.003;
-        float wet=(1.0-smoothstep(0.08,0.85,abs(ground.y-water_level)))*(1.0-smoothstep(9.0,13.0,abs(ground.x-river_x)));
-        vec3 bank_soil=soil*mix(vec3(1.0),vec3(0.58,0.66,0.66),wet*0.85);
-        float bank_mix=max(bank*0.82,wet*0.90);
+        float wet=(1.0-smoothstep(0.035,0.52,elevation_above_water+(fine.r-0.5)*0.055))*(1.0-smoothstep(11.5,16.0,bank_distance));
+        vec3 bank_soil=soil*mix(vec3(1.15,1.10,0.98),vec3(0.48,0.56,0.52),wet*0.90);
+        bank_soil=mix(bank_soil,soil*vec3(0.78,0.94,0.70),smoothstep(0.42,0.73,middle.g)*wet*0.32);
+        float bank_mix=max(bank*0.94,wet*0.98);
         base=mix(base,bank_soil,bank_mix);
         soil_weight=mix(soil_weight,1.0,bank_mix);
         // Gravel accumulates on the shoulders and center; compacted tracks are finer and darker.
@@ -173,9 +176,9 @@ void fragment() {
     ALBEDO=mix(soaked,snowy,snow_mask)*shade*light_filter;
     float shore_wet=0.0;
     if (paint_tracks) {
-        shore_wet=(1.0-smoothstep(0.1,0.85,abs(ground.y-(1.312+ground.z*0.003))))*(1.0-smoothstep(9.0,13.0,abs(ground.x-river_x)));
+        shore_wet=(1.0-smoothstep(0.035,0.52,elevation_above_water))*(1.0-smoothstep(11.5,16.0,bank_distance));
     }
-    ROUGHNESS=mix(mix(mix(mix(surface_rough,0.66,shore_wet),0.43,rain_soak),0.16,puddle),0.87,snow_mask);
+    ROUGHNESS=mix(mix(mix(mix(surface_rough,0.40,shore_wet),0.43,rain_soak),0.16,puddle),0.87,snow_mask);
     SPECULAR=mix(mix(0.40,0.58,rain_soak),0.72,puddle);
 }
 

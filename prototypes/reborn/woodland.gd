@@ -414,9 +414,14 @@ func populate(world: Node3D) -> void:
             continue
         var p := Vector3(x,y,z)
         var scale := rng.randf_range(0.9,3.5)
-        var b := Basis(Vector3.UP,rng.randf()*TAU).rotated(Vector3.RIGHT,rng.randf_range(-0.35,0.35))
-        b = b.scaled(Vector3(scale*1.5,scale*0.70,scale))
-        stones.append(Transform3D(b,p+Vector3.UP*scale*0.12))
+        var angle := rng.randf()*TAU
+        # Keep deterministic sampling sequence; align the elongated base to the slope.
+        var lean := rng.randf_range(-0.35,0.35)
+        var dims := Vector3(scale*1.35,scale*0.82,scale)
+        var b: Basis=world.rock_basis(x,z,angle,dims,0.96)
+        b=b.rotated(Vector3.RIGHT,lean*0.11)
+        # Lower the base into the terrain so its downhill edge does not float.
+        stones.append(Transform3D(b,p-Vector3.UP*scale*0.16))
         outcrop_origins.append(p)
         shadow_rocks.append(stones[-1])
     foliage_atlas = make_foliage_atlas()

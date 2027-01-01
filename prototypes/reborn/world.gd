@@ -273,6 +273,17 @@ func surface_height(x: float,z: float) -> float:
     var u := (lerpf(bx,dx,v)-x)/(dx-cx)
     return d+(c-d)*u+(b-d)*(1.0-v)
 
+# Approximate the local tangent of the exact rendered triangles.
+# Small support samples retain alignment even on the sheared road grid.
+func surface_normal(x: float,z: float,span: float=0.45) -> Vector3:
+    var dx := (surface_height(x+span,z)-surface_height(x-span,z))/(2.0*span)
+    var dz := (surface_height(x,z+span)-surface_height(x,z-span))/(2.0*span)
+    return Vector3(-dx,1.0,-dz).normalized()
+
+func rock_basis(x: float,z: float,yaw_angle: float,scale: Vector3,blend: float=0.85) -> Basis:
+    var normal := Vector3.UP.lerp(surface_normal(x,z),blend).normalized()
+    return (Basis(Quaternion(Vector3.UP,normal))*Basis(Vector3.UP,yaw_angle)).scaled_local(scale)
+
 func grain_texture() -> ImageTexture:
     var noise := FastNoiseLite.new()
     noise.seed = 333
@@ -693,7 +704,10 @@ func build_rocks() -> void:
         if absf(x-road_x(z))<2.8 or absf(x-river_x(z))<7.5:
             continue
         var size := rng.randf_range(0.10,0.58)
-        var b := Basis(Vector3.UP,rng.randf_range(0,TAU)).rotated(Vector3.RIGHT,rng.randf_range(-0.22,0.22)).scaled(Vector3(size*rng.randf_range(1.1,1.8),size*rng.randf_range(0.50,0.92),size))
+        var angle := rng.randf_range(0,TAU)
+        var lean := rng.randf_range(-0.22,0.22)
+        var dims := Vector3(size*rng.randf_range(1.1,1.8),size*rng.randf_range(0.50,0.92),size)
+        var b := rock_basis(x,z,angle,dims,0.92).rotated(Vector3.RIGHT,lean*0.30)
         var p := Vector3(x,surface_height(x,z),z)
         groups[i%3].append(Transform3D(b,p))
         rock_origins.append(p)

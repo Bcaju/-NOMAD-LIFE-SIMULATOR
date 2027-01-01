@@ -49,7 +49,7 @@ func populate(world: Node3D,shared_material: ShaderMaterial) -> void:
                 continue
             var radius := rng.randf_range(0.025,0.12)
             var scale := Vector3(radius*rng.randf_range(0.85,1.25),radius*rng.randf_range(0.45,0.90),radius)
-            var transform := Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(scale),Vector3(px,y,pz))
+            var transform := Transform3D(world.rock_basis(px,pz,rng.randf()*TAU,scale,0.92),Vector3(px,y,pz))
             var tone := rng.randf_range(0.76,1.04)
             var tint := Color(tone,tone*rng.randf_range(0.90,1.0),tone*rng.randf_range(0.81,0.98))
             var key := Vector2i(int(floor(px/CELL)),int(floor(pz/CELL)))

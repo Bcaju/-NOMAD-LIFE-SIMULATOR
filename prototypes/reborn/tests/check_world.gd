@@ -56,6 +56,7 @@ func run() -> void:
     check(world.rock_origins.size()==world.rock_count,"Rock placement origins")
     for p in world.rock_origins:
         check(absf(world.surface_height(p.x,p.z)-p.y)<0.001,"Angular rock grounds on actual terrain")
+        check(absf(world.surface_normal(p.x,p.z).length()-1.0)<0.001,"Normalized local surface tangent")
     check(is_instance_valid(world.terrain_detail),"Gravel detail group")
     if is_instance_valid(world.terrain_detail):
         var detail=world.terrain_detail
@@ -335,6 +336,11 @@ func run() -> void:
             check(absf(p.y-world.surface_height(p.x,p.z))<0.001,"Tree grounding")
             check(absf(p.x-world.road_x(p.z))>=16.0,"Trees keep road clear")
             check(absf(p.x-world.river_x(p.z))>=16.0,"Trees keep river clear")
+        for i in range(world.woodland.outcrop_origins.size()):
+            var p: Vector3=world.woodland.outcrop_origins[i]
+            var tr: Transform3D=world.woodland.shadow_rocks[i]
+            check(tr.origin.y<p.y and tr.origin.y>p.y-0.65,"Outcrop base embedded in hillside")
+            check(tr.basis.y.normalized().dot(world.surface_normal(p.x,p.z))>0.93,"Outcrop follows local slope")
         for p in world.woodland.shrub_origins:
             check(absf(p.y-world.surface_height(p.x,p.z))<0.001,"Shrub grounding")
             check(absf(p.x-world.road_x(p.z))>=4.0,"Shrubs keep road clear")
@@ -583,11 +589,11 @@ func run() -> void:
                     if d<best_bank:
                         bank_target=p
                         best_bank=d
-            world.height_offset=0.92
-            world.yaw=0.16
+            world.height_offset=1.05
+            world.yaw=0.13
             world.pitch=-0.33
             var near_x:=road_target.x+0.20
-            var near_z:=road_target.z+1.65
+            var near_z:=road_target.z+2.35
             world.camera.position=Vector3(near_x,world.surface_height(near_x,near_z)+world.height_offset,near_z)
             for gravel_view in [[0,"gravel-dry"],[2,"gravel-wet"]]:
                 world.set_weather(int(gravel_view[0]),true)
@@ -615,7 +621,7 @@ func run() -> void:
                 if d<score:
                     score=d
                     target_outcrop=p
-            var cam_x:=target_outcrop.x+5.4
+            var cam_x:=target_outcrop.x+(-5.4 if target_outcrop.x<0.0 else 5.4)
             var cam_z:=target_outcrop.z+5.4
             world.height_offset=2.3
             var cam_y: float=world.surface_height(cam_x,cam_z)+world.height_offset

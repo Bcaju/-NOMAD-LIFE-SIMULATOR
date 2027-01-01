@@ -9,6 +9,6 @@ void vertex() {
     VERTEX.z+=bend*(0.014*gust);
 }
 void fragment() {
-    ALBEDO=COLOR.rgb*vec3(0.34,0.44,0.22);
+    ALBEDO=COLOR.rgb*vec3(0.43,0.52,0.27);
     ROUGHNESS=1.0;
 }

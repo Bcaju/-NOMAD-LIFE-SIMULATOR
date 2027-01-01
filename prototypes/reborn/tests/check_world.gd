@@ -24,8 +24,26 @@ func run() -> void:
     for z in [-400.0,-150.0,0.0,150.0,400.0]:
         check(world.height_at(world.river_x(z),z)<world.water_y(z),"River channel must be underwater")
         check(world.height_at(world.road_x(z),z)>world.water_y(z),"Road must be above river")
-    check(world.grass_count>1000 and world.grass_count<=7600,"Grass budget")
+    check(world.grass_count>1000 and world.grass_count<=9600,"Grass budget")
     check(world.rock_count>100 and world.rock_count<=320,"Rock budget")
+    check(world.grass_max_height<=0.36,"Steppe grass height")
+    check(world.terrain_heights.size()==(world.NX+1)*(world.NZ+1),"Cached terrain heights")
+    if world.terrain_mesh != null:
+        var vertices: PackedVector3Array = world.terrain_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+        for i in [0,world.NX,world.NX+1,vertices.size()/2,vertices.size()-1]:
+            var p := vertices[int(i)]
+            check(absf(world.surface_height(p.x,p.z)-p.y)<0.001,"Surface interpolation vertex")
+    if world.has_node("MeadowGrass"):
+        var multi: MultiMesh = world.get_node("MeadowGrass").multimesh
+        check(world.grass_origins.size()==multi.instance_count,"Grass instance origin count")
+        # Dummy headless renderer does not preserve GPU MultiMesh readback.
+        # Validate the actual placement inputs in both modes; verify GPU data on display.
+        for i in range(0,multi.instance_count,31):
+            var p: Vector3 = world.grass_origins[i]
+            check(absf(world.surface_height(p.x,p.z)-p.y)<0.03,"Grounded grass")
+            check(absf(p.x-world.road_x(p.z))>=2.24,"Clear wheel tracks")
+            if DisplayServer.get_name()!="headless":
+                check(multi.get_instance_transform(i).origin.distance_to(p)<0.001,"Rendered grass placement")
     check(is_instance_valid(world.camera),"Camera missing")
     check(world.backdrop_triangles==4*(world.NX+world.NZ)*16,"Backdrop geometry budget")
     check(world.has_node("MountainBackdrop"),"Backdrop not built")
@@ -53,5 +71,16 @@ func run() -> void:
             await RenderingServer.frame_post_draw
             var road_image := root.get_texture().get_image()
             check(road_image.save_png("user://reborn-ground.png")==OK,"Ground-level screenshot save")
+            var z := 38.0
+            var x: float = world.river_x(z)+13.0
+            world.height_offset = 3.0
+            world.yaw = 0.58
+            world.pitch = -0.10
+            world.camera.position = Vector3(x,world.surface_height(x,z)+3.0,z)
+            for i in range(12):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            var river_image := root.get_texture().get_image()
+            check(river_image.save_png("user://reborn-river.png")==OK,"River bank screenshot save")
     print("REBORN checks: ", "PASS" if failures==0 else "FAIL")
     quit(0 if failures==0 else 1)

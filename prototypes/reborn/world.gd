@@ -36,6 +36,11 @@ var scene_environment: Environment
 var erosion_noise := FastNoiseLite.new()
 var erosion_moved := 0.0
 var erosion_peak_delta := 0.0
+const RIVER_ROWS := 512
+const RIVER_COLS := 16
+const RIVER_HALF_WIDTH := 13.0
+var river_mesh: ArrayMesh
+var river_depth_samples := PackedFloat32Array()
 
 func _ready() -> void:
     hills.seed = 1908
@@ -308,31 +313,49 @@ func build_backdrop() -> void:
     add_child(node)
 
 func build_river() -> void:
+    # Match the rendered terrain, not the analytic height, for depth and shoreline.
+    # Opaque depth tint avoids screen-copy refraction and transparent sorting on GL.
     var s := SurfaceTool.new()
     s.begin(Mesh.PRIMITIVE_TRIANGLES)
-    for i in range(257):
-        var z := lerpf(-HALF_Z,HALF_Z,float(i)/256.0)
-        var x := river_x(z)
-        # The water extends beneath the bank; terrain occludes its edges.
-        s.add_vertex(Vector3(x-8.0,water_y(z),z))
-        s.add_vertex(Vector3(x+8.0,water_y(z),z))
-    for i in range(256):
-        var a := 2*i
-        s.add_index(a)
-        s.add_index(a+1)
-        s.add_index(a+2)
-        s.add_index(a+1)
-        s.add_index(a+3)
-        s.add_index(a+2)
+    river_depth_samples.clear()
+    for row in range(RIVER_ROWS+1):
+        var z := lerpf(-HALF_Z,HALF_Z,float(row)/RIVER_ROWS)
+        var cx := river_x(z)
+        for col in range(RIVER_COLS+1):
+            var transverse := lerpf(-RIVER_HALF_WIDTH,RIVER_HALF_WIDTH,float(col)/RIVER_COLS)
+            var x := cx+transverse
+            var level := water_y(z)+0.012
+            var depth := maxf(level-surface_height(x,z),0.0)
+            river_depth_samples.append(depth)
+            s.set_uv(Vector2(depth,transverse/RIVER_HALF_WIDTH))
+            s.add_vertex(Vector3(x,level,z))
+    for row in range(RIVER_ROWS):
+        for col in range(RIVER_COLS):
+            var a := row*(RIVER_COLS+1)+col
+            var b := a+1
+            var c := a+RIVER_COLS+1
+            var d := c+1
+            s.add_index(a)
+            s.add_index(b)
+            s.add_index(c)
+            s.add_index(b)
+            s.add_index(d)
+            s.add_index(c)
     s.generate_normals()
+    river_mesh = s.commit()
     var material := ShaderMaterial.new()
     material.shader = WATER_SHADER
+    var gravel := photo_texture("road")
+    material.set_shader_parameter("has_gravel",gravel!=null)
+    if gravel!=null:
+        material.set_shader_parameter("bed_photo",gravel)
     var node := MeshInstance3D.new()
     node.name = "River"
-    node.mesh = s.commit()
+    node.mesh = river_mesh
     node.material_override = material
     node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(node)
+    print("REBORN river: ",RIVER_ROWS*RIVER_COLS*2," triangles; depth from rendered ground")
 
 func build_meadow() -> void:
     var blade := SurfaceTool.new()
@@ -517,7 +540,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 0.8  |  Meadow study\nWASD: move   Arrows / RMB: look   Space: view height"
+    label.text = "REBORN 0.9  |  River study\nWASD: move   Arrows / RMB: look   Space: view height"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))

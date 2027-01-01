@@ -15,7 +15,9 @@ void vertex() {
     VERTEX.y*=mix(1.0,0.22,snow_cover);
 }
 void fragment() {
-    ALBEDO=COLOR.rgb*mix(vec3(0.90,0.98,0.78),vec3(1.15,0.86,0.52),season_dryness);
+    vec3 color=COLOR.rgb*mix(vec3(0.83,0.86,0.72),vec3(1.05,0.83,0.52),season_dryness);
+    float luma=dot(color,vec3(0.299,0.587,0.114));
+    ALBEDO=mix(color,vec3(luma),0.19);
     ROUGHNESS=1.0;
 }
 

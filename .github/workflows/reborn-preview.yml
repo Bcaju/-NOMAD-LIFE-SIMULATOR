@@ -23,10 +23,14 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot
           chmod +x /tmp/godot/Godot_v4.5.1-stable_linux.x86_64
           /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --version
+      - name: Prepare offline real source materials
+        run: |
+          sudo apt-get install -y python3-pil
+          /usr/bin/python3 prototypes/reborn/tools/prepare_assets.py
       - name: Validate world geometry
         run: |
           set -o pipefail
-          /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --headless --path prototypes/reborn --script res://tests/check_world.gd 2>&1 | tee /tmp/reborn-tests.log
+          /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --headless --path prototypes/reborn --script res://tests/check_world.gd -- --require-assets 2>&1 | tee /tmp/reborn-tests.log
           grep -F "REBORN checks: PASS" /tmp/reborn-tests.log
           ! grep -E "SCRIPT ERROR|Shader compilation failed|Parse Error" /tmp/reborn-tests.log
       - name: Capture actual Godot viewport
@@ -35,7 +39,7 @@ jobs:
           XDG_DATA_HOME: /tmp/reborn-data
         run: |
           set -o pipefail
-          timeout 90 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --script res://tests/check_world.gd -- --capture 2>&1 | tee /tmp/reborn-render.log
+          timeout 90 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --script res://tests/check_world.gd -- --capture --require-assets 2>&1 | tee /tmp/reborn-render.log
           grep -F "REBORN checks: PASS" /tmp/reborn-render.log
           ! grep -E "SCRIPT ERROR|Shader compilation failed|Parse Error" /tmp/reborn-render.log
           find /tmp/reborn-data -name reborn-preview.png -exec cp {} /tmp/reborn-preview.png \;
@@ -50,4 +54,9 @@ jobs:
             /tmp/reborn-ground.png
             /tmp/reborn-tests.log
             /tmp/reborn-render.log
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: REBORN-offline-source-assets
+          path: prototypes/reborn/generated/
           if-no-files-found: error

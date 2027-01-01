@@ -116,6 +116,8 @@ func run() -> void:
     world.set_world_hour(6.25)
     check(world.solar_direction.x>0.0,"Sunrise east")
     var dawn_energy: float = world.sun_light.light_energy
+    check(world.scene_environment.ambient_light_energy>0.38,"Readable dawn ambient light")
+    check(world.daylight>0.5,"Sky illuminates before full sun")
     world.set_world_hour(12.75)
     var day_energy: float = world.sun_light.light_energy
     check(day_energy>dawn_energy and day_energy>1.0,"Daylight energy")
@@ -123,9 +125,15 @@ func run() -> void:
     check(world.sun_light.global_transform.basis.z.normalized().dot(world.solar_direction)>0.999,"Sun and sky direction agree")
     world.set_world_hour(17.75)
     check(world.solar_direction.x<0.0,"Sunset west")
+    check(world.scene_environment.ambient_light_energy>0.38,"Readable sunset ambient light")
     world.set_world_hour(24.0)
     check(absf(world.world_hour)<0.001,"Clock wraps midnight")
     check(world.sun_light.light_energy<0.01 and world.daylight<0.01,"Night light energy")
+    check(world.scene_environment.ambient_light_energy<0.18,"Night remains dark")
+    for i in range(97):
+        world.set_world_hour(float(i)*0.25)
+        check(world.daylight>=0.0 and world.daylight<=1.0,"Daylight bounded")
+        check(world.scene_environment.ambient_light_energy>=0.12 and world.scene_environment.ambient_light_energy<=0.66,"Ambient bounded")
     world.set_world_hour(-1.0)
     check(absf(world.world_hour-23.0)<0.001,"Negative hour wraps")
     world.set_world_hour(12.0)
@@ -219,7 +227,8 @@ func run() -> void:
             world.camera.position = Vector3(view_x,world.surface_height(view_x,view_z)+5.5,view_z)
             for mode in [[6.25,-1.15,"dawn"],[17.75,1.15,"sunset"],[0.0,0.36,"night"]]:
                 world.set_world_hour(float(mode[0]))
-                world.yaw = float(mode[1])
+                # Face the actual solar azimuth for both twilight captures.
+                world.yaw = atan2(-world.solar_direction.x,-world.solar_direction.z) if str(mode[2])!="night" else float(mode[1])
                 world.pitch = -0.025
                 for frame in range(12):
                     await process_frame

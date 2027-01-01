@@ -163,6 +163,23 @@ func run() -> void:
     world.set_weather(0,true)
     check(world.ground_wetness==0.0 and world.weather_state.y==0.0,"Clear preset restores dry ground")
     check(absf(world.sun_light.light_energy-clear_sun)<0.001,"Clear lighting restored")
+    world.set_season(3,true)
+    check(world.season_state.w<0.0 and world.snow_cover>0.8,"Winter snow and temperature")
+    check(world.season_state.z>0.8,"Winter river ice")
+    check(not world.wild_meadow.visible,"Winter flowers hidden")
+    world.set_weather(2,true)
+    check(world.rain_field.active_snow>0.99,"Winter precipitation is snow")
+    check(world.ground_wetness<0.01,"Snow not liquid rain")
+    world.set_weather(0,true)
+    world.set_season(1)
+    world.advance_season(0.5)
+    check(world.snow_cover>0.0 and world.snow_cover<0.92,"Snow melts gradually")
+    world.set_season(2,true)
+    check(world.season_state.x>0.7 and world.snow_cover==0.0,"Autumn dry vegetation")
+    world.set_season(0,true)
+    check(world.snow_cover>0.0 and world.snow_cover<0.3,"Spring remnant snow")
+    world.set_season(1,true)
+    check(world.snow_cover==0.0 and world.season_state.z==0.0 and world.wild_meadow.visible,"Summer restored")
     check(is_instance_valid(world.woodland),"Woodland missing")
     if is_instance_valid(world.woodland):
         check(world.woodland.tree_origins.size()>=100 and world.woodland.tree_origins.size()<=260,"Tree budget")
@@ -264,6 +281,21 @@ func run() -> void:
                 await RenderingServer.frame_post_draw
                 var weather_image := root.get_texture().get_image()
                 check(weather_image.save_png("user://reborn-"+str(weather[1])+".png")==OK,"Weather screenshot")
+            world.set_weather(0,true)
+            for season in [[0,"spring"],[2,"autumn"],[3,"winter"]]:
+                world.set_season(int(season[0]),true)
+                for frame in range(12):
+                    await process_frame
+                await RenderingServer.frame_post_draw
+                var season_image := root.get_texture().get_image()
+                check(season_image.save_png("user://reborn-"+str(season[1])+".png")==OK,"Season screenshot")
+            world.set_weather(2,true)
+            for frame in range(12):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            var snowfall_image := root.get_texture().get_image()
+            check(snowfall_image.save_png("user://reborn-snowfall.png")==OK,"Snowfall screenshot")
+            world.set_season(1,true)
             world.set_weather(0,true)
             # Wall time includes render, readback, and scheduling; not device gameplay FPS.
             var start_us := Time.get_ticks_usec()

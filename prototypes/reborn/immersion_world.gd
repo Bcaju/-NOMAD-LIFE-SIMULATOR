@@ -2,6 +2,10 @@ extends "res://pro_world.gd"
 const ImmersionVehicle=preload("res://immersion_vehicle.gd")
 const WalkPlayer=preload("res://walk_player.gd")
 const MobileControls=preload("res://mobile_controls.gd")
+const NomadEconomy=preload("res://nomad_economy.gd")
+const NomadActivities=preload("res://nomad_activities.gd")
+var economy: RefCounted
+var activities: Node3D
 const PANEL_KEYS: Dictionary={KEY_J:"driver",KEY_K:"passenger",KEY_U:"rear_left",KEY_I:"rear_right",KEY_O:"hood",KEY_B:"cargo"}
 var player: CharacterBody3D
 var touch_ui: Control
@@ -22,6 +26,13 @@ func _ready() -> void:
     player.setup(self)
     add_child(player)
     vehicle.collision_mask=11
+    economy=NomadEconomy.new()
+    var persistent: bool=DisplayServer.get_name()!="headless" and not "--capture" in OS.get_cmdline_user_args()
+    economy.initialize("user://nomad-profile.cfg" if persistent else "")
+    apply_vehicle_edition()
+    activities=NomadActivities.new()
+    add_child(activities)
+    activities.setup(self,economy)
     var layer:=CanvasLayer.new()
     layer.layer=4
     add_child(layer)
@@ -37,9 +48,21 @@ func _ready() -> void:
     drive_ui.add_child(notice)
     set_touch(OS.has_feature("mobile") or "--touch-ui" in OS.get_cmdline_user_args())
 
+func apply_vehicle_edition() -> void:
+    if economy!=null:
+        vehicle.model.paint.albedo_color=Color(economy.CATALOG[economy.active].color)
+
+func select_vehicle_edition(key: String) -> bool:
+    if not park_ready() or not seated:
+        economy.notice="Park while seated to switch edition"
+        return false
+    if not economy.activate(key): return false
+    apply_vehicle_edition()
+    return true
+
 func build_drive_ui() -> void:
     super.build_drive_ui()
-    compact_help.text="REBORN 2.6 / TRAIL PRO\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
+    compact_help.text="REBORN 2.7 / TRAIL PRO\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
 
 func notify(text: String) -> void:
     message=text
@@ -266,6 +289,7 @@ func _physics_process(_dt: float) -> void:
     if not is_instance_valid(touch_ui): return
     vehicle.mobile_controls=touch_ui.drive_vector() if touch_enabled and seated else Vector3.ZERO
     player.touch_motion=touch_ui.walk_vector() if touch_enabled and not seated else Vector2.ZERO
+    if is_instance_valid(activities): activities.tick(_dt)
 
 func update_drive_camera(dt: float) -> void:
     if seated or not is_instance_valid(player):

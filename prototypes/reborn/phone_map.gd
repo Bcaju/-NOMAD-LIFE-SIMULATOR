@@ -63,3 +63,20 @@ func recenter(p: Vector2) -> void:
 func set_waypoint(p: Vector2) -> void:
     waypoint=p.clamp(-half_extent,half_extent)
     has_waypoint=true
+
+func road_route(world: Node3D,origin: Vector2) -> PackedVector2Array:
+    var points:=PackedVector2Array()
+    if not has_waypoint: return points
+    points.append(origin)
+    points.append(Vector2(world.road_x(origin.y),origin.y))
+    var steps:=maxi(1,ceili(absf(waypoint.y-origin.y)/9.0))
+    for i in range(1,steps+1):
+        var z:=lerpf(origin.y,waypoint.y,float(i)/float(steps))
+        points.append(Vector2(world.road_x(z),z))
+    points.append(waypoint)
+    return points
+
+func route_length(points: PackedVector2Array) -> float:
+    var length:=0.0
+    for i in range(1,points.size()): length+=points[i-1].distance_to(points[i])
+    return length

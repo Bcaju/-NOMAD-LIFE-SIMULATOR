@@ -104,6 +104,7 @@ func run() -> void:
     check(ui.layout.items.is_empty() and ui.load_preferences() and ui.layout.items.is_empty(),"Saved reset persists")
     # Phone uses real coordinate projection and an actual map-generated texture.
     action("P")
+    logical_tap(ui.phone_button("MAP"))
     check(ui.menu=="phone" and ui.phone_map.texture!=null,"Offline phone and map open")
     check(ui.drive_vector()==Vector3(0,0,1) and ui.walk_vector()==Vector2.ZERO,"Phone input locks movement")
     var map: Rect2=ui.phone_area()
@@ -129,6 +130,7 @@ func run() -> void:
     check(ui.menu=="vehicle","Phone opens working body controls")
     tap(ui.close_rect())
     action("P")
+    logical_tap(ui.phone_button("MAP"))
     logical_tap(ui.phone_button("CLEAR"))
     check(not ui.phone_map.has_waypoint and ui.waypoint_distance()<0,"Clear waypoint")
     logical_tap(ui.phone_button("CLOSE"))

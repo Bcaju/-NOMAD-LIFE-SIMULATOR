@@ -59,7 +59,7 @@ func run() -> void:
     await road(30.0)
     await exterior(Vector3(-5.0,2.45,-5.5),Vector3(0,0.12,0),"exterior",59.0)
     await exterior(Vector3(4.7,1.70,5.1),Vector3(0,0.1,0.1),"rear",60.0)
-    await exterior(Vector3(-3.05,0.25,-1.9),Vector3(-0.80,-0.42,-0.75),"suspension",55.0)
+    await exterior(Vector3(-2.25,-0.48,-2.4),Vector3(-0.62,-0.42,-1.05),"suspension",55.0)
 
     await road(95.0)
     world.set_graphics_profile(1)

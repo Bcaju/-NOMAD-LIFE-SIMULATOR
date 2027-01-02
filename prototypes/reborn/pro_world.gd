@@ -45,9 +45,9 @@ func update_drive_camera(dt: float) -> void:
     var b: Basis=vehicle.global_basis.orthonormalized()
     var f: Vector3=vehicle.forward()
     if camera_mode!=0:
-        var model_space:=Vector3(0,0.95,-0.90) if camera_mode==1 else Vector3(-0.43,0.86,0.24)
+        var model_space:=Vector3(0,0.95,-0.90) if camera_mode==1 else Vector3(-0.43,0.81,0.34)
         camera.position=p+b*model_space
-        var local_dir:=Vector3(0,-0.16 if camera_mode==2 else -0.025,-1).rotated(Vector3.RIGHT,look_pitch).rotated(Vector3.UP,look_yaw)
+        var local_dir:=Vector3(0,-0.21 if camera_mode==2 else -0.025,-1).rotated(Vector3.RIGHT,look_pitch).rotated(Vector3.UP,look_yaw)
         camera.look_at(camera.position+b*local_dir,b.y)
         camera.fov=82 if camera_mode==2 else 76
         compact_help.visible=camera_mode!=2
@@ -74,6 +74,15 @@ func _process(delta: float) -> void:
     super._process(delta)
     if not is_instance_valid(vehicle) or not is_instance_valid(drive_status):
         return
+    # Compatibility renderer fallback: a bounded warm beam on the existing terrain
+    # material plus two actual spot lights for nearby meshes. No occlusion shadows.
+    terrain_material.set_shader_parameter("trail_lamps_enabled",vehicle.lights_on)
+    if vehicle.lights_on:
+        var left: SpotLight3D=vehicle.model.lamps[0]
+        var right: SpotLight3D=vehicle.model.lamps[1]
+        terrain_material.set_shader_parameter("trail_lamp_a",left.global_position)
+        terrain_material.set_shader_parameter("trail_lamp_b",right.global_position)
+        terrain_material.set_shader_parameter("trail_lamp_dir",-left.global_basis.z.normalized())
     var s: Dictionary=vehicle.surface
     drive_status.text="%02d km/h  |  %s  %s\n%04d RPM  ·  %d/4 tire contacts\n%s  |  Grip %.0f%%\n%s  /  %s"%[
         roundi(vehicle.speed_kph()),vehicle.powertrain.gear_label(),"4L" if vehicle.low_range else "4H",

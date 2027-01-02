@@ -154,12 +154,15 @@ func run() -> void:
     check(car.speed_kph()<1.0 and car.grounded_wheels>=3,"Reset returns stable car")
     world.camera_mode=2
     world.update_drive_camera(1.0/60.0)
-    check(world.camera.global_position.distance_to(car.global_position+car.global_basis*Vector3(-0.43,0.86,0.24))<0.05,"Cockpit camera follows rigid body")
+    check(world.camera.global_position.distance_to(car.global_position+car.global_basis*Vector3(-0.43,0.81,0.34))<0.05,"Cockpit camera follows rigid body")
     check(car.model.gear_display.text==car.powertrain.gear_label(),"Live gear display")
     check(car.model.speed_display.text.ends_with("km/h"),"Live speed display")
     check(absf(car.model.rpm_needle.rotation.z)>0.1,"Live tachometer needle")
     car.lights_on=true
     await ticks(3)
     check(car.model.lamps[0].visible and car.model.lamps[1].visible,"Active headlamps")
+    await process_frame
+    await process_frame
+    check(world.terrain_material.get_shader_parameter("trail_lamps_enabled")==true,"Terrain headlamp projection enabled")
     print("REBORN Pro checks: ","PASS" if failures==0 else "FAIL")
     quit(0 if failures==0 else 1)

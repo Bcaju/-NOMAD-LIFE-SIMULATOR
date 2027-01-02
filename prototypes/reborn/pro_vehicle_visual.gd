@@ -4,7 +4,7 @@ const OFFSET:=Vector3(0,0.95,0)
 var shell: Node3D
 var wheels: Array[Node3D]=[]
 var hubs: Array[Node3D]=[]
-var dampers: Array[MeshInstance3D]=[]
+var dampers: Array[Node3D]=[]
 var steer_wheel: Node3D
 var speed_needle: Node3D
 var rpm_needle: Node3D
@@ -227,7 +227,7 @@ func build() -> void:
         light.position=Vector3(side*0.69,1.13,-2.16)
         light.rotation.x=deg_to_rad(-5.0)
         light.light_color=Color("#fff0d3")
-        light.light_energy=3.0
+        light.light_energy=6.0
         light.spot_range=42.0
         light.spot_angle=23.0
         light.shadow_enabled=false
@@ -260,9 +260,35 @@ func build() -> void:
             pivot.add_child(hub)
             hubs.append(hub)
             wheel_tire(hub)
-            var damper:=box(shell,"Suspension link",Vector3(side*0.82,0.66,z),Vector3(0.09,1.0,0.09),suspension_mat)
+            var damper:=Node3D.new()
+            shell.add_child(damper)
+            cyl(damper,"Shock absorber",Vector3.ZERO,0.045,1.0,chrome,1)
+            part(damper,"Coil spring",coil_mesh(),suspension_mat)
             dampers.append(damper)
     build_cabin()
+
+func coil_mesh() -> ArrayMesh:
+    var s:=SurfaceTool.new()
+    s.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var rings: Array[PackedVector3Array]=[]
+    for i in range(49):
+        var t:=float(i)/48.0
+        var a:=t*TAU*5.0
+        var radial:=Vector3(cos(a),0,sin(a))
+        var p:=radial*0.09+Vector3.UP*(t-0.5)
+        var ring:=PackedVector3Array()
+        for k in range(6):
+            var theta:=TAU*k/6.0
+            ring.append(p+radial*(cos(theta)*0.016)+Vector3.UP*(sin(theta)*0.016))
+        rings.append(ring)
+    for i in range(rings.size()-1):
+        for j in range(6):
+            var k: int=(j+1)%6
+            var center: Vector3=(rings[i][j]+rings[i][(j+3)%6]+rings[i+1][j]+rings[i+1][(j+3)%6])*0.25
+            tri(s,rings[i][j],rings[i][k],rings[i+1][k],center)
+            tri(s,rings[i][j],rings[i+1][k],rings[i+1][j],center)
+    s.generate_normals()
+    return s.commit()
 
 func label(parent: Node3D,value: String,p: Vector3,size: int,pixel_size: float,color: Color) -> Label3D:
     var l:=Label3D.new()
@@ -349,10 +375,10 @@ func update_pose(positions: Array[Vector3],roll: Array[float],steer: float,rpm: 
         wheels[i].position=positions[i]+OFFSET
         wheels[i].rotation.y=steer if i<2 else 0.0
         hubs[i].rotation.x=roll[i]
-        var p:=wheels[i].position-Vector3(signf(wheels[i].position.x)*0.12,0,0)
-        var a:=Vector3(p.x,0.84,p.z)
+        var p:=wheels[i].position-Vector3(signf(wheels[i].position.x)*0.19,0,0)
+        var a:=Vector3(signf(p.x)*0.59,0.90,p.z)
         dampers[i].position=(p+a)*0.5
-        dampers[i].scale.y=maxf(0.06,a.distance_to(p))
+        dampers[i].basis=Basis(Quaternion(Vector3.UP,(a-p).normalized())).scaled_local(Vector3(1,maxf(0.06,a.distance_to(p)),1))
     steer_wheel.rotation.z=-steer*4.2
     speed_needle.rotation.z=deg_to_rad(225.0-270.0*clampf(speed/120.0,0,1))
     rpm_needle.rotation.z=deg_to_rad(225.0-270.0*clampf(rpm/5000.0,0,1))

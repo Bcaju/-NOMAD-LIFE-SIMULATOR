@@ -18,6 +18,8 @@ var stock_cans: Array[Node3D]=[]
 var building_colliders: Array[StaticBody3D]=[]
 var materials: Dictionary={}
 var unit_box:=BoxMesh.new()
+const Architecture=preload("res://settlement_architecture.gd")
+var architecture=Architecture.new()
 const RADIUS:=12.0
 const CREAM:=Color("#e4dac5")
 const BLUE:=Color("#376371")
@@ -28,6 +30,7 @@ const IRON:=Color("#434d4a")
 func setup(owner: Node3D) -> void:
     world=owner
     unit_box.size=Vector3.ONE
+    architecture.setup(self)
     home=Vector2(world.road_x(172.0)+12.0,172.0)
     sum_center=Vector2(world.road_x(-185.0)+13.0,-185.0)
     ger=site(home+Vector2(6.0,0),"FamilyGer")
@@ -236,21 +239,19 @@ func build_shed(parent: Node3D) -> void:
     collider(parent,Vector3(0,1.08,-1.25),shape)
 
 func building(parent: Node3D,size: Vector3,wall: Color,roof: Color,title: String) -> void:
-    box(parent,Vector3(0,-0.07,0),Vector3(size.x+0.2,0.62,size.z+0.2),WOOD)
-    box(parent,Vector3(0,size.y/2,0),size,wall)
-    for side in [-1.0,1.0]:
-        var slab:=box(parent,Vector3(side*size.x/4.0,size.y+0.42,0),Vector3(size.x/2.0+0.37,0.16,size.z+0.5),roof)
-        slab.rotation.z=-side*0.19
-    box(parent,Vector3(0,0.98,size.z/2+0.05),Vector3(1.1,1.96,0.13),BLUE)
-    for side in [-1.0,1.0]:
-        box(parent,Vector3(side*size.x*0.30,1.65,size.z/2+0.07),Vector3(1.40,1.11,0.12),WOOD)
-        box(parent,Vector3(side*size.x*0.30,1.65,size.z/2+0.14),Vector3(1.22,0.92,0.05),Color("#719ba2"))
-        box(parent,Vector3(side*size.x*0.30,1.65,size.z/2+0.18),Vector3(0.07,0.92,0.04),CREAM)
-    box(parent,Vector3(0,size.y-0.36,size.z/2+0.10),Vector3(size.x*0.68,0.46,0.13),BLUE)
-    label(parent,title,Vector3(0,size.y-0.36,size.z/2+0.19),0.009)
-    var shape:=BoxShape3D.new()
-    shape.size=size
-    collider(parent,Vector3(0,size.y/2,0),shape)
+    # Raise the existing hull onto stable ground. Fill the underside rather
+    # than allow part of the wall to float over the hillside.
+    var high:=parent.position.y
+    var low:=high
+    for x in [-size.x*.5,0.0,size.x*.5]:
+        for z in [-size.z*.5,0.0,size.z*.5]:
+            var h: float=world.surface_height(parent.position.x+x,parent.position.z+z)
+            high=maxf(high,h)
+            low=minf(low,h)
+    parent.position.y=high+.035
+    var foundation:=parent.position.y-low+.16
+    box(parent,Vector3(0,-foundation*.5,0),Vector3(size.x+.22,foundation,size.z+.22),Color("#858075"))
+    architecture.build(parent,size,wall,roof,title)
 
 func label(parent: Node3D,value: String,p: Vector3,pix: float) -> void:
     var t:=Label3D.new()

@@ -29,11 +29,6 @@ func setup(owner: Node3D) -> void:
         buildings.append(n)
         var size:=Vector3(7.8,3.1,5.6) if i!=3 else Vector3(6.0,2.7,4.6)
         camp.building(n,size,wall[i],roof[i],names[i])
-        var low: float=world.surface_height(p.x,p.y)-.4
-        camp.box(n,Vector3(0,-(n.position.y-low)*.5,0),Vector3(size.x+.3,n.position.y-low,size.z+.3),Color("#87847a"))
-        for side in [-1.0,1.0]:
-            camp.box(n,Vector3(side*size.x*.28,1.62,size.z/2+.16),Vector3(.04,.93,.08),camp.CREAM)
-        camp.box(n,Vector3(0,.11,size.z/2+.45),Vector3(1.6,.22,.82),Color("#96948a"))
     # Original tower with lattice supports; one short-range simulated cell site.
     var tower_pos:=center+Vector2(13,27)
     tower=camp.site(tower_pos,"CellTower")
@@ -65,11 +60,26 @@ func setup(owner: Node3D) -> void:
         var n: Node3D=camp.site(p,"NeighborGer"+str(i+1))
         n.position.y=site_height(p,Vector2(3,3))
         var rad:=2.45
+        var foundation: float=n.position.y-world.surface_height(p.x,p.y)+.32
+        camp.cylinder(n,Vector3(0,-foundation*.5,0),rad+.13,rad+.13,foundation,Color("#7d6c54"))
         camp.cylinder(n,Vector3(0,.88,0),rad,rad,1.8,camp.CREAM)
         camp.cylinder(n,Vector3(0,2.15,0),rad+.08,.36,.80,camp.CREAM)
         camp.cylinder(n,Vector3(0,2.57,0),.40,.40,.10,camp.BLUE)
         camp.cylinder(n,Vector3(0,.20,0),rad+.04,rad+.04,.09,camp.BLUE)
         camp.box(n,Vector3(0,.87,rad+.02),Vector3(.88,1.65,.11),camp.RED)
+        for sign2 in [-1.0,1.0]:
+            camp.box(n,Vector3(sign2*.50,.88,rad+.08),Vector3(.12,1.76,.14),camp.WOOD)
+            camp.box(n,Vector3(sign2*.22,.89,rad+.10),Vector3(.26,1.21,.025),camp.BLUE)
+        camp.box(n,Vector3(0,1.76,rad+.08),Vector3(1.12,.13,.14),camp.WOOD)
+        camp.box(n,Vector3(.25,.86,rad+.145),Vector3(.10,.037,.08),camp.IRON)
+        for y in [.43,1.22]:
+            camp.cylinder(n,Vector3(0,y,0),rad+.018,rad+.018,.045,Color("#908c79"))
+        for a in range(12):
+            var ang:=float(a)*TAU/12.0
+            var d:=Vector3(cos(ang),0,sin(ang))
+            beam(n,d*(rad+.05)+Vector3.UP*1.80,d*.40+Vector3.UP*2.58,.023,Color("#b0a58f"))
+        camp.cylinder(n,Vector3(0,2.82,0),.055,.055,.63,camp.IRON)
+        camp.cylinder(n,Vector3(0,3.10,0),.12,.10,.055,camp.IRON)
         var shape:=CylinderShape3D.new()
         shape.radius=rad
         shape.height=2.2
@@ -103,6 +113,7 @@ func setup(owner: Node3D) -> void:
     build_terminal(vehicle_dish,.28)
     refresh()
     tick(0.0)
+    bake_site_contacts()
 
 func site_height(p: Vector2,half: Vector2) -> float:
     var height: float=world.surface_height(p.x,p.y)
@@ -138,3 +149,17 @@ func tick(dt: float) -> void:
         n.global_position=Vector3(p.x,world.surface_height(p.x,p.y),p.y)
         n.rotation.y=angle+PI*.5
     refresh()
+
+# Static contact AO only; independent of the time-of-day projected tree shadow.
+func bake_site_contacts() -> void:
+    var tex: ImageTexture=world.contact_shadow_texture
+    if tex==null: return
+    var img:=tex.get_image()
+    if img==null: return
+    for n in buildings+[camp.store,camp.workshop]:
+        world.stamp_shadow(img,n.global_position,5.0,.34)
+    for n in neighbors+[camp.ger]:
+        world.stamp_shadow(img,n.global_position,3.8,.34)
+    world.stamp_shadow(img,tower.global_position,2.6,.26)
+    img.generate_mipmaps()
+    tex.update(img)

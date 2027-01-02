@@ -99,7 +99,7 @@ func select_fleet(key: String) -> bool:
 
 func build_drive_ui() -> void:
     super.build_drive_ui()
-    compact_help.text="REBORN 3.1 / FIELD IMMERSION\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
+    compact_help.text="REBORN 3.2 / VISUAL FIDELITY\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
 
 func notify(text: String) -> void:
     message=text

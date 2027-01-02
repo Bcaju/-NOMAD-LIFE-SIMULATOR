@@ -160,3 +160,14 @@ opt-in undeployed preview and existing economy stays offline.
 - Original procedural vehicle body/cabin trim, individual Ackermann steering, bounded bump stops and anti-roll force, and surface-specific gameplay grip and drag. This is not a licensed real-car model or a measured real-world suspension.
 - Older profile files migrate to full phone charge and no purchased satellite terminal. Existing feature suites remain independent.
 - Run `godot --headless --path . --fixed-fps 60 --script res://tests/check_field_immersion.gd`. The visual capture script needs an actual renderer and uses isolated test data.
+
+### 3.2 Visual fidelity preview
+
+- An optional **3D TOUCH** mode renders the same live apps into a 296×500 in-game handset display. Ray-to-plane hit testing maps clicks/taps and map gestures back to the original responsive application controls and economy. The 2D view remains the default and can be restored with the toggle. No duplicate bank or map state. The physical display can be small, so the standard portrait UI is retained for accessibility.
+- Original refined handset geometry: rounded finger joints and thumb, cuff, antenna seam, lens dot and speaker details.
+- Six sum buildings now have a shared plaster texture and normal map, a corrugated gabled roof, closed gable ends, multi-pane front, rear and side windows, gutters, sign boards, entry canopy and ground-conforming foundations. Existing building hulls stay solid. These are exterior-only buildings, not enterable shops or a live real town.
+- Neighbor gers acquire supporting foundations, roof seams, framed doors and stove pipes; static contact shading supplements the existing terrain map.
+- Three original procedural vehicle editions retain their physics; added interior live RPM/gear/speed telemetry, driver/passenger controls and finishing trim, visible hinge-bound lower door patina responds to driving/wetness, and each edition has a distinct bumper detail. Controls drawn inside the dashboard are cosmetic; dust is an inexpensive local visual effect, not a saved mechanical dirt simulation.
+- Asphalt aggregate, worn paint, patches, seams and shoulder transitions improve the existing surface shader without changing the grip coefficients.
+- The eight screenshot previews use the quality-shadow option (existing low-end defaults unchanged). Android device performance is not yet verified in 3.2. No APK produced by the visual workflow.
+- Run `godot --headless --path . --fixed-fps 60 --script res://tests/check_visual_fidelity.gd` for the new regression suite, including 3D hit projection, real bank/map state, building hulls, texture resources and vehicle trim. The capture script verifies the in-game camera and saves actual rendered screenshots.

@@ -141,11 +141,20 @@ void fragment() {
     if (settlement_roads && paint_tracks) {
         float span=smoothstep(-249.0,-235.0,ground.z)*(1.0-smoothstep(-143.0,-129.0,ground.z));
         float paved=span*(1.0-smoothstep(1.98,2.18,d));
-        vec3 asphalt=mix(vec3(0.23,0.25,0.26),vec3(0.36,0.37,0.37),fine.r);
+        // Aggregate, wheel polish, faded paint and irregular repaired seams.
+        vec3 asphalt=mix(vec3(0.18,0.195,0.205),vec3(0.33,0.34,0.345),fine.r);
+        float wear=exp(-pow((d-0.76)/0.20,2.0))+exp(-pow((d-1.40)/0.19,2.0));
+        asphalt*=1.0-wear*(0.07+0.07*middle.r);
+        float patch=smoothstep(0.66,0.83,coarse.g*0.68+middle.r*0.32);
+        asphalt=mix(asphalt,asphalt*0.72,patch*0.62);
+        float seam=(1.0-smoothstep(0.025,0.055,abs(fract((ground.z+260.0+middle.r*0.8)/13.0)-0.5)*13.0));
+        asphalt=mix(asphalt,vec3(0.14,0.15,0.15),seam*0.52);
         float markings=1.0-smoothstep(0.045,0.095,d);
         markings*=step(0.48,fract((ground.z+250.0)/8.0));
         float edges=(1.0-smoothstep(0.045,0.09,abs(d-1.82)));
-        asphalt=mix(asphalt,vec3(0.78,0.76,0.57),max(markings,edges)*0.87);
+        float worn_paint=0.64+0.31*smoothstep(0.24,0.78,fine.g);
+        asphalt=mix(asphalt,vec3(0.81,0.79,0.65),max(markings,edges)*worn_paint);
+        asphalt=mix(asphalt,soil*0.58,smoothstep(1.89,2.17,d)*(.42+.23*middle.r));
         base=mix(base,asphalt,paved);
         soil_weight=mix(soil_weight,1.0,paved);
         puddle*=1.0-paved;

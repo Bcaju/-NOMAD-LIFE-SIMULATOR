@@ -75,6 +75,12 @@ func run() -> void:
     model.update_field_finish(10.0,40.0,"Mud",.3,0)
     check(model.dirt_amount>0 and model.dust_mat.albedo_color.a>0,"Road finish responds to driving")
     check(world.field_phone.handheld.live_display.mesh.size==Vector2(.069,.150),"Physical display geometry")
+    check(model.steering_badge.text=="TRAIL","Trail-specific steering badge")
+    check(world.economy.buy_model("steppe") and world.select_fleet("steppe") and car.model.steering_badge.text=="STEPPE","Compact gets its own steering badge")
+    for i in range(90): await physics_frame
+    world.economy.reward("delivery")
+    world.economy.reward("delivery")
+    check(world.economy.buy_model("khangai") and world.select_fleet("khangai") and car.model.steering_badge.text=="KHANGAI","Heavy SUV gets its own steering badge")
     car.engine_running=false
     car.engine_audio.update_engine(.1,0,0,false,false)
     await process_frame

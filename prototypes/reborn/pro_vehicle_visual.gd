@@ -10,6 +10,7 @@ var steer_wheel: Node3D
 var speed_needle: Node3D
 var rpm_needle: Node3D
 var gear_display: Label3D
+var steering_badge: Label3D
 var speed_display: Label3D
 var fuel_display: Label3D
 var lamps: Array[SpotLight3D]=[]
@@ -583,7 +584,7 @@ func build_cabin() -> void:
         var spoke:=rounded(steer_wheel,"Steering spoke",Vector3(cos(a)*0.09,sin(a)*0.09,0),Vector3(0.14,0.034,0.027),dark)
         spoke.rotation.z=a
     var pad:=rounded(steer_wheel,"Horn pad",Vector3(0,-0.008,0.021),Vector3(0.15,0.114,0.045),dash,0.022)
-    label(steer_wheel,"TRAIL",Vector3(0,-0.008,0.049),15,0.00125,Color("#c4c9bc"))
+    steering_badge=label(steer_wheel,"TRAIL",Vector3(0,-0.008,0.049),15,0.00125,Color("#c4c9bc"))
     pad.rotation.z=0.0
     rounded(shell,"Rear view mirror",Vector3(0,1.97,-0.42),Vector3(0.27,0.08,0.035),dark)
 
@@ -785,6 +786,7 @@ var fidelity_parts: Array[MeshInstance3D]=[]
 
 func add_visual_fidelity(kind: String) -> void:
     detail_kind=kind
+    if is_instance_valid(steering_badge): steering_badge.text="STEPPE" if kind=="steppe" else ("KHANGAI" if kind=="khangai" else "TRAIL")
     fidelity_recording=true
     var leather:=mat(Color("#222b2d") if kind!="khangai" else Color("#40382e"),.74)
     grain_material(leather,.28,28.0)

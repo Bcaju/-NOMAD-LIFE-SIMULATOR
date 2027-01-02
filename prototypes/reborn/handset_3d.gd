@@ -155,14 +155,14 @@ func build(skin: int,overlay: bool,with_hand: bool=false) -> void:
             var len2:=.025 if i<3 else .020
             var finger:=ellipsoid(self,Vector3(.040,y,-.010),Vector3(len2,.015,.028),skin_mat,overlay)
             finger.rotation.y=-.58
-            var tip:=ellipsoid(self,Vector3(.033,y,.006),Vector3(.018,.014,.015),skin_mat,overlay)
+            var tip:=ellipsoid(self,Vector3(.040,y,.006),Vector3(.012,.014,.015),skin_mat,overlay)
             tip.rotation.y=-.34
-            ellipsoid(self,Vector3(.036,y,.013),Vector3(.009,.008,.002),nail,overlay)
-        var thumb:=ellipsoid(self,Vector3(-.027,-.035,.009),Vector3(.021,.050,.022),skin_mat,overlay)
+            ellipsoid(self,Vector3(.042,y,.013),Vector3(.008,.008,.002),nail,overlay)
+        var thumb:=ellipsoid(self,Vector3(-.039,-.041,.009),Vector3(.019,.044,.022),skin_mat,overlay)
         thumb.rotation.z=.48
-        var thumb_tip:=ellipsoid(self,Vector3(-.037,-.018,.015),Vector3(.018,.021,.020),skin_mat,overlay)
+        var thumb_tip:=ellipsoid(self,Vector3(-.044,-.023,.015),Vector3(.015,.020,.020),skin_mat,overlay)
         thumb_tip.rotation.z=.48
-        ellipsoid(self,Vector3(-.039,-.015,.024),Vector3(.010,.012,.003),nail,overlay)
+        ellipsoid(self,Vector3(-.046,-.021,.024),Vector3(.008,.011,.003),nail,overlay)
         var sleeve:=rect(self,Vector3(.046,-.151,-.028),Vector3(.069,.135,.052),.024,cuff,overlay)
         sleeve.rotation.z=.20
         var band:=rect(self,Vector3(.029,-.101,-.024),Vector3(.066,.022,.056),.010,mat(Color("#3d5348"),.92),overlay)

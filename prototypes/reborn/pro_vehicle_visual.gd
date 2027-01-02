@@ -24,6 +24,73 @@ var dash: StandardMaterial3D
 var needle_mat: StandardMaterial3D
 var suspension_mat: StandardMaterial3D
 var inside:=false
+var panels: Dictionary={}
+var panel_targets: Dictionary={}
+const PANEL_ORDER:=["driver","passenger","rear_left","rear_right","hood","cargo"]
+
+func hinge(key: String,p: Vector3) -> Node3D:
+    var node:=Node3D.new()
+    node.name="Hinge_"+key
+    node.position=p
+    shell.add_child(node)
+    panels[key]=node
+    panel_targets[key]=false
+    return node
+
+func bind_panel(piece: Node3D,pivot: Node3D) -> void:
+    var local:=pivot.transform.affine_inverse()*piece.transform
+    shell.remove_child(piece)
+    pivot.add_child(piece)
+    piece.transform=local
+
+func panel_open(key: String) -> bool:
+    return bool(panel_targets.get(key,false))
+
+func set_panel(key: String,opened: bool) -> bool:
+    if not panels.has(key):
+        return false
+    panel_targets[key]=opened
+    return true
+
+func close_panels() -> void:
+    for key in PANEL_ORDER:
+        set_panel(key,false)
+
+func panels_closed() -> bool:
+    for key in PANEL_ORDER:
+        if panel_open(key) or (panels[key] as Node3D).rotation.length()>0.035:
+            return false
+    return true
+
+func animate_panels(dt: float) -> void:
+    for key in PANEL_ORDER:
+        var pivot: Node3D=panels[key]
+        var angle:=0.0
+        if panel_open(key):
+            angle=deg_to_rad(-68.0 if key in ["driver","rear_left"] else (62.0 if key in ["passenger","rear_right"] else (58.0 if key=="hood" else 82.0)))
+        if key=="hood":
+            pivot.rotation.x=move_toward(pivot.rotation.x,angle,dt*2.2)
+        else:
+            pivot.rotation.y=move_toward(pivot.rotation.y,angle,dt*2.2)
+
+func add_engine_bay() -> void:
+    var engine:=mat(Color("#5a6467"),0.63,0.50)
+    var cover:=mat(Color("#333e41"),0.79)
+    box(shell,"Engine block",Vector3(0,0.99,-1.32),Vector3(0.54,0.39,0.72),engine)
+    box(shell,"Valve cover",Vector3(0,1.24,-1.32),Vector3(0.43,0.13,0.65),cover)
+    for i in range(4):
+        box(shell,"Cover rib",Vector3(0,1.31,-1.56+i*0.14),Vector3(0.36,0.025,0.055),engine)
+        beam(shell,"Intake runner",Vector3(0.28,1.13,-1.56+i*0.15),Vector3(0.47,1.20,-1.56+i*0.15),0.055,0.065,cover)
+    box(shell,"Radiator",Vector3(0,1.05,-1.90),Vector3(1.14,0.34,0.10),dark)
+    for i in range(8):
+        box(shell,"Radiator fin",Vector3(-0.50+i*0.14,1.06,-1.84),Vector3(0.025,0.30,0.025),engine)
+    box(shell,"Battery",Vector3(-0.58,1.11,-1.53),Vector3(0.27,0.25,0.32),dark)
+    cyl(shell,"Positive terminal",Vector3(-0.51,1.26,-1.46),0.035,0.055,rear_mat,1)
+    cyl(shell,"Negative terminal",Vector3(-0.65,1.26,-1.60),0.035,0.055,chrome,1)
+    box(shell,"Air filter case",Vector3(0.58,1.12,-1.49),Vector3(0.28,0.23,0.30),cover)
+    beam(shell,"Upper radiator hose",Vector3(-0.19,1.20,-1.83),Vector3(-0.28,1.23,-1.46),0.065,0.065,rubber)
+    cyl(shell,"Coolant cap",Vector3(0.57,1.25,-1.04),0.055,0.05,suspension_mat,1)
+
 
 func mat(color: Color,roughness: float=0.72,metallic: float=0.0) -> StandardMaterial3D:
     var m:=StandardMaterial3D.new()
@@ -184,14 +251,29 @@ func build() -> void:
     needle_mat=mat(Color("#f2a840"),0.55)
     # Chamfered and tapered sheet-metal panels, leaving actual openings around wheels.
     loft(shell,"Steel chassis",[[-2.09,0.74,0.55,0.79,0.05],[-1.8,0.77,0.51,0.79,0.06],[1.9,0.77,0.51,0.79,0.06],[2.10,0.72,0.56,0.79,0.05]],dark)
-    loft(shell,"Front clip",[[-2.10,0.86,0.90,1.24,0.05],[-1.91,0.94,0.93,1.32,0.07],[-0.77,0.94,0.93,1.40,0.06]],paint)
-    loft(shell,"Bonnet",[[-2.03,0.80,1.22,1.31,0.025],[-1.80,0.83,1.25,1.37,0.03],[-0.80,0.83,1.31,1.43,0.03]],paint)
-    # Separate hollow cabin side skins and end panels: do not fill the interior
-    # with an opaque full-width solid from door sill to window waist.
+    var hood:=hinge("hood",Vector3(0,1.40,-0.81))
+    bind_panel(loft(shell,"Bonnet",[[-2.03,0.80,1.22,1.31,0.025],[-1.80,0.83,1.25,1.37,0.03],[-0.80,0.83,1.31,1.43,0.03]],paint),hood)
+    loft(shell,"Front fascia",[[-2.10,0.86,0.90,1.24,0.05],[-1.91,0.94,0.93,1.32,0.07]],paint)
     for side in [-1.0,1.0]:
-        var skin:=loft(shell,"Door and quarter skin",[[-0.77,0.09,0.88,1.43,0.03],[1.82,0.10,0.88,1.43,0.03],[2.03,0.085,0.91,1.36,0.025]],paint)
-        skin.position.x=side*0.84
-    loft(shell,"Rear sheet metal",[[1.84,0.92,0.88,1.43,0.045],[2.10,0.86,0.91,1.36,0.055]],paint)
+        var fender:=loft(shell,"Front fender",[[-1.95,0.10,0.93,1.32,0.025],[-0.77,0.10,0.93,1.40,0.035]],paint)
+        fender.position.x=side*0.84
+        var front_key: String="driver" if side<0 else "passenger"
+        var rear_key: String="rear_left" if side<0 else "rear_right"
+        var front:=hinge(front_key,Vector3(side*0.87,1.18,-0.77))
+        var rear:=hinge(rear_key,Vector3(side*0.87,1.18,0.48))
+        var front_skin:=loft(shell,"Front door skin",[[-0.754,0.09,0.88,1.43,0.03],[0.443,0.09,0.88,1.43,0.03]],paint)
+        front_skin.position.x=side*0.84
+        bind_panel(front_skin,front)
+        var rear_skin:=loft(shell,"Rear door skin",[[0.496,0.09,0.88,1.43,0.03],[1.445,0.09,0.88,1.43,0.03]],paint)
+        rear_skin.position.x=side*0.84
+        bind_panel(rear_skin,rear)
+        var quarter:=loft(shell,"Fixed rear quarter",[[1.48,0.10,0.88,1.43,0.03],[2.03,0.085,0.91,1.36,0.025]],paint)
+        quarter.position.x=side*0.84
+    var cargo:=hinge("cargo",Vector3(0.81,1.22,2.01))
+    bind_panel(loft(shell,"Tailgate skin",[[1.87,0.70,0.92,1.43,0.04],[2.095,0.68,0.93,1.36,0.045]],paint),cargo)
+    for side in [-1.0,1.0]:
+        box(shell,"Rear lamp surround",Vector3(side*0.79,1.18,1.99),Vector3(0.19,0.43,0.20),paint)
+    add_engine_bay()
     loft(shell,"Cabin firewall",[[-0.82,0.89,0.86,1.40,0.04],[-0.70,0.86,0.88,1.39,0.04]],paint)
     loft(shell,"Lower sill",[[-0.82,0.90,0.64,0.94,0.06],[0.83,0.90,0.64,0.94,0.06]],paint)
     loft(shell,"Bumper front",[[-2.24,0.95,0.59,0.81,0.05],[-2.11,1.02,0.59,0.83,0.05],[-1.98,0.99,0.58,0.83,0.05]],dark)
@@ -204,12 +286,17 @@ func build() -> void:
         cyl(shell,"Round headlamp",Vector3(side*0.70,1.135,-2.145),0.125,0.055,lamp_mat,2)
         box(shell,"Indicator lens",Vector3(side*0.875,1.105,-2.085),Vector3(0.105,0.16,0.05),mat(Color("#ce8f3d"),0.37))
         box(shell,"Rear lamp",Vector3(side*0.76,1.15,2.101),Vector3(0.22,0.32,0.07),rear_mat)
-        box(shell,"Door rub strip",Vector3(side*0.946,1.04,0.42),Vector3(0.035,0.075,2.38),dark)
+        var front: Node3D=panels["driver" if side<0 else "passenger"]
+        var rear: Node3D=panels["rear_left" if side<0 else "rear_right"]
+        bind_panel(box(shell,"Door rub strip",Vector3(side*0.946,1.04,-0.16),Vector3(0.035,0.075,1.13),dark),front)
+        bind_panel(box(shell,"Door rub strip",Vector3(side*0.946,1.04,0.97),Vector3(0.035,0.075,0.89),dark),rear)
+        box(shell,"Rear rub strip",Vector3(side*0.946,1.04,1.73),Vector3(0.035,0.075,0.40),dark)
         for z in [-0.70,0.40,1.56]:
             box(shell,"Door seam",Vector3(side*0.939,1.19,z),Vector3(0.016,0.45,0.022),dark)
         for z in [0.14,1.24]:
-            box(shell,"Handle bezel",Vector3(side*0.955,1.34,z),Vector3(0.035,0.075,0.21),dark)
-            box(shell,"Door pull",Vector3(side*0.98,1.345,z),Vector3(0.034,0.028,0.15),chrome)
+            var door: Node3D=front if z<0.5 else rear
+            bind_panel(box(shell,"Handle bezel",Vector3(side*0.955,1.34,z),Vector3(0.035,0.075,0.21),dark),door)
+            bind_panel(box(shell,"Door pull",Vector3(side*0.98,1.345,z),Vector3(0.034,0.028,0.15),chrome),door)
         box(shell,"Running board",Vector3(side*0.95,0.55,0.0),Vector3(0.27,0.10,1.52),dark)
         for z in [-1.35,1.35]:
             # Segmented curved flare around each wheel; there is no solid side panel below it.
@@ -222,13 +309,18 @@ func build() -> void:
         beam(shell,"A-pillar",Vector3(side*0.86,1.42,-0.79),Vector3(side*0.78,2.04,-0.50),0.09,0.10,paint)
         for z in [0.48,1.47,1.80]:
             beam(shell,"Cabin pillar",Vector3(side*0.87,1.42,z),Vector3(side*0.79,2.02,z),0.085,0.09,paint)
-        beam(shell,"Sill",Vector3(side*0.87,1.44,-0.79),Vector3(side*0.87,1.44,1.80),0.09,0.10,paint)
-        quad(shell,"Front side glass",PackedVector3Array([Vector3(side*0.84,1.49,-0.70),Vector3(side*0.80,1.99,-0.47),Vector3(side*0.80,1.99,0.43),Vector3(side*0.84,1.49,0.43)]),glass)
-        quad(shell,"Rear side glass",PackedVector3Array([Vector3(side*0.84,1.49,0.54),Vector3(side*0.80,1.99,0.54),Vector3(side*0.80,1.99,1.43),Vector3(side*0.84,1.49,1.43)]),glass)
+        bind_panel(beam(shell,"Front window sill",Vector3(side*0.87,1.44,-0.76),Vector3(side*0.87,1.44,0.44),0.09,0.10,paint),front)
+        bind_panel(beam(shell,"Rear window sill",Vector3(side*0.87,1.44,0.49),Vector3(side*0.87,1.44,1.45),0.09,0.10,paint),rear)
+        bind_panel(beam(shell,"Front window frame",Vector3(side*0.80,1.99,-0.47),Vector3(side*0.80,1.99,0.43),0.065,0.055,paint),front)
+        bind_panel(beam(shell,"Front window vertical",Vector3(side*0.86,1.45,0.43),Vector3(side*0.80,1.99,0.43),0.055,0.055,paint),front)
+        bind_panel(beam(shell,"Rear window frame",Vector3(side*0.80,1.99,0.54),Vector3(side*0.80,1.99,1.43),0.065,0.055,paint),rear)
+        bind_panel(beam(shell,"Rear window vertical",Vector3(side*0.86,1.45,1.43),Vector3(side*0.80,1.99,1.43),0.055,0.055,paint),rear)
+        bind_panel(quad(shell,"Front side glass",PackedVector3Array([Vector3(side*0.84,1.49,-0.70),Vector3(side*0.80,1.99,-0.47),Vector3(side*0.80,1.99,0.43),Vector3(side*0.84,1.49,0.43)]),glass),front)
+        bind_panel(quad(shell,"Rear side glass",PackedVector3Array([Vector3(side*0.84,1.49,0.54),Vector3(side*0.80,1.99,0.54),Vector3(side*0.80,1.99,1.43),Vector3(side*0.84,1.49,1.43)]),glass),rear)
         quad(shell,"Quarter glass",PackedVector3Array([Vector3(side*0.84,1.49,1.52),Vector3(side*0.80,1.99,1.52),Vector3(side*0.80,1.99,1.76),Vector3(side*0.84,1.49,1.76)]),glass)
-        box(shell,"Mirror arm",Vector3(side*0.97,1.58,-0.58),Vector3(0.25,0.075,0.09),dark)
-        box(shell,"Mirror housing",Vector3(side*1.13,1.61,-0.57),Vector3(0.13,0.22,0.20),dark)
-        box(shell,"Mirror face",Vector3(side*1.13,1.61,-0.46),Vector3(0.09,0.16,0.01),chrome)
+        bind_panel(box(shell,"Mirror arm",Vector3(side*0.97,1.58,-0.58),Vector3(0.25,0.075,0.09),dark),front)
+        bind_panel(box(shell,"Mirror housing",Vector3(side*1.13,1.61,-0.57),Vector3(0.13,0.22,0.20),dark),front)
+        bind_panel(box(shell,"Mirror face",Vector3(side*1.13,1.61,-0.46),Vector3(0.09,0.16,0.01),chrome),front)
         var light:=SpotLight3D.new()
         light.position=Vector3(side*0.69,1.13,-2.16)
         light.rotation.x=deg_to_rad(-5.0)
@@ -241,7 +333,7 @@ func build() -> void:
         shell.add_child(light)
         lamps.append(light)
     quad(shell,"Windshield",PackedVector3Array([Vector3(-0.79,1.46,-0.77),Vector3(0.79,1.46,-0.77),Vector3(0.74,2.00,-0.49),Vector3(-0.74,2.00,-0.49)]),glass)
-    quad(shell,"Rear window",PackedVector3Array([Vector3(-0.80,1.48,1.85),Vector3(-0.76,2.00,1.81),Vector3(0.76,2.00,1.81),Vector3(0.80,1.48,1.85)]),glass)
+    bind_panel(quad(shell,"Rear window",PackedVector3Array([Vector3(-0.80,1.48,1.85),Vector3(-0.76,2.00,1.81),Vector3(0.76,2.00,1.81),Vector3(0.80,1.48,1.85)]),glass),cargo)
     loft(shell,"Beveled roof",[[-0.59,0.77,2.02,2.10,0.03],[-0.43,0.86,2.02,2.17,0.055],[1.70,0.86,2.02,2.17,0.055],[1.87,0.76,2.02,2.10,0.03]],roof)
     for side in [-1.0,1.0]:
         box(shell,"Roof rail",Vector3(side*0.67,2.20,0.64),Vector3(0.07,0.09,2.14),dark)
@@ -254,8 +346,9 @@ func build() -> void:
     spare.rotation.y=PI*0.5
     shell.add_child(spare)
     wheel_tire(spare)
-    box(shell,"Rear plate",Vector3(-0.66,0.89,2.13),Vector3(0.39,0.13,0.04),dark)
-    label(shell,"TRAIL",Vector3(-0.66,0.89,2.155),22,0.0042,Color("#ded8c4"))
+    bind_panel(spare,cargo)
+    bind_panel(box(shell,"Rear plate",Vector3(-0.66,0.89,2.13),Vector3(0.39,0.13,0.04),dark),cargo)
+    bind_panel(label(shell,"TRAIL",Vector3(-0.66,0.89,2.155),22,0.0042,Color("#ded8c4")),cargo)
     for z in [-1.35,1.35]:
         for side in [-1.0,1.0]:
             var pivot:=Node3D.new()
@@ -332,8 +425,15 @@ func build_cabin() -> void:
     box(shell,"Cabin floor",Vector3(0,0.99,0.59),Vector3(1.68,0.08,2.64),dash)
     loft(shell,"Dashboard",[[-0.74,0.82,1.16,1.46,0.045],[-0.43,0.82,1.18,1.46,0.05],[-0.28,0.78,1.21,1.37,0.035]],dash)
     for side in [-1.0,1.0]:
-        box(shell,"Door inner trim",Vector3(side*0.82,1.26,0.50),Vector3(0.12,0.38,2.29),dash)
-        box(shell,"Armrest",Vector3(side*0.75,1.33,0.35),Vector3(0.15,0.095,0.44),seat)
+        var front: Node3D=panels["driver" if side<0 else "passenger"]
+        var rear: Node3D=panels["rear_left" if side<0 else "rear_right"]
+        bind_panel(box(shell,"Front door inner trim",Vector3(side*0.79,1.25,-0.16),Vector3(0.12,0.36,1.12),dash),front)
+        bind_panel(box(shell,"Rear door inner trim",Vector3(side*0.79,1.25,0.98),Vector3(0.12,0.36,0.90),dash),rear)
+        bind_panel(box(shell,"Front armrest",Vector3(side*0.72,1.33,-0.12),Vector3(0.15,0.095,0.44),seat),front)
+        bind_panel(box(shell,"Rear armrest",Vector3(side*0.72,1.33,0.99),Vector3(0.15,0.095,0.40),seat),rear)
+        bind_panel(box(shell,"Door speaker",Vector3(side*0.72,1.13,-0.56),Vector3(0.04,0.15,0.15),dark),front)
+    box(shell,"Cargo mat",Vector3(0,1.06,1.78),Vector3(1.41,0.07,0.28),rubber)
+    bind_panel(box(shell,"Tailgate inner trim",Vector3(0,1.19,1.85),Vector3(1.3,0.37,0.09),dash),panels["cargo"])
     for x in [-0.41,0.41]:
         var cushion:=box(shell,"Seat cushion",Vector3(x,1.13,0.29),Vector3(0.49,0.17,0.53),seat)
         cushion.rotation.x=0.035

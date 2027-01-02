@@ -1,6 +1,6 @@
-# NOMAD LIFE SIMULATOR — REBORN 2.0
+# NOMAD LIFE SIMULATOR — REBORN 2.1
 
-An independent Godot environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
+An independent Godot drivable environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
 Install Pillow and run:
     python3 prototypes/reborn/tools/prepare_assets.py
@@ -11,9 +11,9 @@ Run with Godot 4.5.1 or newer:
     godot --path prototypes/reborn
     godot --headless --path prototypes/reborn --script res://tests/check_world.gd -- --require-assets
 
-WASD moves the camera, arrows/right mouse button look, Space switches viewpoint height. Escape releases mouse. The authored 680 x 1120 m valley is surrounded by a 4.8 km fictional mountain backdrop. Both inner and outer terrain use consistent edge vertex counts. The backdrop is a visual extension only, not a playable map expansion. The screenshot CI captures overview and ground-level images.
+The default scene is a 4×4 driving prototype (see 2.1 controls below). In survey mode, WASD moves the camera, arrows/right mouse button look, and Space switches viewpoint height. Escape releases mouse. The authored 680 x 1120 m valley is surrounded by a 4.8 km fictional mountain backdrop. Both inner and outer terrain use consistent edge vertex counts. The backdrop is a visual extension only, not a playable map expansion. The screenshot CI captures overview and ground-level images.
 
-Credits: Poly Haven CC0 https://polyhaven.com. No real-world reconstruction, vehicle or APK in this milestone. Evaluate actual Godot visuals and measure Chromebook/Android performance before adding simulation systems.
+Credits: Poly Haven CC0 https://polyhaven.com. No real-world reconstruction or APK. Evaluate actual Godot visuals and measure Chromebook/Android performance before release.
 ## 0.4 detail pass
 Five narrow blades per grass clump, wind vertex shader, exact mesh-surface placement, textured irregular stones, varied gravel wear. Up to 9600 grass instances and 320 stones. Optional `-- --quality-shadows` enables nearby sun shadows; default remains off for Compatibility devices. CI captures overview, road and river bank. No real location or geographical download. Device FPS has not been measured.
 
@@ -66,3 +66,13 @@ The original terrain and road geometry remain unchanged. River tessellation beco
 ## 2.0 World Overhaul
 A bounded ridge/ravine detail pass modifies the foothill and mountains while fading to zero inside the protected road, river and valley seam corridors. Reworked distant ridge silhouettes keep the original terrain and backdrop triangle budgets. Multi-scale triplanar rock strata, altitude-related exposure and high-altitude snow retention improve ground color transitions. Woodland expands to 360 seeded, slope-filtered larch trees; three asymmetric branch variants use a shared 256×512 procedurally grooved bark texture and tighter/perforated foliage cards. Eighty-triangle slope outcrops and up to 960 locally culled scree stones add rocky slope detail; up to 36,000 grass attempts include new foothill habitat. All remain original generated terrain/models rather than measured landscape or botanical scans.
 F5/F6/F7 select Low/Balanced/High. These presets change grass and tree LOD/culling ranges, gravel/stream/scree ranges, visible grass/scree counts and near material/water detail; they preserve generated geometry, seasons, road and river. Start with -- --low-graphics or -- --high-graphics. Directional shadow mode remains independently selectable by L. No device performance promise; benchmark on Chromebook and Android before release. Existing weather, lighting, water and placement regressions are retained; no vehicle, APK, merge or photorealism claim.
+
+## 2.1 Terrain Physics & Drivable World
+The default project scene is now `drive.tscn`; `world.tscn` remains the original survey/visual regression scene. The playable 680 × 1120 m valley uses a static concave collision shape from the **same 98,304 rendered terrain triangles**, 360 trunk collision cylinders, 110 convex large-outcrop hulls and four boundary walls. Outer mountains are visual-only. Small stones, shrubs, grass and water surface are not solid obstacles.
+
+An original unbranded Trail 4×4 prototype uses a Godot CharacterBody3D with gravity, floor snapping, chamfered collision hull, yaw steering, reverse, brakes, downhill acceleration and selectable low range. Approximate traction and drag sample the actual terrain, road mask, wetness, snow coverage and water depth. Deep water can stall the vehicle; reset returns to the road. This is a deterministic gameplay prototype, not a measured automotive drivetrain, engine, differential, rigid-body suspension, tire or fluid/ice simulation. Wheel roll and body slope alignment are visual; there is no physical independent suspension, damage or full cabin yet.
+
+- W/S throttle/reverse, A/D steer, Space brake, Q 4H/4L, C chase/hood camera, R reset, V survey. The existing time (1–4), weather (5–8), season (F1–4), graphics (F5–7), lighting (L), clock (T) and auto-weather (Y) shortcuts remain. Survey mode permits original movement and camera controls, parking the vehicle without throttle.
+- The chase camera is shortened by terrain/obstacle raycasts. The hood view is not a cabin.
+- `godot --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_drive.gd` checks mesh/collision agreement, tree/outcrop colliders, throttle, braking, reverse, steering, weather grip, a genuine uphill route, barrier stop, wading and respawn. The existing visual/world regression suite is retained. `capture_drive.gd` captures eight actual rendered viewport views in the drive CI.
+- Desktop keyboard only in this milestone; mobile touch UI, real device FPS, Android export and actual branded vehicles remain future work. No merge or APK.

@@ -9,6 +9,22 @@ const SPRING:=24500.0
 const DAMPER:=3600.0
 const MOUNTS:=[Vector3(-0.91,-0.10,-1.35),Vector3(0.91,-0.10,-1.35),Vector3(-0.91,-0.10,1.35),Vector3(0.91,-0.10,1.35)]
 var world: Node3D
+var wheel_radius:=RADIUS
+var suspension_rest:=REST
+var suspension_min:=MIN_LENGTH
+var spring_rate:=SPRING
+var damping_rate:=DAMPER
+var mounts: Array[Vector3]=[]
+var spawn_height:=1.04
+var drive_front_only:=false
+var torque_factor:=1.0
+var grip_factor:=1.0
+var load_max:=12500.0
+var hull_node: CollisionShape3D
+var body_width:=0.85
+var body_length:=2.05
+var body_top:=1.12
+var body_bottom:=-0.46
 var model: Node3D
 var powertrain=Powertrain.new()
 var low_range:=false
@@ -51,24 +67,28 @@ func setup(owner_world: Node3D) -> void:
     physics_material_override.friction=0.40
     physics_material_override.bounce=0.04
     set_meta("origin_ground_offset",0.94)
-    var shape:=ConvexPolygonShape3D.new()
-    var points:=PackedVector3Array()
-    for x in [-0.85,0.85]:
-        for z in [-1.35,1.35]:
-            points.append(Vector3(x,-0.46,z))
-        for z in [-2.05,2.05]:
-            points.append(Vector3(x,-0.18,z))
-            points.append(Vector3(x,0.43,z))
-    for x in [-0.74,0.74]:
-        for z in [-0.65,1.73]:
-            points.append(Vector3(x,1.12,z))
-    shape.points=points
-    var hull:=CollisionShape3D.new()
-    hull.shape=shape
-    add_child(hull)
+    mounts.assign(MOUNTS)
+    hull_node=CollisionShape3D.new()
+    add_child(hull_node)
+    rebuild_hull()
     model=Visual.new()
     add_child(model)
     model.build()
+
+func rebuild_hull() -> void:
+    var shape:=ConvexPolygonShape3D.new()
+    var points:=PackedVector3Array()
+    for x in [-body_width,body_width]:
+        for z in [-1.35,1.35]:
+            points.append(Vector3(x,body_bottom,z*body_length/2.05))
+        for z in [-body_length,body_length]:
+            points.append(Vector3(x,-0.18,z))
+            points.append(Vector3(x,0.43,z))
+    for x in [-body_width*0.87,body_width*0.87]:
+        for z in [-0.65,1.73]:
+            points.append(Vector3(x,body_top,z*body_length/2.05))
+    shape.points=points
+    hull_node.shape=shape
 
 func place_at(x: float,z: float,yaw_angle: float) -> void:
     var n: Vector3=world.surface_normal(x,z,1.2)
@@ -77,7 +97,7 @@ func place_at(x: float,z: float,yaw_angle: float) -> void:
     var f:=Vector3(-sin(yaw_angle),0,-cos(yaw_angle))
     f=(f-n*f.dot(n)).normalized()
     var right:=f.cross(n).normalized()
-    reset_transform=Transform3D(Basis(right,n,-f),Vector3(x,world.surface_height(x,z)+1.04,z))
+    reset_transform=Transform3D(Basis(right,n,-f),Vector3(x,world.surface_height(x,z)+spawn_height,z))
     global_transform=reset_transform
     linear_velocity=Vector3.ZERO
     angular_velocity=Vector3.ZERO
@@ -85,11 +105,11 @@ func place_at(x: float,z: float,yaw_angle: float) -> void:
     powertrain.reset()
     steer_angle=0.0
     for i in range(4):
-        wheel_length[i]=REST-0.14
+        wheel_length[i]=suspension_rest-0.14
         wheel_roll[i]=0.0
         compression[i]=0.14
         wheel_load[i]=0.0
-        local_wheel[i]=MOUNTS[i]-Vector3.UP*wheel_length[i]
+        local_wheel[i]=mounts[i]-Vector3.UP*wheel_length[i]
     surface=Surfaces.sample(world,global_position)
     reset_physics_interpolation()
     model.update_pose(local_wheel,wheel_roll,0.0,powertrain.rpm,0.0,powertrain.gear_label(),lights_on,false)
@@ -136,11 +156,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
     last_impact=state.get_contact_count()>0
     var space:=state.get_space_state()
     for i in range(4):
-        var mount: Vector3=tr*MOUNTS[i]
-        var query:=PhysicsRayQueryParameters3D.create(mount,mount-up*(REST+RADIUS),1)
+        var mount: Vector3=tr*mounts[i]
+        var query:=PhysicsRayQueryParameters3D.create(mount,mount-up*(suspension_rest+wheel_radius),1)
         query.exclude=[get_rid()]
         var hit:=space.intersect_ray(query)
-        var length:=REST
+        var length:=suspension_rest
         wheel_load[i]=0.0
         compression[i]=0.0
         wheel_grip[i]=0.0
@@ -148,11 +168,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
             grounded_wheels+=1
             var point: Vector3=hit.position
             var normal: Vector3=hit.normal.normalized()
-            length=clampf(mount.distance_to(point)-RADIUS,MIN_LENGTH,REST)
-            var compress:=REST-length
+            length=clampf(mount.distance_to(point)-wheel_radius,suspension_min,suspension_rest)
+            var compress:=suspension_rest-length
             var mount_offset:=mount-tr.origin
             var velocity_at_mount:=state.linear_velocity+state.angular_velocity.cross(mount_offset)
-            var load_force:=clampf(compress*SPRING-velocity_at_mount.dot(up)*DAMPER,0.0,12500.0)
+            var load_force:=clampf(compress*spring_rate-velocity_at_mount.dot(up)*damping_rate,0.0,load_max)
             compression[i]=compress
             wheel_load[i]=load_force
             state.apply_force(up*load_force,mount_offset)
@@ -166,10 +186,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
             var long_speed:=contact_velocity.dot(wheel_forward)
             var lat_speed:=contact_velocity.dot(wheel_right)
             var sample: Dictionary=Surfaces.sample(world,point)
-            var grip: float=sample.grip
+            var grip: float=sample.grip*grip_factor
             wheel_grip[i]=grip
             var drag:=55.0+absf(long_speed)*(24.0+float(sample.drag)*15.0+float(sample.depth)*380.0)
-            var drive_force:=total_torque/(4.0*RADIUS)*lerpf(0.65,1.0,grip)
+            var drive_force:=total_torque*torque_factor/((2.0 if drive_front_only else 4.0)*wheel_radius)*lerpf(0.65,1.0,grip)
+            if drive_front_only and i>=2: drive_force=0.0
             var longitudinal:=drive_force-clampf(long_speed*1200.0,-drag,drag)
             if park:
                 # Strong longitudinal brake and a low-speed static hold approximation.
@@ -180,11 +201,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
             var traction:=wheel_forward*longitudinal+wheel_right*lateral
             traction=traction.limit_length(load_force*grip)
             state.apply_force(traction,contact_offset)
-            wheel_roll[i]=fposmod(wheel_roll[i]-long_speed/RADIUS*dt,TAU)
+            wheel_roll[i]=fposmod(wheel_roll[i]-long_speed/wheel_radius*dt,TAU)
         else:
-            wheel_roll[i]=fposmod(wheel_roll[i]-signed_speed/RADIUS*dt,TAU)
+            wheel_roll[i]=fposmod(wheel_roll[i]-signed_speed/wheel_radius*dt,TAU)
         wheel_length[i]=length
-        local_wheel[i]=MOUNTS[i]-Vector3.UP*length
+        local_wheel[i]=mounts[i]-Vector3.UP*length
     # Body aero/wading drag beyond individual tire forces.
     state.apply_central_force(-state.linear_velocity*(18.0+state.linear_velocity.length()*7.0+depth*depth*520.0))
 

@@ -47,3 +47,24 @@ are locked during the copy. Existing rows abort the transaction. Legacy SQLite
 backups can omit google_accounts. Keep the source backup private for rollback.
 Test with `PYTHONPATH=server python tests/storage_cutover.py` using a separate empty
 NOMAD_TEST_DATABASE_URL. The test leaves fixture records in that disposable DB.
+
+
+## REBORN 2.9 identity preview (not deployed)
+REBORN uses a separate account namespace and does not transfer device-local money or
+inventory into the old online game. The browser Google flow continues to use the
+existing one-time pairing proof. A verified Google subject creates a stable REBORN
+identity without rotating the older room account token. Phone verification is opt-in
+and uses Twilio Verify (Mongolian +976 numbers only); no SMS or provider credentials
+are included in the game. Configure server-only NOMAD_VERIFY_ACCOUNT_SID,
+NOMAD_VERIFY_AUTH_TOKEN, NOMAD_VERIFY_SERVICE_SID and NOMAD_PHONE_HASH_KEY
+(at least 32 bytes of stable high entropy). Never rotate the hash key without
+a documented migration; do not log or store raw phone numbers or OTPs.
+The preview caps sends per number/minute/day in memory; configure provider fraud
+guard, geographic permissions, provider spend caps and persistent distributed
+rate limits before public deployment. These quotas reset on process restart.
+No credentials or live SMS are used by unit tests. The identity response is not
+a general authentication token; cloud economy and persistent sessions are not
+implemented. Google and phone identities are separate until a secure linking
+flow is implemented. Include the reborn_accounts table in any database backup
+or migration. Enable the REBORN client endpoint only after deploying and
+testing both routes in a staging environment.

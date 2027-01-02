@@ -18,6 +18,22 @@ func rect(x: float,y: float,w: float,h: float) -> Rect2:
 
 func btn(key: String) -> Rect2:
     match key:
+        "FLEET_PAGE": return rect(560,58,139,30)
+        "PAINT_PAGE": return rect(560,58,139,30)
+        "LIFE_PAGE": return rect(443,58,116,30)
+        "SERVICE_PAGE": return rect(566,58,133,30)
+        "CAMP_PAGE": return rect(560,58,139,30)
+        "GER_DOOR": return rect(139,231,260,37)
+        "EAT": return rect(139,279,260,38)
+        "DRINK": return rect(417,231,282,37)
+        "REST": return rect(417,279,282,38)
+        "FOOD": return rect(139,243,260,41)
+        "TEA": return rect(139,293,260,41)
+        "REPAIR": return rect(417,243,282,41)
+        "WORKSHOP_NAV": return rect(417,293,282,41)
+        "AUTH_GOOGLE": return rect(139,301,270,35)
+        "AUTH_PHONE": return rect(417,301,282,35)
+        "AUTH_LOGOUT": return rect(139,349,560,34)
         "APP_CAMP": return rect(139,401,560,33)
         "CAMP_NAV": return rect(139,178,260,34)
         "SUM_NAV": return rect(417,178,282,34)
@@ -43,6 +59,9 @@ func btn(key: String) -> Rect2:
         var key2: String=["APP_MAP","APP_VEHICLE","APP_BANK","APP_MARKET","APP_WORK","APP_PROFILE"][i]
         if key==key2:
             return rect(139+(i%3)*188,186+floori(i/3.0)*112,174,100)
+    for i in range(world.economy.MODELS.size()):
+        var model_key: String=world.economy.MODELS[i]
+        if key=="MODEL_"+model_key: return rect(149+i*188,286,154,42)
     for i in range(world.economy.EDITIONS.size()):
         var k: String=world.economy.EDITIONS[i]
         var x:=139+i*188.0
@@ -88,6 +107,9 @@ func press(page: String,p: Vector2) -> bool:
                 if btn("AMOUNT_"+str(value)).has_point(p): amount=value
         return true
     elif page=="market":
+        if btn("FLEET_PAGE").has_point(p):
+            ui.phone_page="fleet"
+            return true
         for key in eco.EDITIONS:
             if key not in eco.owned and btn("BUY_"+key).has_point(p):
                 eco.buy(key)
@@ -122,7 +144,23 @@ func press(page: String,p: Vector2) -> bool:
                 ui.phone_map.has_waypoint=false
             jobs.cancel()
         return true
+    elif page=="fleet":
+        if btn("PAINT_PAGE").has_point(p):
+            ui.phone_page="market"
+            return true
+        for model_key in eco.MODELS:
+            if btn("MODEL_"+model_key).has_point(p):
+                if model_key in eco.fleet_owned: world.select_fleet(model_key)
+                else: eco.buy_model(model_key)
+                return true
+        return true
     elif page=="camp":
+        if btn("LIFE_PAGE").has_point(p):
+            ui.phone_page="life"
+            return true
+        if btn("SERVICE_PAGE").has_point(p):
+            ui.phone_page="service"
+            return true
         var camp: Node3D=world.camp
         if btn("CAMP_NAV").has_point(p):
             ui.phone_map.set_waypoint(camp.home)
@@ -135,7 +173,27 @@ func press(page: String,p: Vector2) -> bool:
         elif btn("UNLOAD").has_point(p): camp.unload()
         elif btn("REFILL").has_point(p): camp.refill()
         return true
+    elif page=="life":
+        if btn("CAMP_PAGE").has_point(p): ui.phone_page="camp"
+        elif btn("GER_DOOR").has_point(p):
+            if world.camp.ger_entry(): ui.close_menu()
+        elif btn("EAT").has_point(p): world.camp.home_activity("eat")
+        elif btn("DRINK").has_point(p): world.camp.home_activity("tea")
+        elif btn("REST").has_point(p): world.camp.home_activity("rest")
+        return true
+    elif page=="service":
+        if btn("CAMP_PAGE").has_point(p): ui.phone_page="camp"
+        elif btn("FOOD").has_point(p): world.camp.buy_food("food")
+        elif btn("TEA").has_point(p): world.camp.buy_food("tea")
+        elif btn("REPAIR").has_point(p): world.camp.service_vehicle()
+        elif btn("WORKSHOP_NAV").has_point(p):
+            ui.phone_map.set_waypoint(world.camp.workshop_point)
+            ui.phone_page="map"
+        return true
     elif page=="profile":
+        if btn("AUTH_GOOGLE").has_point(p): world.account_ui.open_mode("google")
+        elif btn("AUTH_PHONE").has_point(p): world.account_ui.open_mode("phone")
+        elif btn("AUTH_LOGOUT").has_point(p): world.account_ui.sign_out()
         for key in eco.CALLSIGNS:
             if btn("NAME_"+key).has_point(p): eco.set_callsign(key)
         return true
@@ -217,7 +275,8 @@ func draw_bank() -> void:
 
 func draw_market() -> void:
     var e: RefCounted=world.economy
-    heading("TRAIL GARAGE","Paint editions of the same TRAIL PRO 4x4  /  Wallet: "+money(e.wallet))
+    heading("TRAIL GARAGE","Trail paint editions  /  Wallet: "+money(e.wallet))
+    button("FLEET_PAGE","VEHICLE FLEET",true)
     for i in range(e.EDITIONS.size()):
         var key: String=e.EDITIONS[i]
         var data: Dictionary=e.CATALOG[key]
@@ -285,11 +344,12 @@ func draw_profile() -> void:
     text("LOCAL PROFILE",b.end-Vector2(116,44),12,SOFT,true)
     text("CALLSIGN",ui.phone_panel().position+Vector2(139,225),12,SOFT)
     for k in e.CALLSIGNS: button("NAME_"+k,k.to_upper(),e.callsign==k)
-    var online:=rect(139,290,560,94)
+    var online:=rect(139,290,560,116)
     card(online)
-    text("ONLINE ACCOUNT",online.position+Vector2(12,23),14,WHITE)
-    text("Google / phone number sign-in: not connected",online.position+Vector2(12,46),13,SOFT)
-    text("This build stores progress on this device only.",online.position+Vector2(12,69),12,SOFT)
+    button("AUTH_GOOGLE","GOOGLE SIGN-IN")
+    button("AUTH_PHONE","PHONE OTP SIGN-IN")
+    button("AUTH_LOGOUT","SIGN OUT" if world.account_ui.identity!="" else "OFFLINE PROFILE",false)
+    text(world.account_ui.summary(),online.position+Vector2(12,110),11,SOFT)
     feedback(e.notice)
 
 func draw(page: String) -> void:
@@ -300,12 +360,17 @@ func draw(page: String) -> void:
         "work": draw_work()
         "profile": draw_profile()
         "camp": draw_camp()
+        "fleet": draw_fleet()
+        "life": draw_life()
+        "service": draw_service()
 
 
 func draw_camp() -> void:
     var e: RefCounted=world.economy
     var camp: Node3D=world.camp
     heading("CAMP & SUPPLY","Buy cans at the sum center; store and refill at your camp")
+    button("LIFE_PAGE","GER LIFE")
+    button("SERVICE_PAGE","SUM SERVICES")
     var left:=rect(139,108,260,243)
     var right:=rect(417,108,282,243)
     card(left,camp.near(camp.home))
@@ -327,4 +392,70 @@ func draw_camp() -> void:
     card(fuel)
     text("TANK %.2f / 60 L     |     CARGO %d L"%[e.fuel_ml/1000.0,20*e.cans20+40*e.cans40],fuel.position+Vector2(12,19),14,TEAL)
     text("Park within 12 m of the marked site and switch off engine.",fuel.position+Vector2(12,34),10,SOFT)
+    feedback(e.notice)
+
+func draw_fleet() -> void:
+    var e: RefCounted=world.economy
+    heading("VEHICLE FLEET","Separate vehicles and fuel tanks  /  Wallet: "+money(e.wallet))
+    button("PAINT_PAGE","TRAIL PAINTS")
+    for i in range(e.MODELS.size()):
+        var k: String=e.MODELS[i]
+        var d: Dictionary=e.FLEET[k]
+        var b:=rect(139+i*188,110,174,245)
+        card(b,e.active_model==k)
+        var c:=b.get_center()-Vector2(0,68)
+        var paint_color:=Color(d.color)
+        var outline: Array=[[-62,11],[-62,-5],[-39,-8],[-24,-26],[25,-26],[56,-6],[62,11]] if k!="steppe" else [[-62,11],[-62,2],[-38,-4],[-16,-23],[12,-24],[48,-3],[62,3],[62,11]]
+        var poly:=PackedVector2Array()
+        for point in outline: poly.append(c+Vector2(point[0],point[1]))
+        ui.draw_colored_polygon(poly,paint_color)
+        for offset in [-37,38]:
+            ui.draw_circle(c+Vector2(offset,13),11 if k!="steppe" else 9,Color("#111b20"))
+            ui.draw_circle(c+Vector2(offset,13),5,Color("#a2b0ae"))
+        text(String(d.name).to_upper(),b.position+Vector2(10,114),15,WHITE)
+        text("%s  /  %d kg"%[d.drive,d.mass],b.position+Vector2(10,137),12,SOFT)
+        text("ACTIVE" if e.active_model==k else ("OWNED" if k in e.fleet_owned else money(d.price)),b.position+Vector2(10,159),13,TEAL if k in e.fleet_owned else AMBER)
+        button("MODEL_"+k,"DRIVE" if k in e.fleet_owned else "BUY",k!=e.active_model)
+    text("Park, unload fuel cans and finish contracts before changing vehicles.",ui.phone_panel().position+Vector2(139,389),12,SOFT)
+    feedback(e.notice)
+
+func draw_life() -> void:
+    var e: RefCounted=world.economy
+    heading("GER LIFE","Walk inside the family ger to eat, drink and rest.")
+    button("CAMP_PAGE","BACK TO CAMP")
+    for i in range(3):
+        var b:=rect(139+float(i)*188,108,174,90)
+        var val: int=[e.hunger,e.warmth,e.rest_level][i]
+        card(b)
+        text(["FULLNESS","WARMTH","ENERGY"][i],b.position+Vector2(12,22),12,SOFT)
+        text("%d / 100"%val,b.position+Vector2(12,48),22,TEAL)
+        ui.draw_rect(Rect2(b.position+Vector2(12,60),Vector2(150,8)),Color("#32474b"))
+        ui.draw_rect(Rect2(b.position+Vector2(12,60),Vector2(150.0*val/100.0,8)),TEAL)
+    button("GER_DOOR","EXIT GER" if world.camp.ger_inside() else "ENTER GER",true)
+    button("EAT","EAT MEAL  (%d)"%e.food)
+    button("DRINK","DRINK TEA  (%d)"%e.tea)
+    button("REST","REST 6 HOURS")
+    text("Food and tea are available at the sum store.",ui.phone_panel().position+Vector2(139,370),13,SOFT)
+    feedback(e.notice)
+
+func draw_service() -> void:
+    var e: RefCounted=world.economy
+    var c: Node3D=world.camp
+    heading("SUM SERVICES","Park at the marked location; switch off the engine.")
+    button("CAMP_PAGE","BACK TO CAMP")
+    var b:=rect(139,108,260,245)
+    var d:=rect(417,108,282,245)
+    card(b,c.near(c.sum_center))
+    card(d,c.near(c.workshop_point))
+    text("SUPPLY STORE",b.position+Vector2(12,28),17,WHITE)
+    text("Food: %d   /   Tea: %d"%[e.food,e.tea],b.position+Vector2(12,55),14,TEAL)
+    text("Wallet: "+money(e.wallet),b.position+Vector2(12,82),12,SOFT)
+    button("FOOD","MEAL  /  350 MNT")
+    button("TEA","TEA  /  150 MNT")
+    text("WORKSHOP",d.position+Vector2(12,28),17,WHITE)
+    var quality: int=e.fleet_condition[e.active_model]
+    text("Condition: %d%%"%quality,d.position+Vector2(12,57),20,TEAL if quality>60 else AMBER)
+    text("Service price: "+money((100-quality)*15),d.position+Vector2(12,83),13,SOFT)
+    button("REPAIR","SERVICE VEHICLE",true)
+    button("WORKSHOP_NAV","GPS TO WORKSHOP")
     feedback(e.notice)

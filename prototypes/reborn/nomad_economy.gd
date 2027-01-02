@@ -12,6 +12,17 @@ const CATALOG: Dictionary={
     "sand":{"name":"Sand","color":"#b49a67","price":6500,"resale":4550},
     "slate":{"name":"Slate","color":"#526a87","price":9000,"resale":6300}}
 const EDITIONS: Array[String]=["pine","sand","slate"]
+const FLEET: Dictionary={"trail":{"name":"Trail Pro","price":0,"color":"#315b58","mass":1540,"drive":"4x4"},"khangai":{"name":"Khangai 80","price":8500,"color":"#6a6d53","mass":2070,"drive":"4x4"},"steppe":{"name":"Steppe Hatch","price":4500,"color":"#b2b9c3","mass":1320,"drive":"FWD"}}
+const MODELS: Array[String]=["trail","khangai","steppe"]
+var fleet_owned: Array[String]=["trail"]
+var active_model: String="trail"
+var fleet_tanks: Dictionary={"trail":25000,"khangai":20000,"steppe":20000}
+var fleet_condition: Dictionary={"trail":100,"khangai":100,"steppe":100}
+var food:=2
+var tea:=2
+var rest_level:=85
+var hunger:=80
+var warmth:=70
 var wallet:=START_BALANCE
 var savings:=0
 var callsign: String="Nomad"
@@ -42,7 +53,7 @@ func initialize(path: String="") -> void:
         persist()
 
 func snapshot() -> Dictionary:
-    return {"wallet":wallet,"savings":savings,"callsign":callsign,"profile_id":profile_id,"owned":owned.duplicate(),"active":active,"deliveries":deliveries,"herd_contracts":herd_contracts,"ledger":ledger.duplicate(true),"fuel_ml":fuel_ml,"cans20":cans20,"cans40":cans40,"home_ml":home_ml}
+    return {"wallet":wallet,"savings":savings,"callsign":callsign,"profile_id":profile_id,"owned":owned.duplicate(),"active":active,"deliveries":deliveries,"herd_contracts":herd_contracts,"ledger":ledger.duplicate(true),"fuel_ml":fuel_ml,"cans20":cans20,"cans40":cans40,"home_ml":home_ml,"fleet_owned":fleet_owned.duplicate(),"active_model":active_model,"fleet_tanks":fleet_tanks.duplicate(),"fleet_condition":fleet_condition.duplicate(),"food":food,"tea":tea,"rest_level":rest_level,"hunger":hunger,"warmth":warmth}
 
 func restore(data: Dictionary) -> void:
     wallet=int(data.wallet)
@@ -58,9 +69,29 @@ func restore(data: Dictionary) -> void:
     cans20=int(data.cans20)
     cans40=int(data.cans40)
     home_ml=int(data.home_ml)
+    fleet_owned.assign(data.fleet_owned)
+    active_model=String(data.active_model)
+    fleet_tanks=data.fleet_tanks.duplicate()
+    fleet_condition=data.fleet_condition.duplicate()
+    food=int(data.food)
+    tea=int(data.tea)
+    rest_level=int(data.rest_level)
+    hunger=int(data.hunger)
+    warmth=int(data.warmth)
 
 func valid_data(raw: Variant) -> bool:
     if not raw is Dictionary: return false
+    if not raw.get("fleet_owned") is Array or not raw.get("active_model") is String or not raw.get("fleet_tanks") is Dictionary or not raw.get("fleet_condition") is Dictionary: return false
+    if not "trail" in raw.fleet_owned or not raw.active_model in raw.fleet_owned or raw.fleet_owned.size()>3: return false
+    var checked_models: Array[String]=[]
+    for k in raw.fleet_owned:
+        if not k is String or k not in MODELS or k in checked_models: return false
+        checked_models.append(k)
+    for k in MODELS:
+        if not raw.fleet_tanks.get(k) is int or raw.fleet_tanks[k]<0 or raw.fleet_tanks[k]>TANK_CAPACITY: return false
+        if not raw.fleet_condition.get(k) is int or raw.fleet_condition[k]<0 or raw.fleet_condition[k]>100: return false
+    for k in ["food","tea","rest_level","hunger","warmth"]:
+        if not raw.get(k) is int or raw[k]<0 or raw[k]>(20 if k in ["food","tea"] else 100): return false
     for key in ["fuel_ml","cans20","cans40","home_ml"]:
         if not raw.get(key) is int or raw[key]<0: return false
     if raw.fuel_ml>TANK_CAPACITY or raw.cans20+raw.cans40>CAN_LIMIT or raw.home_ml>HOME_CAPACITY: return false
@@ -94,6 +125,9 @@ func load_state() -> bool:
         raw["cans20"]=0
         raw["cans40"]=0
         raw["home_ml"]=0
+    if raw is Dictionary and not raw.has("fleet_owned"):
+        for k in ["fleet_owned","active_model","fleet_tanks","fleet_condition","food","tea","rest_level","hunger","warmth"]:
+            if not raw.has(k): raw[k]=snapshot()[k]
     if not valid_data(raw):
         save_ok=false
         notice="Profile save invalid; changes disabled"
@@ -249,6 +283,8 @@ func burn(dt: float,throttle: float,rpm: float,low_range: bool) -> void:
     # Approximate diesel-like idle + engine load burn, millilitres per second.
     var ml_per_second:=0.28+clampf(absf(throttle),0,1)*(1.9+clampf(rpm/4600.0,0,1)*2.1)
     if low_range: ml_per_second*=1.25
+    if active_model=="steppe": ml_per_second*=0.62
+    elif active_model=="khangai": ml_per_second*=1.23
     fuel_fraction+=dt*ml_per_second
     var used:=mini(fuel_ml,floori(fuel_fraction))
     if used>0:
@@ -262,3 +298,86 @@ func checkpoint(dt: float) -> void:
         checkpoint_elapsed=0.0
         if persist(): fuel_dirty=false
         else: notice="Fuel checkpoint failed; retrying"
+
+func buy_model(key: String) -> bool:
+    if key not in MODELS or key in fleet_owned:
+        notice="Model already owned or unavailable"
+        return false
+    var cost: int=FLEET[key].price
+    if wallet<cost:
+        notice="Insufficient funds"
+        return false
+    var before:=snapshot()
+    wallet-=cost
+    fleet_owned.append(key)
+    record("Bought "+FLEET[key].name,-cost)
+    return commit(before,"Vehicle added to garage")
+
+func activate_model(key: String) -> bool:
+    if key not in fleet_owned:
+        notice="Purchase vehicle first"
+        return false
+    if key==active_model: return true
+    var before:=snapshot()
+    fleet_tanks[active_model]=fuel_ml
+    active_model=key
+    fuel_ml=fleet_tanks[key]
+    fuel_fraction=0
+    return commit(before,"Vehicle selected")
+
+func use_condition(damage: int) -> void:
+    if damage<=0: return
+    fleet_condition[active_model]=maxi(0,fleet_condition[active_model]-damage)
+    fuel_dirty=true
+
+func repair() -> bool:
+    var condition: int=fleet_condition[active_model]
+    if condition>=100:
+        notice="Vehicle already serviced"
+        return false
+    var cost: int=(100-condition)*15
+    if wallet<cost:
+        notice="Insufficient funds"
+        return false
+    var before:=snapshot()
+    wallet-=cost
+    fleet_condition[active_model]=100
+    record("Workshop service",-cost)
+    return commit(before,"Vehicle serviced")
+
+func buy_supplies(item: String) -> bool:
+    if item not in ["food","tea"]: return false
+    var cost:=350 if item=="food" else 150
+    if wallet<cost or (food if item=="food" else tea)>=20:
+        notice="Not enough money or storage full"
+        return false
+    var before:=snapshot()
+    wallet-=cost
+    if item=="food": food+=1
+    else: tea+=1
+    record("Bought "+item,-cost)
+    return commit(before,"Supplies purchased")
+
+func home_action(key: String) -> bool:
+    var before:=snapshot()
+    match key:
+        "eat":
+            if food<=0 or hunger>=100:
+                notice="No food or already full"
+                return false
+            food-=1
+            hunger=mini(100,hunger+32)
+        "tea":
+            if tea<=0 or warmth>=100:
+                notice="No tea or already warm"
+                return false
+            tea-=1
+            warmth=mini(100,warmth+35)
+        "rest":
+            if rest_level>=100:
+                notice="Already rested"
+                return false
+            rest_level=100
+            hunger=maxi(0,hunger-10)
+        _: return false
+    return commit(before,"Camp action completed")

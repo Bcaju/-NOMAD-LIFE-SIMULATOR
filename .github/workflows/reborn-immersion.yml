@@ -1,4 +1,4 @@
-name: REBORN 2.7 Field OS and Economy Preview
+name: REBORN 2.8 Family Camp and Fuel Preview
 on:
   pull_request:
     paths:
@@ -54,27 +54,33 @@ jobs:
           /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_nomad_economy.gd 2>&1 | tee /tmp/reborn-economy-tests.log
           grep -F "REBORN 2.7 economy & field OS checks: PASS" /tmp/reborn-economy-tests.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-economy-tests.log
-      - name: Render eight actual field OS views
+      - name: Verify 2.8 camp, fuel burn, storage, old saves and actual mobile interactions
+        run: |
+          set -o pipefail
+          /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_nomad_camp.gd 2>&1 | tee /tmp/reborn-camp-tests.log
+          grep -F "REBORN 2.8 camp & fuel checks: PASS" /tmp/reborn-camp-tests.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-camp-tests.log
+      - name: Render eight actual camp gameplay views
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
           XDG_DATA_HOME: /tmp/reborn-hud-data
         run: |
           set -o pipefail
-          timeout 540 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script res://tests/capture_field_os.gd -- --capture 2>&1 | tee /tmp/reborn-hud-render.log
-          grep -F "REBORN 2.7 field OS captures: PASS" /tmp/reborn-hud-render.log
+          timeout 540 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script res://tests/capture_camp.gd -- --capture 2>&1 | tee /tmp/reborn-hud-render.log
+          grep -F "REBORN 2.8 camp captures: PASS" /tmp/reborn-hud-render.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-hud-render.log
       - name: Collect actual output
         if: always()
         run: |
           mkdir -p /tmp/reborn-hud-preview
-          for view in home profile bank garage contracts route delivery flock; do
-            find /tmp/reborn-hud-data -name "reborn-27-$view.png" -exec cp {} /tmp/reborn-hud-preview/ \;
-            test -s "/tmp/reborn-hud-preview/reborn-27-$view.png"
+          for view in sum supply gps cargo camp storage cockpit ger; do
+            find /tmp/reborn-hud-data -name "reborn-28-$view.png" -exec cp {} /tmp/reborn-hud-preview/ \;
+            test -s "/tmp/reborn-hud-preview/reborn-28-$view.png"
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: REBORN-2.7-actual-preview
+          name: REBORN-2.8-actual-preview
           path: |
             /tmp/reborn-hud-preview/
             /tmp/reborn-immersion-tests.log
@@ -83,4 +89,5 @@ jobs:
             /tmp/reborn-hud-render.log
             /tmp/reborn-editor-tests.log
             /tmp/reborn-economy-tests.log
+            /tmp/reborn-camp-tests.log
           if-no-files-found: error

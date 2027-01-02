@@ -123,3 +123,11 @@ Default `pro.tscn` adds an independent original unbranded utility 4×4 and retai
 - The GPS shows a single-road route estimate using the valley's actual road curve, plus dashed off-road approaches. It is not a full road-network or turn-by-turn navigation system.
 - Google OAuth and SMS/phone authentication are intentionally not connected yet. A live identity provider, server-side validated credentials, phone OTP delivery, account recovery and server-authoritative transactions are a separate backend milestone; local save files are not an online/security boundary.
 - Test/preview captures use isolated state, not actual player saves. No Android APK is built in this update; user requests one separately.
+
+## REBORN 2.8 — Family camp and fuel (phase 1 of the combined roadmap)
+- Fictional sum center and family ger camp in the existing valley: two buildings, ger, covered can storage, fences, collision bodies.
+- CAMP app plus map markers/navigation. Only buy sealed 20/40 L cans at sum center, seated, stopped, ignition off. In-game price 120 MNT/L; maximum four cargo cans.
+- Unload cans at camp into 120 L storage; transfer stock to a 60 L tank. No roadside gas stations. The initial tank holds 25 L. Consumption scales with idle, load, RPM and low range; at zero, ignition is disabled. Actual roof can meshes, stored stock visualization, added loaded mass, fuel readout in cockpit/HUD.
+- Wallet/cans/tank/storage are persisted together with the 2.7 profile. Old saves migrate without losing balances; 10-second automatic fuel checkpoints and pause/close save. Abrupt power loss may lose up to one checkpoint interval of fuel consumption. Local save is not a server-authoritative account.
+- GPS remains a single-road estimate. Ger door is decorative (no interior yet), sheep remain prototype models. No online Google/phone sign-in or production backend changes; do not trust the device-local profile ID or game balances as credentials. Next account phase: provider-verified identity, server-issued session, user-scoped server data, server-controlled economy, and explicit conflict/migration policy; do not upload existing local balance as authoritative.
+- No Android build/release requested for this phase.

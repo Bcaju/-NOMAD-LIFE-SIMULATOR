@@ -18,6 +18,13 @@ func rect(x: float,y: float,w: float,h: float) -> Rect2:
 
 func btn(key: String) -> Rect2:
     match key:
+        "APP_CAMP": return rect(139,401,560,33)
+        "CAMP_NAV": return rect(139,178,260,34)
+        "SUM_NAV": return rect(417,178,282,34)
+        "BUY_20": return rect(417,247,135,40)
+        "BUY_40": return rect(560,247,139,40)
+        "UNLOAD": return rect(139,247,260,40)
+        "REFILL": return rect(139,298,260,40)
         "TO_SAVINGS": return rect(139,160,267,34)
         "FROM_SAVINGS": return rect(414,160,285,34)
         "AMOUNT_500": return rect(139,201,98,36)
@@ -65,6 +72,9 @@ func card(r: Rect2,active: bool=false) -> void:
 func press(page: String,p: Vector2) -> bool:
     var eco: RefCounted=world.economy
     if page=="home":
+        if btn("APP_CAMP").has_point(p):
+            ui.phone_page="camp"
+            return true
         for key in ["MAP","VEHICLE","BANK","MARKET","WORK","PROFILE"]:
             if btn("APP_"+key).has_point(p):
                 ui.phone_page=key.to_lower()
@@ -111,6 +121,19 @@ func press(page: String,p: Vector2) -> bool:
             if ui.phone_map.has_waypoint and ui.phone_map.waypoint.distance_to(jobs.target())<1.0:
                 ui.phone_map.has_waypoint=false
             jobs.cancel()
+        return true
+    elif page=="camp":
+        var camp: Node3D=world.camp
+        if btn("CAMP_NAV").has_point(p):
+            ui.phone_map.set_waypoint(camp.home)
+            ui.phone_page="map"
+        elif btn("SUM_NAV").has_point(p):
+            ui.phone_map.set_waypoint(camp.sum_center)
+            ui.phone_page="map"
+        elif btn("BUY_20").has_point(p): camp.purchase(20)
+        elif btn("BUY_40").has_point(p): camp.purchase(40)
+        elif btn("UNLOAD").has_point(p): camp.unload()
+        elif btn("REFILL").has_point(p): camp.refill()
         return true
     elif page=="profile":
         for key in eco.CALLSIGNS:
@@ -168,6 +191,7 @@ func draw_home() -> void:
         card(b)
         app_icon(keys[i],b.get_center()-Vector2(0,13))
         text(labels[i],b.get_center()+Vector2(0,31),16,WHITE,true)
+    button("APP_CAMP","FAMILY CAMP  /  FUEL SUPPLIES")
 
 func draw_bank() -> void:
     var e: RefCounted=world.economy
@@ -275,3 +299,32 @@ func draw(page: String) -> void:
         "market": draw_market()
         "work": draw_work()
         "profile": draw_profile()
+        "camp": draw_camp()
+
+
+func draw_camp() -> void:
+    var e: RefCounted=world.economy
+    var camp: Node3D=world.camp
+    heading("CAMP & SUPPLY","Buy cans at the sum center; store and refill at your camp")
+    var left:=rect(139,108,260,243)
+    var right:=rect(417,108,282,243)
+    card(left,camp.near(camp.home))
+    card(right,camp.near(camp.sum_center))
+    text("FAMILY CAMP",left.position+Vector2(12,22),16,WHITE)
+    text("%.0f m  /  Stored %.1f L"%[world.activities.player_pos().distance_to(camp.home),e.home_ml/1000.0],left.position+Vector2(12,45),13,TEAL)
+    button("CAMP_NAV","NAVIGATE TO CAMP")
+    text("HOME STORAGE  /  120 L",left.position+Vector2(12,125),12,SOFT)
+    button("UNLOAD","UNLOAD ALL CANS")
+    button("REFILL","REFILL FROM STOCK",true)
+    text("SUM CENTER",right.position+Vector2(12,22),16,WHITE)
+    text("%.0f m  /  Wallet %s"%[world.activities.player_pos().distance_to(camp.sum_center),money(e.wallet)],right.position+Vector2(12,45),13,TEAL)
+    button("SUM_NAV","NAVIGATE TO SUM")
+    text("BUY SEALED FUEL CANS",right.position+Vector2(12,125),12,SOFT)
+    button("BUY_20","20 L  /  2 400",true)
+    button("BUY_40","40 L  /  4 800",true)
+    text("Vehicle cargo: %d / 4 cans"%[e.cans20+e.cans40],right.position+Vector2(12,216),13,WHITE)
+    var fuel:=rect(139,360,560,44)
+    card(fuel)
+    text("TANK %.2f / 60 L     |     CARGO %d L"%[e.fuel_ml/1000.0,20*e.cans20+40*e.cans40],fuel.position+Vector2(12,19),14,TEAL)
+    text("Park within 12 m of the marked site and switch off engine.",fuel.position+Vector2(12,34),10,SOFT)
+    feedback(e.notice)

@@ -692,7 +692,7 @@ func draw_gauge() -> void:
     txt("km/h",c+Vector2(0,30),11,SOFT)
     txt("%d rpm"%roundi(rpm),c+Vector2(0,51),11,WHITE)
     var surface: String=world.vehicle.surface.get("label","Terrain")
-    txt(surface,c+Vector2(0,82),10,SOFT)
+    txt("%s  |  FUEL %.1f L"%[surface,world.economy.fuel_ml/1000.0],c+Vector2(0,82),10,AMBER if world.economy.fuel_ml<5000 else SOFT)
 
 func draw_modal() -> void:
     var v:=logical_size()
@@ -804,12 +804,12 @@ func phone_area() -> Rect2:
     var r:=phone_panel()
     return Rect2(r.position+Vector2(139,57),Vector2(218,359))
 
-const PHONE_TABS: Array[String]=["HOME","MAP","VEHICLE","BANK","MARKET","WORK","PROFILE"]
+const PHONE_TABS: Array[String]=["HOME","MAP","VEHICLE","BANK","MARKET","WORK","PROFILE","CAMP"]
 
 func phone_button(key: String) -> Rect2:
     var r:=phone_panel()
     if key in PHONE_TABS:
-        return Rect2(r.position+Vector2(14,61+PHONE_TABS.find(key)*48),Vector2(112,42))
+        return Rect2(r.position+Vector2(14,61+PHONE_TABS.find(key)*42),Vector2(112,37))
     match key:
         "CLOSE": return Rect2(r.position+Vector2(14,406),Vector2(112,35))
         "ZOOM-": return Rect2(r.position+Vector2(376,191),Vector2(72,40))
@@ -879,7 +879,7 @@ func draw_phone() -> void:
     var minutes:=int(world.world_hour*60.0)%1440
     txt("OFFLINE   /   %02d:%02d"%[minutes/60,minutes%60],r.end-Vector2(108,426),11,SOFT)
     draw_line(r.position+Vector2(14,48),r.position+Vector2(706,48),Color("#32474b"),1)
-    var nav_titles: Array[String]=["HOME","MAPS","VEHICLE","BANK","GARAGE","CONTRACTS","PROFILE"]
+    var nav_titles: Array[String]=["HOME","MAPS","VEHICLE","BANK","GARAGE","CONTRACTS","PROFILE","CAMP"]
     for i in range(PHONE_TABS.size()):
         phone_chip(PHONE_TABS[i],nav_titles[i],phone_page==PHONE_TABS[i].to_lower())
     phone_chip("CLOSE","CLOSE")
@@ -888,6 +888,12 @@ func draw_phone() -> void:
         if phone_map.texture!=null:
             draw_texture_rect_region(phone_map.texture,map,phone_map.source_rect(),Color.WHITE)
         draw_rect(map,Color("#70847e"),false,1.5)
+        for i in range(2):
+            var poi: Vector2=world.camp.home if i==0 else world.camp.sum_center
+            var dot:=phone_map.to_screen(poi,map)
+            if map.grow(-9).has_point(dot):
+                draw_circle(dot,6,Color("#101f24"))
+                draw_circle(dot,4,TEAL if i==0 else AMBER)
         var my:=phone_map.to_screen(player_location(),map)
         if map.grow(-8).has_point(my):
             var heading: float=world.vehicle.heading if world.seated else world.walk_yaw
@@ -931,11 +937,11 @@ func draw_phone() -> void:
             var words: Array[String]=["Dirt road","River","Higher ground"]
             draw_rect(Rect2(info+Vector2(0,251+24*i),Vector2(21,8)),colors[i])
             txt(words[i],info+Vector2(30,260+24*i),12,SOFT,false)
-        txt("Single-road estimate + off-road approaches",r.position+Vector2(376,421),11,SOFT,false)
+        txt("Teal: camp  /  Amber: sum center",r.position+Vector2(376,421),11,SOFT,false)
     elif phone_page=="vehicle":
         var car: RigidBody3D=world.vehicle
         txt("TRAIL PRO  /  "+String(world.economy.CATALOG[world.economy.active].name).to_upper(),r.position+Vector2(139,82),23,TEAL,false)
-        txt("LIVE VEHICLE DATA",r.position+Vector2(139,104),12,SOFT,false)
+        txt("LIVE VEHICLE DATA  /  FUEL %.2f L of 60 L"%(world.economy.fuel_ml/1000.0),r.position+Vector2(139,104),12,SOFT,false)
         var values: Array[String]=["%d km/h"%roundi(car.speed_kph()),"%d rpm"%roundi(car.powertrain.rpm if car.engine_running else 0.0),"RUNNING" if car.engine_running else "OFF","4L" if car.low_range else "4H","ON" if car.lights_on else "OFF","CLOSED" if car.model.panels_closed() else "OPEN"]
         var titles: Array[String]=["Speed","Engine speed","Ignition","Drive range","Headlights","Body panels"]
         for i in range(6):

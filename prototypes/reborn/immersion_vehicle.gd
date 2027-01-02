@@ -39,6 +39,11 @@ func controls() -> Vector3:
 
 func _physics_process(dt: float) -> void:
     super._physics_process(dt)
+    if world.economy!=null:
+        var e: RefCounted=world.economy
+        model.fuel_display.text="FUEL %.1f L"%(e.fuel_ml/1000.0)
+        # Real extra cargo and fuel mass, based on roughly 0.84 kg/L diesel.
+        mass=1540.0+0.84*(e.fuel_ml/1000.0+e.cans20*20+e.cans40*40)+2.0*(e.cans20+e.cans40)
     model.animate_panels(dt)
     signal_phase=fposmod(signal_phase+dt,0.85)
     signal_lit=signal_mode!=0 and signal_phase<0.43
@@ -51,6 +56,8 @@ func _physics_process(dt: float) -> void:
 
 func toggle_engine() -> bool:
     if not occupied or speed_kph()>1.3:
+        return false
+    if not engine_running and world.economy!=null and world.economy.fuel_ml<=0:
         return false
     engine_running=not engine_running
     if not engine_running:

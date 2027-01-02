@@ -34,17 +34,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$RUNNER_TEMP/android-sdk}}"
+          mkdir -p "$SDK"
+          MANAGER="$(find "$SDK/cmdline-tools" -name sdkmanager -type f -print -quit 2>/dev/null || true)"
+          if [ -z "$MANAGER" ]; then
+            curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/android-commandline-tools.zip
+            unzip -q /tmp/android-commandline-tools.zip -d /tmp/android-cli
+            mkdir -p "$SDK/cmdline-tools"
+            mv /tmp/android-cli/cmdline-tools "$SDK/cmdline-tools/reborn"
+            MANAGER="$SDK/cmdline-tools/reborn/bin/sdkmanager"
+          fi
+          yes | "$MANAGER" --sdk_root="$SDK" --licenses > /tmp/android-licenses.log || true
+          "$MANAGER" --sdk_root="$SDK" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          test -x "$SDK/build-tools/35.0.0/apksigner"
           mkdir -p "$HOME/.config/godot" "$HOME/.android"
-          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          keytool -genkeypair -keystore "$RUNNER_TEMP/reborn-debug.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
           cat > "$HOME/.config/godot/editor_settings-4.5.tres" <<SETTINGS
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
           export/android/java_sdk_path = "$JAVA_HOME"
           export/android/android_sdk_path = "$SDK"
-          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore = "$RUNNER_TEMP/reborn-debug.keystore"
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           SETTINGS

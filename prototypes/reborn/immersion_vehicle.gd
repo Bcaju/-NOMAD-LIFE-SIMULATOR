@@ -4,6 +4,12 @@ var engine_running:=true
 var engine_audio: Node3D
 var occupied:=true
 var mobile_controls:=Vector3.ZERO
+# -1 left, 0 off, 1 right, 2 all four hazard lamps.
+var signal_mode:=0
+var signal_phase:=0.0
+var signal_lit:=false
+var horn_player: AudioStreamPlayer3D
+var horn_count:=0
 
 func setup(owner_world: Node3D) -> void:
     super.setup(owner_world)
@@ -12,6 +18,14 @@ func setup(owner_world: Node3D) -> void:
     engine_audio.position=Vector3(0,0.2,-1.35)
     add_child(engine_audio)
     engine_audio.build()
+    horn_player=AudioStreamPlayer3D.new()
+    horn_player.name="HornSFX"
+    horn_player.position=Vector3(0,0.2,-1.8)
+    horn_player.unit_size=7.0
+    horn_player.max_distance=60
+    horn_player.volume_db=-12.0
+    horn_player.stream=make_horn()
+    add_child(horn_player)
 
 func controls() -> Vector3:
     if not engine_running or not occupied or not model.panels_closed():
@@ -26,6 +40,9 @@ func controls() -> Vector3:
 func _physics_process(dt: float) -> void:
     super._physics_process(dt)
     model.animate_panels(dt)
+    signal_phase=fposmod(signal_phase+dt,0.85)
+    signal_lit=signal_mode!=0 and signal_phase<0.43
+    model.update_indicators(signal_lit and signal_mode in [-1,2],signal_lit and signal_mode in [1,2])
     var command:=controls()
     var cabin: bool=occupied and world.camera_mode==2
     engine_audio.update_engine(dt,powertrain.rpm,command.x,engine_running,cabin)
@@ -39,3 +56,31 @@ func toggle_engine() -> bool:
     if not engine_running:
         powertrain.reset()
     return true
+
+func toggle_signal(mode: int) -> void:
+    if not occupied: return
+    signal_mode=0 if signal_mode==mode else mode
+    signal_phase=0.0
+
+func horn() -> void:
+    if not occupied: return
+    horn_player.stop()
+    horn_player.play()
+    horn_count+=1
+
+# Short, original non-musical dual-frequency vehicle horn effect.
+static func make_horn() -> AudioStreamWAV:
+    const RATE:=24000
+    const N:=10080
+    var data:=PackedByteArray()
+    data.resize(N*2)
+    for i in range(N):
+        var t:=float(i)/RATE
+        var env:=minf(1.0,minf(t/0.018,(0.42-t)/0.065))
+        var wave: float=sin(TAU*370*t)*0.45+sin(TAU*465*t)*0.36+sin(TAU*740*t)*0.10
+        data.encode_s16(2*i,roundi(clampf(wave*env*0.82,-1,1)*32767))
+    var sample:=AudioStreamWAV.new()
+    sample.format=AudioStreamWAV.FORMAT_16_BITS
+    sample.mix_rate=RATE
+    sample.data=data
+    return sample

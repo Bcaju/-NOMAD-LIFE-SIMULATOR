@@ -1,4 +1,4 @@
-name: REBORN Vehicle Realism Preview
+name: REBORN Mobile HUD Preview
 on:
   pull_request:
     paths:
@@ -36,30 +36,37 @@ jobs:
           /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_realism.gd 2>&1 | tee /tmp/reborn-realism-tests.log
           grep -F "REBORN Realism checks: PASS" /tmp/reborn-realism-tests.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-realism-tests.log
-      - name: Render eight actual 2.4 engine views
-        env:
-          LIBGL_ALWAYS_SOFTWARE: "1"
-          XDG_DATA_HOME: /tmp/reborn-realism-data
+      - name: Verify real mobile controls, menus and signal systems
         run: |
           set -o pipefail
-          timeout 540 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script res://tests/capture_realism.gd -- --capture 2>&1 | tee /tmp/reborn-realism-render.log
-          grep -F "REBORN Realism captures: PASS" /tmp/reborn-realism-render.log
-          ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-realism-render.log
+          /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_mobile_hud.gd 2>&1 | tee /tmp/reborn-hud-tests.log
+          grep -F "REBORN Mobile HUD checks: PASS" /tmp/reborn-hud-tests.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-hud-tests.log
+      - name: Render eight actual mobile HUD views
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          XDG_DATA_HOME: /tmp/reborn-hud-data
+        run: |
+          set -o pipefail
+          timeout 540 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script res://tests/capture_mobile_hud.gd -- --capture 2>&1 | tee /tmp/reborn-hud-render.log
+          grep -F "REBORN Mobile HUD captures: PASS" /tmp/reborn-hud-render.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-hud-render.log
       - name: Collect actual output
         if: always()
         run: |
-          mkdir -p /tmp/reborn-realism-preview
-          for view in exterior rear interior hood traveler walk cockpit mobile; do
-            find /tmp/reborn-realism-data -name "reborn-realism-$view.png" -exec cp {} /tmp/reborn-realism-preview/ \;
-            test -s "/tmp/reborn-realism-preview/reborn-realism-$view.png"
+          mkdir -p /tmp/reborn-hud-preview
+          for view in joystick arrows wheel cockpit settings body walk night; do
+            find /tmp/reborn-hud-data -name "reborn-hud-$view.png" -exec cp {} /tmp/reborn-hud-preview/ \;
+            test -s "/tmp/reborn-hud-preview/reborn-hud-$view.png"
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: REBORN-realism-actual-preview
+          name: REBORN-mobile-hud-actual-preview
           path: |
-            /tmp/reborn-realism-preview/
+            /tmp/reborn-hud-preview/
             /tmp/reborn-immersion-tests.log
             /tmp/reborn-realism-tests.log
-            /tmp/reborn-realism-render.log
+            /tmp/reborn-hud-tests.log
+            /tmp/reborn-hud-render.log
           if-no-files-found: error

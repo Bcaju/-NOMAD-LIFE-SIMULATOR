@@ -1,4 +1,4 @@
-# NOMAD LIFE SIMULATOR — REBORN 2.4
+# NOMAD LIFE SIMULATOR — REBORN 2.5
 
 An independent Godot drivable environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
@@ -11,7 +11,7 @@ Run with Godot 4.5.1 or newer:
     godot --path prototypes/reborn
     godot --headless --path prototypes/reborn --script res://tests/check_world.gd -- --require-assets
 
-The default scene is the 2.4 Trail Pro 4×4 realism prototype (see controls below). In survey mode, WASD moves the camera, arrows/right mouse button look, and Space switches viewpoint height. Escape releases mouse. The authored 680 x 1120 m valley is surrounded by a 4.8 km fictional mountain backdrop. Both inner and outer terrain use consistent edge vertex counts. The backdrop is a visual extension only, not a playable map expansion. The screenshot CI captures overview and ground-level images.
+The default scene is the 2.5 Trail Pro 4×4 mobile HUD prototype (see controls below). In survey mode, WASD moves the camera, arrows/right mouse button look, and Space switches viewpoint height. Escape releases mouse. The authored 680 x 1120 m valley is surrounded by a 4.8 km fictional mountain backdrop. Both inner and outer terrain use consistent edge vertex counts. The backdrop is a visual extension only, not a playable map expansion. The screenshot CI captures overview and ground-level images.
 
 Credits: Poly Haven CC0 https://polyhaven.com. No real-world reconstruction or APK. Evaluate actual Godot visuals and measure Chromebook/Android performance before release.
 ## 0.4 detail pass
@@ -100,3 +100,9 @@ Default `pro.tscn` adds an independent original unbranded utility 4×4 and retai
 - Detailed optically segmented front/rear lights, grille, pressed bonnet shoulders, exterior pockets and rear demisters; additional engine bay components. Cabin includes rounded fabric seats, contrast stitching, seat inserts, belt buckles, controls, dashboard vents, radio face, glovebox, pedals and door trim attached to hinges. Added visual controls are decorative, not separate functional electronics.
 - Original humanoid with rounded head, cap, vest/jacket, backpack, boots and elbow/knee gait; physical capsule locomotion retained. Actual roof/door/body collision remains the existing convex main hull; six animated panels are visual, not individual physical bodies.
 - Tests: `tests/check_realism.gd` checks analytic normals, dimensions, part attachments, materials, triangle budgets and articulated movement. `tests/check_immersion.gd` and physical Pro checks retained. Runtime screenshots are captured inside Godot Compatibility with software rendering. Real-time device FPS, hardware Android touch, APK, realistic recordings and licensed real-world car assets are not yet provided. Close visual development uses more geometry than 2.3.
+
+## 2.5 Original mobile HUD
+- Transparent NOMAD controls with vector glyphs and active state, independent touch pointers, return-to-center joystick or angular wheel / two arrow steering modes. Actual accelerator, brake and reverse, live digital speed, off-center RPM arc (leaving vehicle center unobstructed), automatic gear readout and surface state. Walking retains its own analog joystick and nearby body controls; on mobile only the new HUD is shown.
+- Camera selector and chase orbit drag, real ignition, headlamps, 4H/4L, six articulated body controls with current state, confirmation before reset. Left / right direction signals and hazards blink independent left and right lamp materials. Short original synthesized vehicle horn effect. Desktop keys Z/X/T/N operate signals/hazards/horn.
+- The small north-up map uses the actual procedural road and river coordinates in the 50 m neighborhood. It is not satellite imagery or a full navigation system. Setup menu switches steering style, HUD opacity, actual Low/Balanced/High graphics profile, and local map visibility; settings are session-only. No fake chat/online/voice icons.
+- `tests/check_mobile_hud.gd` verifies input routing, multi-touch independence, settings, real signal materials, audio event, camera movement, hinges, exit/reset and actual propulsion; earlier immersion and realism checks retained. Software renderer creates eight actual gameplay views. No APK or measured Android/Chromebook FPS; device touch ergonomics need real hardware testing. Reference game UI was inspiration for translucent symbols only, not reproduced.

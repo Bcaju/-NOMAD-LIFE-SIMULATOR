@@ -20,6 +20,7 @@ var rubber: StandardMaterial3D
 var glass: StandardMaterial3D
 var lamp_mat: StandardMaterial3D
 var rear_mat: StandardMaterial3D
+var indicator_materials: Array[StandardMaterial3D]=[]
 var seat: StandardMaterial3D
 var dash: StandardMaterial3D
 var needle_mat: StandardMaterial3D
@@ -338,6 +339,12 @@ func build() -> void:
     lamp_mat.emission_enabled=true
     lamp_mat.emission=Color("#fff0d5")
     lamp_mat.emission_energy_multiplier=0.12
+    for i in range(2):
+        var indicator:=mat(Color("#c78632"),0.25,0.14)
+        indicator.emission_enabled=true
+        indicator.emission=Color("#ff9e29")
+        indicator.emission_energy_multiplier=0.04
+        indicator_materials.append(indicator)
     rear_mat=mat(Color("#a42728"),0.26)
     rear_mat.emission_enabled=true
     rear_mat.emission=Color("#c82323")
@@ -378,7 +385,7 @@ func build() -> void:
     for side in [-1.0,1.0]:
         rounded(shell,"Headlamp housing",Vector3(side*0.70,1.12,-2.103),Vector3(0.32,0.28,0.065),dark)
         cyl(shell,"Round headlamp",Vector3(side*0.70,1.135,-2.145),0.125,0.055,lamp_mat,2)
-        rounded(shell,"Indicator lens",Vector3(side*0.875,1.105,-2.085),Vector3(0.105,0.16,0.05),mat(Color("#ce8f3d"),0.37))
+        rounded(shell,"Indicator lens",Vector3(side*0.875,1.105,-2.085),Vector3(0.105,0.16,0.05),indicator_materials[0 if side<0 else 1])
         rounded(shell,"Rear lamp",Vector3(side*0.76,1.15,2.101),Vector3(0.22,0.32,0.07),rear_mat)
         var front: Node3D=panels["driver" if side<0 else "passenger"]
         var rear: Node3D=panels["rear_left" if side<0 else "rear_right"]
@@ -600,7 +607,7 @@ func add_exterior_detail() -> void:
         rounded(shell,"Fog lamp lens",Vector3(side*0.69,0.73,-2.223),Vector3(0.17,0.073,0.021),lens,0.018)
         rounded(shell,"Bumper corner cap",Vector3(side*0.89,0.75,-2.13),Vector3(0.22,0.17,0.19),dark,0.035)
         rounded(shell,"Rear reverse lens",Vector3(side*0.76,1.035,2.143),Vector3(0.178,0.071,0.018),lens_white,0.013)
-        rounded(shell,"Rear indicator lens",Vector3(side*0.76,1.245,2.143),Vector3(0.178,0.057,0.018),lens_amber,0.012)
+        rounded(shell,"Rear indicator lens",Vector3(side*0.76,1.245,2.143),Vector3(0.178,0.057,0.018),indicator_materials[0 if side<0 else 1],0.012)
         for y in [1.105,1.15,1.19]:
             box(shell,"Tail lamp optical rib",Vector3(side*0.76,y,2.146),Vector3(0.17,0.007,0.006),lens_red)
         rounded(shell,"Rear bumper reflector",Vector3(side*0.78,0.725,2.19),Vector3(0.19,0.062,0.023),lens_red,0.012)
@@ -725,3 +732,7 @@ func update_pose(positions: Array[Vector3],roll: Array[float],steer: float,rpm: 
         light.visible=lit
     lamp_mat.emission_energy_multiplier=1.6 if lit else 0.12
     rear_mat.emission_energy_multiplier=1.7 if brake else 0.06
+
+func update_indicators(left: bool,right: bool) -> void:
+    indicator_materials[0].emission_energy_multiplier=2.4 if left else 0.04
+    indicator_materials[1].emission_energy_multiplier=2.4 if right else 0.04

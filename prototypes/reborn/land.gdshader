@@ -31,7 +31,7 @@ float trail_beam(vec3 p, vec3 origin, vec3 direction, vec3 n) {
     float cone=smoothstep(0.89,0.97,dot(ray,direction));
     float incidence=max(0.0,dot(n,-ray));
     float reach=1.0-smoothstep(26.0,44.0,dist);
-    return cone*reach*incidence*3.1/(1.0+dist*dist*0.025);
+    return cone*reach*max(0.10,incidence)*7.0/(1.0+dist*dist*0.009);
 }
 
 varying vec3 ground;
@@ -197,7 +197,7 @@ void fragment() {
     if (trail_lamps_enabled && paint_tracks) {
         vec3 n=normalize(up_normal);
         float beam=trail_beam(ground,trail_lamp_a,trail_lamp_dir,n)+trail_beam(ground,trail_lamp_b,trail_lamp_dir,n);
-        EMISSION=ALBEDO*vec3(1.00,0.89,0.68)*clamp(beam,0.0,1.50);
+        EMISSION=ALBEDO*vec3(1.00,0.89,0.68)*clamp(beam,0.0,2.4);
     }
     float shore_wet=0.0;
     if (paint_tracks) {

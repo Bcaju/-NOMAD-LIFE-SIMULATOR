@@ -186,7 +186,13 @@ func build() -> void:
     loft(shell,"Steel chassis",[[-2.09,0.74,0.55,0.79,0.05],[-1.8,0.77,0.51,0.79,0.06],[1.9,0.77,0.51,0.79,0.06],[2.10,0.72,0.56,0.79,0.05]],dark)
     loft(shell,"Front clip",[[-2.10,0.86,0.90,1.24,0.05],[-1.91,0.94,0.93,1.32,0.07],[-0.77,0.94,0.93,1.40,0.06]],paint)
     loft(shell,"Bonnet",[[-2.03,0.80,1.22,1.31,0.025],[-1.80,0.83,1.25,1.37,0.03],[-0.80,0.83,1.31,1.43,0.03]],paint)
-    loft(shell,"Door and quarter body",[[-0.77,0.93,0.88,1.43,0.055],[1.82,0.94,0.88,1.43,0.055],[2.10,0.86,0.91,1.36,0.055]],paint)
+    # Separate hollow cabin side skins and end panels: do not fill the interior
+    # with an opaque full-width solid from door sill to window waist.
+    for side in [-1.0,1.0]:
+        var skin:=loft(shell,"Door and quarter skin",[[-0.77,0.09,0.88,1.43,0.03],[1.82,0.10,0.88,1.43,0.03],[2.03,0.085,0.91,1.36,0.025]],paint)
+        skin.position.x=side*0.84
+    loft(shell,"Rear sheet metal",[[1.84,0.92,0.88,1.43,0.045],[2.10,0.86,0.91,1.36,0.055]],paint)
+    loft(shell,"Cabin firewall",[[-0.82,0.89,0.86,1.40,0.04],[-0.70,0.86,0.88,1.39,0.04]],paint)
     loft(shell,"Lower sill",[[-0.82,0.90,0.64,0.94,0.06],[0.83,0.90,0.64,0.94,0.06]],paint)
     loft(shell,"Bumper front",[[-2.24,0.95,0.59,0.81,0.05],[-2.11,1.02,0.59,0.83,0.05],[-1.98,0.99,0.58,0.83,0.05]],dark)
     loft(shell,"Bumper rear",[[1.98,0.98,0.58,0.82,0.05],[2.14,1.01,0.58,0.82,0.05],[2.25,0.93,0.62,0.79,0.04]],dark)

@@ -39,12 +39,16 @@ jobs:
           timeout 420 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script res://tests/capture_pro.gd -- --capture 2>&1 | tee /tmp/reborn-pro-render.log
           grep -F "REBORN Pro captures: PASS" /tmp/reborn-pro-render.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-pro-render.log
+      - name: Collect actual output
+        if: always()
+        run: |
           mkdir -p /tmp/reborn-pro-preview
           for view in exterior rear suspension cockpit climb rain snow night; do
             find /tmp/reborn-pro-data -name "reborn-pro-$view.png" -exec cp {} /tmp/reborn-pro-preview/ \;
             test -s "/tmp/reborn-pro-preview/reborn-pro-$view.png"
           done
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: REBORN-pro-actual-preview
           path: |

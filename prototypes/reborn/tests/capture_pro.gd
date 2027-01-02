@@ -44,6 +44,20 @@ func exterior(offset: Vector3,target: Vector3,view: String,fov: float=66.0) -> v
     world.set_process(true)
     world.camera_initialized=false
 
+func lighting_sample() -> float:
+    for i in range(5):
+        await process_frame
+    await RenderingServer.frame_post_draw
+    var im:=root.get_texture().get_image()
+    var sum:=0.0
+    var count:=0
+    for y in range(260,470,5):
+        for x in range(400,560,5):
+            var color:=im.get_pixel(x,y)
+            sum+=color.get_luminance()
+            count+=1
+    return sum/maxi(1,count)
+
 func run() -> void:
     if DisplayServer.get_name()=="headless":
         push_error("Capture requires renderer")
@@ -93,8 +107,17 @@ func run() -> void:
     world.set_weather(0,true)
     world.set_world_hour(0.0)
     await road(95.0)
+    world.camera_mode=1
+    car.lights_on=false
+    await ticks(12,Vector3(0,0,1))
+    var dark_luma:=await lighting_sample()
     car.lights_on=true
-    await ticks(20,Vector3(1,0,0))
+    await ticks(12,Vector3(0,0,1))
+    var lit_luma:=await lighting_sample()
+    print("Headlamp image region luma: off ",dark_luma," on ",lit_luma)
+    if lit_luma<dark_luma+0.02:
+        failures+=1
+        push_error("Headlamp beam does not sufficiently illuminate preview")
     await capture("night")
     print("REBORN Pro captures: ","PASS" if failures==0 else "FAIL")
     quit(0 if failures==0 else 1)

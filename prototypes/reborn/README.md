@@ -1,4 +1,4 @@
-# NOMAD LIFE SIMULATOR — REBORN 2.2
+# NOMAD LIFE SIMULATOR — REBORN 2.3
 
 An independent Godot drivable environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
@@ -11,7 +11,7 @@ Run with Godot 4.5.1 or newer:
     godot --path prototypes/reborn
     godot --headless --path prototypes/reborn --script res://tests/check_world.gd -- --require-assets
 
-The default scene is the 2.2 Trail Pro 4×4 driving prototype (see 2.2 controls below). In survey mode, WASD moves the camera, arrows/right mouse button look, and Space switches viewpoint height. Escape releases mouse. The authored 680 x 1120 m valley is surrounded by a 4.8 km fictional mountain backdrop. Both inner and outer terrain use consistent edge vertex counts. The backdrop is a visual extension only, not a playable map expansion. The screenshot CI captures overview and ground-level images.
+The default scene is the 2.3 Trail Pro 4×4 immersion prototype (see controls below). In survey mode, WASD moves the camera, arrows/right mouse button look, and Space switches viewpoint height. Escape releases mouse. The authored 680 x 1120 m valley is surrounded by a 4.8 km fictional mountain backdrop. Both inner and outer terrain use consistent edge vertex counts. The backdrop is a visual extension only, not a playable map expansion. The screenshot CI captures overview and ground-level images.
 
 Credits: Poly Haven CC0 https://polyhaven.com. No real-world reconstruction or APK. Evaluate actual Godot visuals and measure Chromebook/Android performance before release.
 ## 0.4 detail pass
@@ -86,3 +86,11 @@ Default `pro.tscn` adds an independent original unbranded utility 4×4 and retai
 * New original chamfered/tapered exterior panels, wheel arches, treads, wheels, transparent glazing, roof rails, actual modeled cabin, seats, dashboard and steering wheel. Physical speed/RPM and gear inform 3D gauges, steering animation and HUD. Coil/shock visuals follow measured ray travel. Two spotlights and a bounded terrain shader beam approximate headlight illumination on Compatibility devices (no occlusion shadows). Switch chase/hood/cockpit with C; hold right mouse to look inside, H toggles headlamps, Q toggles 4H/4L, R resets; existing environment controls remain. W/S drive/reverse, A/D steer and Space brake.
 * `tests/check_pro.gd` checks load support and independent suspension, real propulsion, auto shift, reverse/brake, steering, grip/weather, continuous moderate uphill test, barrier impact, water drag, reset, cockpit/gauge state and lighting. Previous regression workflows are retained. Eight actual viewport captures in REBORN Vehicle Pro Preview.
 * Desktop keyboard prototype; no Android touch, APK, measured device FPS, real engine audio or final damage system. Very steep or discontinuous terrain can still defeat the simplified ray suspension. No merge.
+
+## 2.3 Vehicle immersion and mobile input
+- Six independent visual hinges: four doors, hood and side-hinged cargo door; windows, handles and mirror move with the panels. Original engine bay geometry. Park interlock until panels have finished closing.
+- E enters/exits near the vehicle, with exit clearance, upright and speed checks; on-foot capsule collision, animated stylized traveler, WASD locomotion and third-person camera. Right-drag to look.
+- G starts/stops a parked vehicle; two **original synthesized engine effects** respond to RPM, throttle and cabin state. No recordings or music. The ignition and occupancy gates keep a parked vehicle from accelerating.
+- J/K/U/I operate driver/passenger/rear left/rear right doors, O hood, B cargo; F nearest panel on foot. C chase/hood/cabin views, H lights, Q 4H/4L and R reset. M enables/disables touch overlay; Android/mobile automatically enables it, or use `-- --touch-ui`. Independent touch pointers support steering and gas/reverse/brake together; free-area drag looks around while walking or in cabin. Focus loss releases input.
+- Run `godot --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_immersion.gd`. Capture workflow renders eight real viewport views. Existing pro.tscn and drive.tscn stay available.
+- Limitations: original fictional Trail Pro, not a licensed real car model; procedural engine audio, visual hinge geometry (no separate door physics bodies), basic stylized traveler; no Android APK, physical handset input/latency or FPS benchmark yet.

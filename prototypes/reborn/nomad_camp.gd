@@ -31,6 +31,19 @@ func setup(owner: Node3D) -> void:
     home=Vector2(world.road_x(172.0)+12.0,172.0)
     sum_center=Vector2(world.road_x(-185.0)+13.0,-185.0)
     ger=site(home+Vector2(6.0,0),"FamilyGer")
+    # Seat the felt floor above uneven terrain across the entire footprint.
+    var high:=ger.position.y
+    var low:=ger.position.y
+    for x in range(-7,8):
+        for z in range(-7,8):
+            var offset:=Vector2(x,z)*0.45
+            if offset.length()>ger_radius+0.20: continue
+            var h: float=world.surface_height(ger.position.x+offset.x,ger.position.z+offset.y)
+            high=maxf(high,h)
+            low=minf(low,h)
+    ger.position.y=high+0.04
+    var foundation_depth:=ger.position.y-low+0.40
+    cylinder(ger,Vector3(0,-0.12-foundation_depth*0.5,0),ger_radius+0.12,ger_radius+0.12,foundation_depth,WOOD)
     build_ger(ger,3.05)
     var shed:=site(home+Vector2(7.0,8.0),"FuelShed")
     build_shed(shed)
@@ -133,7 +146,18 @@ func build_ger(parent: Node3D,r: float) -> void:
         for sign_value in [-1.0,1.0]:
             var lattice:=box(parent,center-Vector3(sin(a),0,cos(a))*0.085,Vector3(0.035,1.88,0.042),WOOD)
             lattice.rotation=Vector3(0,a,sign_value*0.27)
-    cylinder(parent,Vector3(0,2.64,0),r+0.08,0.50,1.12,CREAM)
+    # Hollow felt cone, rendered from both sides with no flat underside cap.
+    var roof:=CylinderMesh.new()
+    roof.bottom_radius=r+0.08
+    roof.top_radius=0.50
+    roof.height=1.12
+    roof.radial_segments=32
+    roof.cap_bottom=false
+    roof.cap_top=false
+    var roof_node:=mesh(parent,roof,Vector3(0,2.64,0),CREAM)
+    var roof_felt:=mat(CREAM).duplicate() as StandardMaterial3D
+    roof_felt.cull_mode=BaseMaterial3D.CULL_DISABLED
+    roof_node.material_override=roof_felt
     cylinder(parent,Vector3(0,3.21,0),0.54,0.54,0.16,BLUE)
     for side in [-1.0,1.0]:
         box(parent,Vector3(side*0.68,1.21,r+0.035),Vector3(0.14,1.98,0.17),WOOD)

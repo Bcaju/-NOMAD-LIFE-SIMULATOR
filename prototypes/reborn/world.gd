@@ -180,6 +180,10 @@ func _ready() -> void:
     set_graphics_profile(0 if "--low-graphics" in OS.get_cmdline_user_args() else (2 if "--high-graphics" in OS.get_cmdline_user_args() else (0 if OS.has_feature("mobile") else 1)))
     print("REBORN ready: ", NX * NZ * 2, " terrain triangles; ", grass_count, " grass clumps")
 
+# Extra settlement roads are opt-in for the immersion scene only.
+func paved_strength(_x: float,_z: float) -> float: return 0.0
+func town_access(_x: float,_z: float) -> bool: return false
+
 func road_x(z: float) -> float:
     return 27.0 + 16.0*sin(z*0.012) + 6.0*sin(z*0.027)
 
@@ -686,7 +690,7 @@ func build_meadow() -> void:
             x=side*rng.randf_range(80.0,168.0)
             if surface_normal(x,z).y<0.65:
                 continue
-        if absf(x-road_x(z))<2.25 or absf(x-river_x(z))<10.0:
+        if absf(x-road_x(z))<2.25 or absf(x-river_x(z))<10.0 or town_access(x,z):
             continue
         var h := surface_height(x,z)
         if h<water_y(z)+0.35:
@@ -783,7 +787,7 @@ func build_rocks() -> void:
         var x := river_x(z)+rng.randf_range(8.0,16.0)*(1.0 if i%2==0 else -1.0)
         if i>210:
             x = road_x(z)+rng.randf_range(3.2,8.0)*(1.0 if i%2==0 else -1.0)
-        if absf(x-road_x(z))<2.8 or absf(x-river_x(z))<7.5:
+        if absf(x-road_x(z))<2.8 or absf(x-river_x(z))<7.5 or town_access(x,z):
             continue
         var size := rng.randf_range(0.10,0.58)
         var angle := rng.randf_range(0,TAU)

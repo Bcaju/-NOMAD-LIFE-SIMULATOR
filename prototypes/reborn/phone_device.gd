@@ -11,8 +11,8 @@ const GOLD:=Color("#ffcc8a")
 const BG:=Color("#111b26")
 const SURFACE:=Color("#1e3040")
 const TABS: Array[String]=["HOME","MAP","VEHICLE","BANK","MARKET","WORK","PROFILE","CAMP"]
-const APP_KEYS: Array[String]=["MAP","VEHICLE","BANK","MARKET","WORK","PROFILE","CAMP","SERVICE","STYLE"]
-const LABELS: Array[String]=["Maps","Vehicle","Bank","Garage","Work","Profile","Camp","Services","Device"]
+const APP_KEYS: Array[String]=["MAP","VEHICLE","BANK","MARKET","WORK","PROFILE","CAMP","SERVICE","STYLE","POWER","NETWORK","CAMERA"]
+const LABELS: Array[String]=["Maps","Vehicle","Bank","Garage","Work","Profile","Camp","Services","Device","Power","Network","Camera"]
 
 func setup(control: Control,owner: Node3D) -> void:
     ui=control
@@ -30,7 +30,7 @@ func map_rect() -> Rect2:
 func launcher(key: String) -> Rect2:
     var i:=APP_KEYS.find(key)
     if i<0: return Rect2()
-    return r(22+(i%3)*93,174+floori(i/3.0)*87,90,82)
+    return r(20+(i%4)*71,174+floori(i/4.0)*87,70,82)
 
 func button_rect(key: String) -> Rect2:
     if key in TABS: return r(18+TABS.find(key)*35.5,468,35,35)
@@ -44,6 +44,15 @@ func button_rect(key: String) -> Rect2:
         "SETTINGS": return r(20,385,280,42)
         "STYLE_WINE": return r(21,352,134,45)
         "STYLE_SLATE": return r(165,352,134,45)
+        "CHARGE": return r(20,230,280,44)
+        "SAT_CAR": return r(20,236,280,41)
+        "SAT_HOME": return r(20,285,280,41)
+        "NET_AUTO": return r(20,344,90,42)
+        "NET_CELL": return r(115,344,90,42)
+        "NET_SAT": return r(210,344,90,42)
+        "PHOTO_CAPTURE": return r(20,295,280,45)
+        "PHOTO_NEXT": return r(20,348,137,40)
+        "PHOTO_DELETE": return r(163,348,137,40)
     return app_button(key)
 
 func app_button(key: String) -> Rect2:
@@ -158,12 +167,16 @@ func chassis() -> void:
             box(r(23+i*15,51+i*9,267-i*18,110-i*6),base,42)
             box(r(23+i*15,294-i*9,267-i*18,110-i*6),base.darkened(.3),35)
     label("%02d:%02d"%[int(world.world_hour),int(world.world_hour*60)%60],24,32,13)
-    label("OFFLINE",239,32,10,MUTED,true,65)
+    var phone: Node3D=world.field_phone
+    var network_name: String=phone.network if is_instance_valid(phone) else "OFFLINE"
+    label(network_name,232,32,10,MUTED,true,60)
     # Single camera dot, intentionally different from copied hardware cutouts.
     ui.draw_circle(r(160,25,0,0).position,7,Color("#05070b"),true,-1,true)
     ui.draw_circle(r(158,23,0,0).position,2,Color("#536e96"),true,-1,true)
     box(r(277,21,21,10),Color("#192632"),3,MUTED,1)
-    box(r(280,24,13,4),MINT,1)
+    var battery: int=phone.level() if is_instance_valid(phone) else 100
+    if battery>0: box(r(280,24,maxf(1,13.0*battery/100.0),4),MINT if battery>15 else GOLD,1)
+    label(str(battery)+"%",272,32,8,MUTED,true,26)
     # Original navigation dock.
     box(r(15,463,290,43),Color("#182633"),13)
     for i in range(TABS.size()):
@@ -207,14 +220,18 @@ func home() -> void:
         var k:=APP_KEYS[i]
         var b:=launcher(k)
         var c:=b.get_center()-Vector2(0,10)
-        var colors: Array[Color]=[Color("#355c54"),Color("#48657e"),Color("#396b63"),Color("#795d4d"),Color("#4d537a"),Color("#64506f"),Color("#63714e"),Color("#4d687a"),Color("#6e4b62")]
-        box(Rect2(c-Vector2(29,29),Vector2(58,58)),colors[i],17,colors[i].lightened(.25),1)
+        var colors: Array[Color]=[Color("#355c54"),Color("#48657e"),Color("#396b63"),Color("#795d4d"),Color("#4d537a"),Color("#64506f"),Color("#63714e"),Color("#4d687a"),Color("#6e4b62"),Color("#48776e"),Color("#5a6690"),Color("#75576b")]
+        box(Rect2(c-Vector2(25,25),Vector2(50,50)),colors[i],15,colors[i].lightened(.25),1)
         if k=="CAMP":
             ui.path([[-16,11],[-16,-3],[0,-16],[16,-3],[16,11],[-16,11]],c,1,INK,true)
         elif k=="SERVICE": ui.ico("S",c,1.1,INK)
         elif k=="STYLE": ui.ico("P",c,1.1,INK)
+        elif k=="POWER": ui.ico("G",c,1.1,INK)
+        elif k=="NETWORK":
+            for j in range(4): box(Rect2(c+Vector2(-16+j*9,12-(j+1)*7),Vector2(6,(j+1)*7)),INK,2)
+        elif k=="CAMERA": ui.ico("C",c,1.1,INK)
         else: ui.phone_apps.app_icon(k,c)
-        ui.txt(LABELS[i],b.get_center()+Vector2(0,34),12,INK)
+        ui.txt(LABELS[i],b.get_center()+Vector2(0,31),11,INK)
 
 func bank() -> void:
     var e: RefCounted=world.economy
@@ -457,6 +474,59 @@ func devices() -> void:
     btn("STYLE_SLATE","SELECT RIDGE" if skin==0 else "ACTIVE",skin==1)
     label("Style changes the device, not your progress.",22,427,11,MUTED)
 
+func power() -> void:
+    var phone: Node3D=world.field_phone
+    var level: int=phone.level()
+    header("Power","Simulated device battery")
+    tile(r(20,104,280,108),level>15)
+    label("%d%%"%level,34,144,34,INK)
+    label("CHARGING" if phone.charging else "BATTERY",286,139,11,MINT,true,100)
+    box(r(34,164,252,27),Color("#283a48"),8,MUTED,1)
+    if level>0: box(r(38,168,244*level/100.0,19),MINT if level>15 else GOLD,5)
+    btn("CHARGE","UNPLUG" if phone.charging else "CONNECT CHARGER",phone.charging)
+    label("Power source",22,301,13,MUTED)
+    label(phone.charge_source() if phone.charge_source()!="" else "Unavailable",22,326,19,INK)
+    label("Car: ignition ON • USB",22,361,12,MUTED)
+    label("Home: enter family ger",22,383,12,MUTED)
+    if level==0: label("Battery empty — connect charger.",22,417,12,GOLD)
+    notice(phone.photo_message)
+
+func network_page() -> void:
+    var phone: Node3D=world.field_phone
+    var e: RefCounted=world.economy
+    header("Network","Simulated coverage • No real data")
+    tile(r(20,102,280,120),true)
+    label(phone.network,31,148,32,INK)
+    for i in range(4):
+        var height2: float=10+i*8
+        box(r(212+i*17,159-height2,11,height2),MINT if i<phone.bars else Color("#344553"),3)
+    label("Cellular signal: %d/4"%phone.bars,31,178,14,MUTED)
+    label("Satellite available" if phone.satellite_available() else "No satellite terminal in range",31,201,12,MINT if phone.satellite_available() else MUTED)
+    btn("SAT_CAR","CAR TERMINAL · INSTALLED" if e.satellite_car else "CAR TERMINAL · "+money(e.SAT_CAR_PRICE),e.satellite_car)
+    btn("SAT_HOME","HOME DISH · INSTALLED" if e.satellite_home else "HOME DISH · "+money(e.SAT_HOME_PRICE),e.satellite_home)
+    btn("NET_AUTO","AUTO",phone.satellite_mode=="auto")
+    btn("NET_CELL","CELLULAR",phone.satellite_mode=="cellular")
+    btn("NET_SAT","SATELLITE",phone.satellite_mode=="satellite")
+    label("Virtual in-game hardware only.",22,412,11,MUTED)
+    notice(e.notice)
+
+func camera_page() -> void:
+    var phone: Node3D=world.field_phone
+    header("Camera","Local game-world photos")
+    tile(r(20,103,280,181))
+    if phone.preview!=null:
+        ui.draw_texture_rect(phone.preview,r(25,108,270,152),false)
+        label("Photo %d of %d"%[phone.photo_index+1,phone.photos.size()],30,278,11,MUTED)
+    else:
+        ui.ico("C",r(160,174,0,0).position,2.5,INK)
+        label("No photos yet",160,213,16,INK,true)
+        label("Capture the current view.",160,236,12,MUTED,true)
+    btn("PHOTO_CAPTURE","CAPTURING..." if phone.photo_busy else "TAKE PHOTO",true)
+    btn("PHOTO_NEXT","NEXT PHOTO")
+    btn("PHOTO_DELETE","DELETE PHOTO")
+    label("Gallery %d / %d"%[phone.photos.size(),phone.MAX_PHOTOS],22,416,11,MUTED)
+    notice(phone.photo_message)
+
 func draw() -> void:
     chassis()
     match ui.phone_page:
@@ -472,3 +542,6 @@ func draw() -> void:
         "life": life()
         "service": service()
         "style": devices()
+        "power": power()
+        "network": network_page()
+        "camera": camera_page()

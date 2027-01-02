@@ -739,3 +739,35 @@ func update_pose(positions: Array[Vector3],roll: Array[float],steer: float,rpm: 
 func update_indicators(left: bool,right: bool) -> void:
     indicator_materials[0].emission_energy_multiplier=2.4 if left else 0.04
     indicator_materials[1].emission_energy_multiplier=2.4 if right else 0.04
+
+
+# Distinct cabin trim and body attachments on the original fleet; hinges remain real.
+func add_field_trim(kind: String) -> void:
+    var panel_metal:=mat(Color("#b2a691") if kind=="khangai" else (Color("#8e9da8") if kind=="steppe" else Color("#9e9c85")),0.45,.34)
+    var dash_col:=Color("#39352d") if kind=="khangai" else (Color("#232d3b") if kind=="steppe" else Color("#333f38"))
+    dash.albedo_color=dash_col
+    seat.albedo_color=Color("#947b62") if kind=="khangai" else (Color("#4b5b6e") if kind=="steppe" else Color("#645a48"))
+    textile.albedo_color=Color("#b1a18b") if kind=="khangai" else (Color("#60778b") if kind=="steppe" else Color("#79766a"))
+    var accent:=mat(Color("#75d8c2") if kind=="steppe" else Color("#e1b780"),.50,.12)
+    for x in [-.72,.42,.71]:
+        rounded(shell,"Field cabin vent trim",Vector3(x,1.385,-.249),Vector3(.196,.108,.009),panel_metal,.003)
+        for j in range(4):
+            box(shell,"Field vent louver",Vector3(x,1.36+j*.016,-.242),Vector3(.158,.008,.010),dark)
+    rounded(shell,"Field console status screen",Vector3(.31,1.48,-.265),Vector3(.25,.090,.024),dark,.009)
+    var badge:=label(shell,"FWD / ECO" if kind=="steppe" else ("4WD / TOUR" if kind=="khangai" else "TRAIL / 4WD"),Vector3(.31,1.48,-.25),16,.00135,accent.albedo_color)
+    badge.name="FieldCabinScreen"
+    for side in [-1.0,1.0]:
+        var hood: Node3D=panels["hood"]
+        var x: float=side*(.35 if kind=="steppe" else .44)
+        bind_panel(beam(shell,"Bonnet pressed crease",Vector3(x,1.325,-1.98),Vector3(x*.84,1.435,-.85),.034,.023,paint),hood)
+        for pair in [[panels["driver" if side<0 else "passenger"],-.12],[panels["rear_left" if side<0 else "rear_right"],.99]]:
+            var detail:=rounded(shell,"Field door satin trim",Vector3(side*.949,1.40,pair[1]),Vector3(.028,.032,.80 if pair[1]<0 else .64),panel_metal,.007)
+            bind_panel(detail,pair[0])
+        rounded(shell,"Field fog lamp surround",Vector3(side*.72,.785,-2.24),Vector3(.25,.10,.075),dark,.022)
+        rounded(shell,"Field fog optic",Vector3(side*.72,.785,-2.28),Vector3(.17,.065,.028),lens,.012)
+    # Fine roof edge strip and original rear reflectors.
+    if kind!="steppe":
+        for side in [-1.0,1.0]:
+            beam(shell,"Field roof gutter",Vector3(side*.85,2.10,-.41),Vector3(side*.85,2.10,1.69),.027,.031,seal)
+    for x in [-.62,.62]:
+        rounded(shell,"Rear bumper reflector",Vector3(x,.72,2.25),Vector3(.16,.058,.027),lens_red,.010)

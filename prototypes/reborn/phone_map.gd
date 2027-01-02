@@ -22,6 +22,8 @@ func build(world: Node3D) -> void:
             if fposmod(h,12.0)<1.6: col=col.darkened(0.16)
             if absf(wx-river_x)<world.RIVER_HALF_WIDTH: col=Color("#429ab9")
             if absf(world.road_distance(wx,z))<4.4: col=Color("#d8c69b")
+            if world.town_access(wx,z): col=Color("#c8b890")
+            if world.paved_strength(wx,z)>0.5: col=Color("#8b9caa")
             img.set_pixel(x,y,col)
     texture=ImageTexture.create_from_image(img)
 

@@ -825,6 +825,7 @@ func open_phone(page: String="home") -> void:
     release_all()
     if phone_map.texture==null: phone_map.build(world)
     phone_page=page
+    if is_instance_valid(world.field_phone) and world.economy.phone_charge<=0: phone_page="power"
     menu="phone"
     queue_redraw()
 
@@ -832,10 +833,30 @@ func phone_press(index: int,p: Vector2) -> void:
     if phone_button("CLOSE").has_point(p):
         close_menu()
         return
+    var field: Node3D=world.field_phone
+    if is_instance_valid(field) and world.economy.phone_charge<=0:
+        if phone_button("CHARGE").has_point(p): field.toggle_charge()
+        return
     for key in PHONE_TABS:
         if phone_button(key).has_point(p):
             phone_page=key.to_lower()
             return
+    if phone_page=="power":
+        if phone_button("CHARGE").has_point(p): field.toggle_charge()
+        return
+    if phone_page=="network":
+        if phone_button("SAT_CAR").has_point(p): field.buy_terminal(false)
+        elif phone_button("SAT_HOME").has_point(p): field.buy_terminal(true)
+        elif phone_button("NET_AUTO").has_point(p): field.satellite_mode="auto"
+        elif phone_button("NET_CELL").has_point(p): field.satellite_mode="cellular"
+        elif phone_button("NET_SAT").has_point(p): field.satellite_mode="satellite"
+        field.update_coverage()
+        return
+    if phone_page=="camera":
+        if phone_button("PHOTO_CAPTURE").has_point(p): field.capture_photo()
+        elif phone_button("PHOTO_NEXT").has_point(p): field.browse_photo()
+        elif phone_button("PHOTO_DELETE").has_point(p): field.delete_photo()
+        return
     if phone_page=="style":
         if phone_button("STYLE_WINE").has_point(p):
             phone_device.skin=0
@@ -845,6 +866,10 @@ func phone_press(index: int,p: Vector2) -> void:
             preference_save()
         return
     if phone_page=="home":
+        for app in ["POWER","NETWORK","CAMERA"]:
+            if phone_button("APP_"+app).has_point(p):
+                phone_page=app.to_lower()
+                return
         if phone_button("APP_STYLE").has_point(p):
             phone_page="style"
             return

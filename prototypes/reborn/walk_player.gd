@@ -15,6 +15,7 @@ var boots: Array[Node3D]=[]
 var visual_parts:=0
 var capsule: CapsuleShape3D
 var step_phase:=0.0
+var phone_pose:=0.0
 const HEIGHT:=1.75
 const RADIUS:=0.28
 
@@ -190,6 +191,7 @@ func set_active(enabled: bool) -> void:
 func motion() -> Vector2:
     if motion_override:
         return test_motion.limit_length(1.0)
+    if is_instance_valid(world.touch_ui) and world.touch_ui.menu=="phone": return Vector2.ZERO
     var keys:=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),
         float(Input.is_physical_key_pressed(KEY_W))-float(Input.is_physical_key_pressed(KEY_S)))
     return (keys+touch_motion).limit_length(1.0)
@@ -219,6 +221,9 @@ func _physics_process(dt: float) -> void:
         boots[i].rotation.x=-legs[i].rotation.x*0.45-knees[i].rotation.x*0.45
         arms[i].rotation.x=-legs[i].rotation.x*0.66
         elbows[i].rotation.x=-0.16-maxf(0.0,-sin(phase))*0.38*cmd.length()
+    if phone_pose>0.0:
+        arms[1].rotation.x=lerpf(arms[1].rotation.x,-.62,phone_pose)
+        elbows[1].rotation.x=lerpf(elbows[1].rotation.x,-1.22,phone_pose)
     avatar.position.y=lerpf(avatar.position.y,-0.028+absf(sin(step_phase))*0.042*cmd.length(),minf(1.0,dt*10.0))
     if global_position.y<-20.0:
         world.call_deferred("reset_immersion")

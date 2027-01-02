@@ -1,4 +1,4 @@
-name: REBORN 3.0 Pocket Smartphone Preview
+name: REBORN 3.1 Field Immersion Preview
 on:
   pull_request:
     paths:
@@ -76,27 +76,33 @@ jobs:
           /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_pocket_phone.gd 2>&1 | tee /tmp/reborn-pocket-tests.log
           grep -F "REBORN 3.0 Pocket phone checks: PASS" /tmp/reborn-pocket-tests.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-pocket-tests.log
-      - name: Render eight actual smartphone views
+      - name: Verify handset system, battery, satellite, settlement and suspension
+        run: |
+          set -o pipefail
+          /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_field_immersion.gd 2>&1 | tee /tmp/reborn-field-tests.log
+          grep -F "REBORN 3.1 Field immersion checks: PASS" /tmp/reborn-field-tests.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-field-tests.log
+      - name: Render eight actual field immersion views
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
           XDG_DATA_HOME: /tmp/reborn-hud-data
         run: |
           set -o pipefail
-          timeout 540 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script res://tests/capture_pocket.gd -- --capture 2>&1 | tee /tmp/reborn-hud-render.log
-          grep -F "REBORN 3.0 Pocket screenshots: PASS" /tmp/reborn-hud-render.log
+          timeout 540 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script res://tests/capture_field_immersion.gd -- --capture 2>&1 | tee /tmp/reborn-hud-render.log
+          grep -F "REBORN 3.1 Field screenshots: PASS" /tmp/reborn-hud-render.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-hud-render.log
       - name: Collect actual output
         if: always()
         run: |
           mkdir -p /tmp/reborn-hud-preview
-          for view in aura devices ridge maps bank fleet vehicle services; do
-            find /tmp/reborn-hud-data -name "reborn-30-$view.png" -exec cp {} /tmp/reborn-hud-preview/ \;
-            test -s "/tmp/reborn-hud-preview/reborn-30-$view.png"
+          for view in held device power network gallery cabin sum neighbors; do
+            find /tmp/reborn-hud-data -name "reborn-31-$view.png" -exec cp {} /tmp/reborn-hud-preview/ \;
+            test -s "/tmp/reborn-hud-preview/reborn-31-$view.png"
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: REBORN-3.0-pocket-preview
+          name: REBORN-3.1-field-preview
           path: |
             /tmp/reborn-hud-preview/
             /tmp/reborn-immersion-tests.log
@@ -109,4 +115,5 @@ jobs:
             /tmp/reborn-living-tests.log
             /tmp/reborn-auth-tests.log
             /tmp/reborn-pocket-tests.log
+            /tmp/reborn-field-tests.log
           if-no-files-found: error

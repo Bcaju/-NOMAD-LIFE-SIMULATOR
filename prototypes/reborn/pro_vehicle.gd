@@ -44,6 +44,11 @@ var wheel_grip: Array[float]=[0.0,0.0,0.0,0.0]
 var local_wheel: Array[Vector3]=[Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
 var grounded_wheels:=0
 var steer_angle:=0.0
+var improved_suspension:=false
+var antiroll_stiffness:=2200.0
+var antiroll_force: Array[float]=[0.0,0.0]
+var wheel_steer: Array[float]=[0.0,0.0,0.0,0.0]
+var bump_force: Array[float]=[0.0,0.0,0.0,0.0]
 var pending_reset:=false
 var reset_transform:=Transform3D.IDENTITY
 var last_impact:=false
@@ -132,6 +137,21 @@ func controls() -> Vector3:
         float(Input.is_physical_key_pressed(KEY_SPACE))
     )
 
+func ackermann_angle(angle: float,i: int) -> float:
+    if i>=2: return 0.0
+    if not improved_suspension or absf(angle)<.001: return angle
+    var wheelbase:=absf(mounts[2].z-mounts[0].z)
+    var half_track:=absf(mounts[0].x)
+    var turn_radius:=wheelbase/tan(absf(angle))
+    var inner: bool=(mounts[i].x<0.0)==(angle>0.0)
+    return signf(angle)*minf(.65,atan(wheelbase/maxf(.25,turn_radius+(-half_track if inner else half_track))))
+
+func bump_stop(compress: float) -> float:
+    if not improved_suspension: return 0.0
+    var travel:=suspension_rest-suspension_min
+    var bump:=maxf(0.0,compress-travel*.76)
+    return minf(3000.0,bump*bump*90000.0)
+
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
     if pending_reset:
         state.transform=reset_transform
@@ -164,6 +184,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
         wheel_load[i]=0.0
         compression[i]=0.0
         wheel_grip[i]=0.0
+        wheel_steer[i]=ackermann_angle(steer_angle,i)
+        bump_force[i]=0.0
         if not hit.is_empty() and up.dot(hit.normal)>0.20:
             grounded_wheels+=1
             var point: Vector3=hit.position
@@ -172,13 +194,14 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
             var compress:=suspension_rest-length
             var mount_offset:=mount-tr.origin
             var velocity_at_mount:=state.linear_velocity+state.angular_velocity.cross(mount_offset)
-            var load_force:=clampf(compress*spring_rate-velocity_at_mount.dot(up)*damping_rate,0.0,load_max)
+            bump_force[i]=bump_stop(compress)
+            var load_force:=clampf(compress*spring_rate+bump_force[i]-velocity_at_mount.dot(up)*damping_rate,0.0,load_max)
             compression[i]=compress
             wheel_load[i]=load_force
             state.apply_force(up*load_force,mount_offset)
             var wheel_forward:=f
             if i<2:
-                wheel_forward=wheel_forward.rotated(up,steer_angle)
+                wheel_forward=wheel_forward.rotated(up,wheel_steer[i])
             wheel_forward=(wheel_forward-normal*wheel_forward.dot(normal)).normalized()
             var wheel_right:=wheel_forward.cross(normal).normalized()
             var contact_offset:=point-tr.origin
@@ -206,6 +229,17 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
             wheel_roll[i]=fposmod(wheel_roll[i]-signed_speed/wheel_radius*dt,TAU)
         wheel_length[i]=length
         local_wheel[i]=mounts[i]-Vector3.UP*length
+    # Linked axle anti-roll: push up on the compressed side, down on the
+    # extended side. Limit by available contact load; do nothing with an airborne tire.
+    for axle in range(2):
+        antiroll_force[axle]=0.0
+        var left:=axle*2
+        var right:=left+1
+        if improved_suspension and wheel_load[left]>0.0 and wheel_load[right]>0.0:
+            var force:=clampf((compression[left]-compression[right])*antiroll_stiffness,-minf(850.0,wheel_load[left]*.35),minf(850.0,wheel_load[right]*.35))
+            antiroll_force[axle]=force
+            state.apply_force(up*force,tr.basis*mounts[left])
+            state.apply_force(-up*force,tr.basis*mounts[right])
     # Body aero/wading drag beyond individual tire forces.
     state.apply_central_force(-state.linear_velocity*(18.0+state.linear_velocity.length()*7.0+depth*depth*520.0))
 
@@ -213,5 +247,7 @@ func _physics_process(_dt: float) -> void:
     if model==null:
         return
     model.update_pose(local_wheel,wheel_roll,steer_angle,powertrain.rpm,speed_kph(),powertrain.gear_label(),lights_on,controls().z>0.5)
+    if improved_suspension:
+        for i in range(2): model.wheels[i].rotation.y=wheel_steer[i]
     if global_position.y < -30.0:
         world.call_deferred("respawn_vehicle")

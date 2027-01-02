@@ -5,6 +5,7 @@ uniform sampler2D rock_photo : source_color, filter_linear_mipmap, repeat_enable
 uniform sampler2D rock_detail : filter_linear_mipmap, repeat_enable;
 uniform bool has_photo=false;
 uniform bool has_detail=false;
+uniform float detail_range=40.0;
 uniform float weather_wetness=0.0;
 uniform float snow_cover=0.0;
 varying vec3 local_pos;
@@ -27,7 +28,7 @@ void fragment() {
     w/=max(w.x+w.y+w.z,0.001);
     vec3 base=vec3(0.43,0.40,0.35);
     float rough=0.91;
-    float near_fade=1.0-smoothstep(12.0,40.0,length(VERTEX));
+    float near_fade=detail_range>0.0?1.0-smoothstep(detail_range*0.30,detail_range,length(VERTEX)):0.0;
     vec3 a=vec3(0.5,0.5,0.8),b=a,c=a;
     if (has_photo) {
         vec3 p1=texture(rock_photo,local_pos.yz*0.68).rgb;

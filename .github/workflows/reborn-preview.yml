@@ -52,7 +52,7 @@ jobs:
           test -s /tmp/reborn-forest.png
           find /tmp/reborn-data -name reborn-water-close.png -exec cp {} /tmp/reborn-water-close.png \;
           test -s /tmp/reborn-water-close.png
-          for view in dawn sunset night overcast rain fog spring autumn winter snowfall road-close road-bend road-wet meadow-close tree-close tree-winter shrub-close morning-shadow afternoon-shadow noon-shadow quality-shadow gravel-dry gravel-wet bank-gravel rock-outcrop river-vista river-shallows river-bed river-reflection stream-stones river-rain river-sunset river-ice; do
+          for view in dawn sunset night overcast rain fog spring autumn winter snowfall road-close road-bend road-wet meadow-close tree-close tree-winter shrub-close morning-shadow afternoon-shadow noon-shadow quality-shadow gravel-dry gravel-wet bank-gravel rock-outcrop river-vista river-shallows river-bed river-reflection stream-stones river-rain river-sunset river-ice world-high world-low world-mountain world-forest world-winter world-bark world-scree world-grass; do
             find /tmp/reborn-data -name "reborn-$view.png" -exec cp {} "/tmp/reborn-$view.png" \;
             test -s "/tmp/reborn-$view.png"
           done
@@ -98,6 +98,14 @@ jobs:
             /tmp/reborn-river-rain.png
             /tmp/reborn-river-sunset.png
             /tmp/reborn-river-ice.png
+            /tmp/reborn-world-high.png
+            /tmp/reborn-world-low.png
+            /tmp/reborn-world-mountain.png
+            /tmp/reborn-world-forest.png
+            /tmp/reborn-world-winter.png
+            /tmp/reborn-world-bark.png
+            /tmp/reborn-world-scree.png
+            /tmp/reborn-world-grass.png
             /tmp/reborn-tests.log
             /tmp/reborn-render.log
           if-no-files-found: error

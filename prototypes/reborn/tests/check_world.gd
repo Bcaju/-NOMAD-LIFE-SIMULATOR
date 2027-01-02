@@ -14,6 +14,9 @@ func run() -> void:
     var world = WORLD.instantiate()
     root.add_child(world)
     await process_frame
+    var startup_profile: int=world.graphics_profile
+    check(startup_profile==(0 if "--low-graphics" in OS.get_cmdline_user_args() else (2 if "--high-graphics" in OS.get_cmdline_user_args() else 1)),"Graphics startup profile")
+    world.set_graphics_profile(1)
     check(world.terrain_mesh != null,"Missing terrain mesh")
     if world.terrain_mesh != null:
         var arrays = world.terrain_mesh.surface_get_arrays(0)
@@ -346,7 +349,7 @@ func run() -> void:
     check(world.snow_cover==0.0 and world.season_state.z==0.0 and world.wild_meadow.visible,"Summer restored")
     check(is_instance_valid(world.woodland),"Woodland missing")
     if is_instance_valid(world.woodland):
-        check(world.woodland.tree_origins.size()>=100 and world.woodland.tree_origins.size()<=260,"Tree budget")
+        check(world.woodland.tree_origins.size()>=300 and world.woodland.tree_origins.size()<=world.woodland.MAX_TREES,"Tree budget")
         check(is_instance_valid(world.woodland.foliage_atlas),"Foliage atlas")
         check(world.woodland.foliage_coverage>0.40 and world.woodland.foliage_coverage<0.70,"Dense but perforated summer foliage")
         check(world.woodland.bare_coverage<world.woodland.foliage_coverage*0.50,"Winter branches lose needles")
@@ -364,8 +367,11 @@ func run() -> void:
         check(world.woodland.foliage_near_instances==world.woodland.tree_origins.size(),"Near LOD keeps every tree")
         check(world.woodland.foliage_far_instances==world.woodland.tree_origins.size(),"Far LOD keeps every tree")
         check(world.woodland.foliage_near_triangles>world.woodland.foliage_far_triangles,"Far tree has fewer triangles")
-        check(world.woodland.foliage_near_triangles<=720,"Near tree geometry budget")
+        check(world.woodland.foliage_near_triangles<=820,"Near tree geometry budget")
         check(world.woodland.foliage_far_triangles<=130,"Far tree geometry budget")
+        check(world.woodland.outcrop_triangles==80,"Detailed outcrop mesh budget")
+        check(is_instance_valid(world.woodland.bark_atlas) and world.woodland.bark_atlas.get_width()==256 and world.woodland.bark_atlas.get_height()==512,"Shared bark texture")
+        check(world.woodland.tree_near_batches.size()==world.woodland.tree_far_batches.size(),"Matched tree LOD cells")
         check(world.woodland.shrub_origins.size()>=100 and world.woodland.shrub_origins.size()<=420,"Shrub budget")
         check(world.woodland.outcrop_origins.size()>=40 and world.woodland.outcrop_origins.size()<=110,"Outcrop budget")
         for p in world.woodland.tree_origins:
@@ -381,6 +387,65 @@ func run() -> void:
             check(absf(p.y-world.surface_height(p.x,p.z))<0.001,"Shrub grounding")
             check(absf(p.x-world.road_x(p.z))>=4.0,"Shrubs keep road clear")
             check(p.y>world.water_y(p.z)+0.34,"Shrubs above water")
+    # The analytic mountain pass cannot touch protected corridor or seam samples.
+    var min_relief:=0.0
+    var max_relief:=0.0
+    for z in range(-540,541,15):
+        check(absf(world.mountain_relief(world.road_x(float(z)),float(z)))<0.00001,"Mountain relief leaves road intact")
+        check(absf(world.mountain_relief(world.river_x(float(z)),float(z)))<0.00001,"Mountain relief leaves river intact")
+        check(absf(world.mountain_relief(-world.HALF_X,float(z)))<0.00001,"Mountain relief leaves boundary intact")
+        for x in range(-320,321,12):
+            var value: float=world.mountain_relief(float(x),float(z))
+            min_relief=minf(min_relief,value)
+            max_relief=maxf(max_relief,value)
+    check(min_relief < -4.0 and max_relief>4.0 and min_relief>=-35.0 and max_relief<=30.0,"Bounded varied mountain relief")
+    print("REBORN mountain detail: ",min_relief,"..",max_relief," m")
+    check(is_instance_valid(world.alpine_detail),"Alpine detail group")
+    if is_instance_valid(world.alpine_detail):
+        var scree=world.alpine_detail
+        check(scree.origins.size()>=600 and scree.origins.size()<=scree.MAX_STONES,"Scree stone budget")
+        check(scree.origins.size()==scree.radii.size() and scree.mesh_triangles==20,"Scree mesh and metadata")
+        var count:=0
+        for node in scree.batches:
+            count+=node.multimesh.instance_count
+            check(node.visibility_range_end==scree.DEFAULT_RANGE,"Balanced scree culling")
+            check(node.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"No scree shadow cost")
+            check(node.multimesh.custom_aabb.size.x>0.0,"Valid scree bounds")
+        check(count==scree.origins.size() and scree.batches.size()<=95,"Scree spatial batching")
+        for p in scree.origins:
+            check(absf(world.surface_height(p.x,p.z)-p.y)<0.001,"Scree grounds on rendered terrain")
+            check(absf(world.road_distance(p.x,p.z))>=16.0 and absf(p.x-world.river_x(p.z))>=20.0,"Scree avoids road and river")
+    var balanced_grass:=0
+    for node in world.grass_batches:
+        balanced_grass+=node.multimesh.visible_instance_count
+    check(balanced_grass==world.grass_count,"Balanced profile maintains all grass")
+    var old_terrain: ArrayMesh=world.terrain_mesh
+    for mode in [0,1,2,1]:
+        world.set_graphics_profile(mode)
+        var preset: Array=world.GRAPHICS_PRESETS[mode]
+        var visible_total:=0
+        for i in range(world.grass_batches.size()):
+            var near: MultiMeshInstance3D=world.grass_batches[i]
+            var far: MultiMeshInstance3D=world.grass_far_batches[i]
+            check(near.visibility_range_end==float(preset[0]) and far.visibility_range_begin==float(preset[0]) and far.visibility_range_end==float(preset[1]),"Matched grass profile ranges")
+            check(near.multimesh.visible_instance_count==far.multimesh.visible_instance_count,"Matched grass density")
+            visible_total+=near.multimesh.visible_instance_count
+        for i in range(world.woodland.tree_near_batches.size()):
+            check(world.woodland.tree_near_batches[i].visibility_range_end==float(preset[2]) and world.woodland.tree_far_batches[i].visibility_range_begin==float(preset[2]) and world.woodland.tree_far_batches[i].visibility_range_end==float(preset[3]),"Matched tree profile ranges")
+        for node in world.terrain_detail.batches:
+            check(node.visibility_range_end==float(preset[4]),"Gravel profile range")
+        for node in world.river_detail.batches:
+            check(node.visibility_range_end==float(preset[5]),"Stream profile range")
+        for node in world.alpine_detail.batches:
+            check(node.visibility_range_end==float(preset[6]),"Scree profile range")
+        check(float(world.terrain_material.get_shader_parameter("detail_range"))==float(preset[8]),"Profile terrain material range")
+        check(bool(world.river_material.get_shader_parameter("fine_water"))==(mode>0),"Profile water detail")
+        check(world.terrain_mesh==old_terrain and world.grass_count==balanced_grass,"Profile does not rebuild the world")
+        if mode==0:
+            check(visible_total<balanced_grass*0.61 and visible_total>balanced_grass*0.57,"Low density reduction")
+        else:
+            check(visible_total==balanced_grass,"Full density profile")
+        print("REBORN profile ",world.GRAPHICS_NAMES[mode],": ",visible_total," visible-instance budget")
     check(world.backdrop_triangles==4*(world.NX+world.NZ)*16,"Backdrop geometry budget")
     check(world.has_node("MountainBackdrop"),"Backdrop not built")
     if world.has_node("MountainBackdrop"):
@@ -727,6 +792,97 @@ func run() -> void:
             world.set_season(1,true)
             world.set_weather(0,true)
             world.set_world_hour(12.75)
+            # Dedicated World Overhaul viewpoints; use exact same camera for High/Low.
+            world.set_season(1,true)
+            world.set_weather(0,true)
+            world.set_world_hour(12.75)
+            var ovx:=102.0
+            var ovz:=105.0
+            world.height_offset=8.0
+            world.yaw=1.07
+            world.pitch=-0.12
+            world.camera.position=Vector3(ovx,world.surface_height(ovx,ovz)+world.height_offset,ovz)
+            for profile_view in [[2,"world-high"],[0,"world-low"]]:
+                world.set_graphics_profile(int(profile_view[0]))
+                for frame in range(7):
+                    await process_frame
+                await RenderingServer.frame_post_draw
+                check(root.get_texture().get_image().save_png("user://reborn-"+str(profile_view[1])+".png")==OK,"Matched quality comparison")
+            world.set_graphics_profile(2)
+            for view in [
+                [-117.0,27.0,4.1,1.48,0.09,"world-mountain"],
+                [-103.0,43.0,1.85,0.88,0.035,"world-forest"],
+                [104.0,105.0,8.0,1.07,-0.12,"world-winter"]
+            ]:
+                var px:=float(view[0])
+                var pz:=float(view[1])
+                world.set_season(3 if str(view[5])=="world-winter" else 1,true)
+                world.height_offset=float(view[2])
+                world.yaw=float(view[3])
+                world.pitch=float(view[4])
+                world.camera.position=Vector3(px,world.surface_height(px,pz)+world.height_offset,pz)
+                for frame in range(7):
+                    await process_frame
+                await RenderingServer.frame_post_draw
+                check(root.get_texture().get_image().save_png("user://reborn-"+str(view[5])+".png")==OK,"World overview")
+            world.set_season(1,true)
+            var bark_target: Vector3=world.woodland.tree_origins[0]
+            var bark_distance:=INF
+            for p in world.woodland.tree_origins:
+                var d:=Vector2(p.x+105.0,p.z-40.0).length_squared()
+                if d<bark_distance:
+                    bark_distance=d
+                    bark_target=p
+            var bx:=bark_target.x+2.1
+            var bz:=bark_target.z+3.0
+            world.height_offset=1.65
+            var by: float=world.surface_height(bx,bz)+world.height_offset
+            world.yaw=atan2(bx-bark_target.x,bz-bark_target.z)
+            world.pitch=clampf(atan2(bark_target.y+2.0-by,Vector2(bx-bark_target.x,bz-bark_target.z).length()),-0.38,0.45)
+            world.camera.position=Vector3(bx,by,bz)
+            for frame in range(7):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            check(root.get_texture().get_image().save_png("user://reborn-world-bark.png")==OK,"Bark detail")
+            var scree_target: Vector3=world.alpine_detail.origins[0]
+            var scree_score:=INF
+            for i in range(world.alpine_detail.origins.size()):
+                var p: Vector3=world.alpine_detail.origins[i]
+                var d:=Vector2(p.x+116.0,p.z-13.0).length_squared()/maxf(world.alpine_detail.radii[i],0.08)
+                if d<scree_score:
+                    scree_score=d
+                    scree_target=p
+            var cx20:=scree_target.x+1.6
+            var cz20:=scree_target.z+2.2
+            world.height_offset=1.05
+            var cy20: float=world.surface_height(cx20,cz20)+world.height_offset
+            world.yaw=atan2(cx20-scree_target.x,cz20-scree_target.z)
+            world.pitch=clampf(atan2(scree_target.y+0.10-cy20,Vector2(cx20-scree_target.x,cz20-scree_target.z).length()),-0.75,-0.15)
+            world.camera.position=Vector3(cx20,cy20,cz20)
+            for frame in range(7):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            check(root.get_texture().get_image().save_png("user://reborn-world-scree.png")==OK,"Alpine scree detail")
+            var grass_target:=Vector3.ZERO
+            var grass_score:=INF
+            for p in world.grass_origins:
+                if absf(p.x)>85.0 and absf(p.x)<150.0:
+                    var d:=Vector2(p.x+107.0,p.z-25.0).length_squared()
+                    if d<grass_score:
+                        grass_score=d
+                        grass_target=p
+            var gx20:=grass_target.x+0.35
+            var gz20:=grass_target.z+1.35
+            world.height_offset=0.62
+            var gy20: float=world.surface_height(gx20,gz20)+world.height_offset
+            world.yaw=atan2(gx20-grass_target.x,gz20-grass_target.z)
+            world.pitch=clampf(atan2(grass_target.y+0.16-gy20,Vector2(gx20-grass_target.x,gz20-grass_target.z).length()),-0.65,-0.10)
+            world.camera.position=Vector3(gx20,gy20,gz20)
+            for frame in range(7):
+                await process_frame
+            await RenderingServer.frame_post_draw
+            check(root.get_texture().get_image().save_png("user://reborn-world-grass.png")==OK,"Foothill grass detail")
+            world.set_graphics_profile(1)
             # Wall time includes render, readback, and scheduling; not device gameplay FPS.
             var start_us := Time.get_ticks_usec()
             for frame in range(16):

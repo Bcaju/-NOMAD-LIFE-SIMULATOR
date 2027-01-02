@@ -8,11 +8,11 @@ static func triangle(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,tint: Color
     s.set_color(tint.darkened(0.025))
     s.add_vertex(c)
 
-static func make(seed_value: int,small: bool=false) -> ArrayMesh:
+static func make(seed_value: int,small: bool=false,high_detail: bool=false) -> ArrayMesh:
     var rng := RandomNumberGenerator.new()
     rng.seed=seed_value
-    var sides := 5 if small else 8
-    var rows := 2 if small else 3
+    var sides := 5 if small else (10 if high_detail else 8)
+    var rows := 2 if small else (4 if high_detail else 3)
     var rings: Array[PackedVector3Array]=[]
     var angles := PackedFloat32Array()
     var widths := PackedFloat32Array()
@@ -23,6 +23,9 @@ static func make(seed_value: int,small: bool=false) -> ArrayMesh:
         var points := PackedVector3Array()
         var y := -0.40 if row==0 else (0.05 if row==1 else 0.48)
         var radius := 0.68 if row==0 else (1.0 if row==1 else 0.62)
+        if high_detail and not small:
+            y=[-0.44,-0.08,0.30,0.56][row]
+            radius=[0.70,1.0,0.86,0.54][row]
         for i in range(sides):
             var a := angles[i]+0.10*float(row)
             var r := radius*widths[i]*rng.randf_range(0.87,1.09)

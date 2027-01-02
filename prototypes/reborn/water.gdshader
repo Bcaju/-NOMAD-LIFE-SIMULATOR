@@ -5,6 +5,7 @@ uniform sampler2D bed_detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D stream_features : filter_linear_mipmap, repeat_disable;
 uniform bool has_gravel=false;
 uniform bool has_bed_detail=false;
+uniform bool fine_water=true;
 #include "res://cloud_lighting.gdshaderinc"
 uniform float daylight=1.0;
 uniform float sun_strength=1.0;
@@ -56,7 +57,7 @@ void fragment() {
     vec2 micro=vec2(0.0);
     // A cached shore/bed field provides finer-scale wave modulation and material detail.
     vec2 gravel_uv=river_pos.xz*0.83+vec2(sin(a),sin(b))*0.025*damp;
-    if (has_bed_detail) { micro=texture(bed_detail,gravel_uv*0.62+vec2(0.0,TIME*0.042)).rg*2.0-1.0; }
+    if (has_bed_detail && fine_water) { micro=texture(bed_detail,gravel_uv*0.62+vec2(0.0,TIME*0.042)).rg*2.0-1.0; }
     float wave_gain=(0.55+wind_strength*0.95)*mix(0.33,1.0,damp)*mix(0.78,1.0,speed);
     float gx=(cos(a)*0.048+cos(b)*0.025+cos(c)*0.023+cos(d)*0.012+micro.x*0.029)*wave_gain;
     float gz=(cos(a)*0.018-cos(b)*0.036+cos(c)*0.010-cos(d)*0.015+micro.y*0.029)*wave_gain-gx*tangent;
@@ -93,7 +94,7 @@ void fragment() {
     float cb=abs(sin(across*2.1-z*3.4+sin(across*1.55+TIME*0.38)-TIME*0.55));
     float caustic=pow(max(1.0-min(ca,cb),0.0),10.0)*smoothstep(0.05,0.18,depth_m)*(1.0-smoothstep(0.40,1.15,depth_m));
     float cloud=cloud_shadow(river_pos);
-    bed*=1.0+caustic*0.52*sun_strength*(1.0-cloud)*(1.0-rain_amount)*(1.0-freeze);
+    bed*=1.0+caustic*(fine_water?0.52:0.0)*sun_strength*(1.0-cloud)*(1.0-rain_amount)*(1.0-freeze);
     vec3 deep=mix(vec3(0.035,0.22,0.20),vec3(0.16,0.22,0.16),rain_amount*0.67);
     vec3 transmitted=bed*transmission+deep*(1.0-transmission);
     vec3 sky=reflected_sky(reflected,river_pos);

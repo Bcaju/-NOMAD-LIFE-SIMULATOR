@@ -1,6 +1,6 @@
 extends Node3D
 # Fictional, seeded woodland. Shared low-poly meshes, no downloaded tree models.
-const MAX_TREES := 260
+const MAX_TREES := 360
 const MAX_SHRUBS := 420
 const MAX_OUTCROPS := 110
 var tree_origins := PackedVector3Array()
@@ -10,6 +10,10 @@ var shadow_rocks: Array[Transform3D] = []
 var shrub_origins := PackedVector3Array()
 var outcrop_origins := PackedVector3Array()
 var foliage_atlas: ImageTexture
+var bark_atlas: ImageTexture
+var tree_near_batches: Array[MultiMeshInstance3D]=[]
+var tree_far_batches: Array[MultiMeshInstance3D]=[]
+var outcrop_triangles:=0
 var bare_atlas: ImageTexture
 var shrub_atlas: ImageTexture
 var shrub_bare_atlas: ImageTexture
@@ -30,7 +34,10 @@ const TREE_CELL := 64.0
 
 func triangle(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,tint: Color) -> void:
     # Godot front faces have clockwise winding. Materials are double-sided.
+    var base_angle:=atan2(a.z,a.x)
     for p in [a,b,c]:
+        var angle:=base_angle+wrapf(atan2(p.z,p.x)-base_angle,-PI,PI)
+        s.set_uv(Vector2(angle/TAU*2.0,p.y*0.50))
         s.set_color(tint)
         s.add_vertex(p)
 
@@ -96,7 +103,7 @@ func make_foliage_atlas(bare: bool=false,broadleaf: bool=false) -> ImageTexture:
     for i in range(25):
         var t := 0.055+0.915*float(i)/24.0
         var center := root.lerp(tip,t)+Vector2(0,sin(t*8.0)*5.0)
-        var spread := 15.0+88.0*pow(1.0-t,0.68)
+        var spread := (15.0+88.0*pow(1.0-t,0.68))*(1.0 if broadleaf else 0.80+0.20*sin(t*12.5))
         for side in [-1.0,1.0]:
             var end := center+Vector2(rng.randf_range(22.0,57.0),side*spread*rng.randf_range(0.76,1.08))
             ink_line(img,center,end,Color(0.39,0.30,0.19),0 if bare else 1)
@@ -108,12 +115,12 @@ func make_foliage_atlas(bare: bool=false,broadleaf: bool=false) -> ImageTexture:
                     continue
                 for n in range(5 if broadleaf else 8):
                     var leaf_center := q.lerp(fork,rng.randf_range(0.12,1.20))+Vector2(rng.randf_range(-5.0,7.0),rng.randf_range(-6.0,6.0))
-                    var angle := rng.randf_range(-1.55,1.55)
+                    var angle := rng.randf_range(-1.40,1.40)
                     var leaf_axis := Vector2(cos(angle),sin(angle))*rng.randf_range(6.0,12.0)
-                    var dark := Color(0.21,0.35,0.13) if broadleaf else Color(0.22,0.35,0.14)
-                    var light := Color(0.54,0.66,0.30) if broadleaf else Color(0.48,0.59,0.27)
+                    var dark := Color(0.21,0.35,0.13) if broadleaf else Color(0.13,0.26,0.10)
+                    var light := Color(0.54,0.66,0.30) if broadleaf else Color(0.43,0.57,0.25)
                     var tint := dark.lerp(light,rng.randf_range(0.12,0.95))
-                    ink_leaf(img,leaf_center,leaf_axis,tint,rng.randf_range(3.5,5.8) if broadleaf else rng.randf_range(1.9,3.1))
+                    ink_leaf(img,leaf_center,leaf_axis,tint,rng.randf_range(3.5,5.8) if broadleaf else rng.randf_range(1.5,2.8))
     var coverage := alpha_coverage(img)
     if broadleaf and not bare:
         shrub_coverage=coverage
@@ -161,6 +168,26 @@ func branch_tube(s: SurfaceTool,root: Vector3,tip: Vector3,width: float,tint: Co
         triangle(s,p,q,r,tone)
         triangle(s,q,t,r,tone)
 
+func make_bark() -> ImageTexture:
+    var image:=Image.create(256,512,false,Image.FORMAT_RGB8)
+    var noise:=FastNoiseLite.new()
+    noise.seed=20341
+    noise.frequency=0.012
+    noise.fractal_octaves=3
+    for y in range(512):
+        for x in range(256):
+            var u:=float(x)/256.0
+            var v:=float(y)/512.0
+            # Periodic vertical furrows with slowly changing curvature.
+            var phase:=u*TAU*17.0+sin(v*TAU*2.0+u*TAU*3.0)*0.62+sin(v*TAU*5.0+u*TAU*6.0)*0.23
+            var groove:=pow(maxf(0.0,cos(phase)),12.0)
+            var ridges:=0.5+0.5*sin(phase+0.8)
+            var mottling:=noise.get_noise_2d(cos(u*TAU)*62.0+sin(v*TAU)*9.0,sin(u*TAU)*62.0+cos(v*TAU)*9.0)
+            var tone:=clampf(0.76+ridges*0.19+mottling*0.15-groove*0.48,0.25,1.0)
+            image.set_pixel(x,y,Color(tone,tone*0.97,tone*0.92))
+    image.generate_mipmaps()
+    return ImageTexture.create_from_image(image)
+
 func tree_mesh(seed_value: int, far: bool=false) -> ArrayMesh:
     var rng := RandomNumberGenerator.new()
     rng.seed = seed_value
@@ -182,35 +209,36 @@ func tree_mesh(seed_value: int, far: bool=false) -> ArrayMesh:
             branch_tube(trunk,Vector3(0,0.27,0),d*0.43-Vector3.UP*0.04,0.10,bark_color)
     var leaves := SurfaceTool.new()
     leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
-    var layers := 7 if far else 10
+    var layers := 7 if far else 12
     for layer in range(layers):
         var fraction := float(layer)/float(layers-1)
-        var y := lerpf(1.4,7.30,fraction)
-        var radius := lerpf(2.15,0.36,pow(fraction,0.82))
-        var count := 4 if far else (7 if layer<6 else 6)
+        var y := lerpf(1.12,7.34,fraction)
+        var radius := lerpf(2.25,0.20,pow(fraction,0.76))*(0.89+0.15*sin(layer*2.7+seed_value))
+        var count := 4 if far else (7 if layer<7 else 5)
         for k in range(count):
-            var angle := TAU*float(k)/count+layer*1.37+rng.randf_range(-0.33,0.33)
+            var angle := TAU*float(k)/count+layer*1.37+rng.randf_range(-0.49,0.49)
             var direction := Vector3(cos(angle),0,sin(angle))
             var side := Vector3(-direction.z,0,direction.x)
             var length := radius*rng.randf_range(0.73,1.19)
             var root := Vector3(lean.x*fraction,y+rng.randf_range(-0.18,0.18),lean.z*fraction)+direction*0.07
-            var tip := root+direction*length+Vector3.UP*rng.randf_range(-0.22,0.32)
-            var width := length*0.88+0.16
-            var shade := rng.randf_range(0.77,1.07)*lerpf(0.88,1.08,fraction)
+            var tip := root+direction*length+Vector3.UP*(rng.randf_range(-0.43,0.30)+0.24*fraction)
+            var width := length*0.64+0.13
+            var shade := rng.randf_range(0.68,1.07)*lerpf(0.80,1.10,fraction)
             var tint := Color(shade,shade,shade*0.96)
-            spray_card(leaves,root,tip,(side+Vector3.UP*0.30).normalized(),width,tint)
-            spray_card(leaves,root,tip,(Vector3.UP+side*0.25).normalized(),width*0.82,tint)
+            spray_card(leaves,root,tip,(side+Vector3.UP*0.24).normalized(),width,tint)
+            spray_card(leaves,root,tip,(Vector3.UP+side*0.38).normalized(),width*0.82,tint)
             if not far:
                 var fork := root.lerp(tip,0.30)
-                var fork_tip := root.lerp(tip,0.83)+side*length*0.41+Vector3.UP*0.17
+                var fork_tip := root.lerp(tip,0.84)+side*length*0.48+Vector3.UP*(0.12+0.08*fraction)
                 spray_card(leaves,fork,fork_tip,(side-Vector3.UP*0.35).normalized(),width*0.74,tint.lightened(0.10))
                 var fork2 := root.lerp(tip,0.38)
-                var fork2_tip := root.lerp(tip,0.92)-side*length*0.31+Vector3.UP*0.21
+                var fork2_tip := root.lerp(tip,0.90)-side*length*0.43+Vector3.UP*(0.16+0.11*fraction)
                 spray_card(leaves,fork2,fork2_tip,Vector3.UP,width*0.64,tint)
                 if k==0 and layer<6:
                     branch_tube(trunk,root,tip,0.067*(1.0-fraction*0.6),bark_color)
     trunk.generate_normals()
     var bark := StandardMaterial3D.new()
+    bark.albedo_texture=bark_atlas
     bark.vertex_color_use_as_albedo = true
     bark.cull_mode = BaseMaterial3D.CULL_DISABLED
     bark.roughness = 0.94
@@ -254,8 +282,8 @@ func mesh_triangles(mesh: ArrayMesh) -> int:
 func place_tree_lod(label: String,transforms: Array[Transform3D]) -> void:
     # Share cells between model variants instead of submitting two batches per variant.
     # Each cell selects a deterministic silhouette, while individual scale and yaw vary.
-    var near_meshes: Array[ArrayMesh] = [tree_mesh(23,false),tree_mesh(71,false)]
-    var far_meshes: Array[ArrayMesh] = [tree_mesh(23,true),tree_mesh(71,true)]
+    var near_meshes: Array[ArrayMesh] = [tree_mesh(23,false),tree_mesh(71,false),tree_mesh(137,false)]
+    var far_meshes: Array[ArrayMesh] = [tree_mesh(23,true),tree_mesh(71,true),tree_mesh(137,true)]
     for model in near_meshes:
         foliage_near_triangles = maxi(foliage_near_triangles,mesh_triangles(model))
     for model in far_meshes:
@@ -268,7 +296,7 @@ func place_tree_lod(label: String,transforms: Array[Transform3D]) -> void:
         cells[key].append(tr)
     for key in cells:
         var center := Vector3((float(key.x)+0.5)*TREE_CELL,0,(float(key.y)+0.5)*TREE_CELL)
-        var variant := posmod(key.x+key.y,2)
+        var variant := posmod(key.x+key.y,3)
         # Identical AABB for near/far prevents different visibility-range centres.
         var shared_bounds := AABB()
         var first := true
@@ -297,12 +325,21 @@ func place_tree_lod(label: String,transforms: Array[Transform3D]) -> void:
             if lod==0:
                 node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
                 node.visibility_range_end = 110.0
+                tree_near_batches.append(node)
                 foliage_near_instances += batch.size()
             else:
                 node.visibility_range_begin = 110.0
+                node.visibility_range_end=760.0
+                tree_far_batches.append(node)
                 foliage_far_instances += batch.size()
             add_child(node)
             foliage_batches += 1
+
+func set_lod_ranges(near_range: float,far_range: float) -> void:
+    for i in range(tree_near_batches.size()):
+        tree_near_batches[i].visibility_range_end=near_range
+        tree_far_batches[i].visibility_range_begin=near_range
+        tree_far_batches[i].visibility_range_end=far_range
 
 func shrub_mesh() -> ArrayMesh:
     var s := SurfaceTool.new()
@@ -357,7 +394,7 @@ func populate(world: Node3D) -> void:
     var bushes: Array[Transform3D] = []
     var stones: Array[Transform3D] = []
     # Distinct patches on lower slopes, leaving the open valley and road uncluttered.
-    var centers := [Vector2(-126,-113),Vector2(-154,-235),Vector2(138,-176),Vector2(178,-295),Vector2(-108,37),Vector2(-94,-22)]
+    var centers := [Vector2(-126,-113),Vector2(-154,-235),Vector2(138,-176),Vector2(178,-295),Vector2(-108,37),Vector2(-94,-22),Vector2(-176,102),Vector2(150,46),Vector2(-208,-320)]
     for attempt in range(1700):
         if tree_origins.size()>=MAX_TREES:
             break
@@ -376,7 +413,9 @@ func populate(world: Node3D) -> void:
                 break
         if crowded:
             continue
-        var scale := rng.randf_range(0.64,1.40)
+        if world.surface_normal(x,z).y<0.62:
+            continue
+        var scale := rng.randf_range(0.53,1.48)
         var width := scale*rng.randf_range(0.80,1.24)
         var basis := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale,width))
         var tr := Transform3D(basis,p-Vector3.UP*0.10)
@@ -402,7 +441,8 @@ func populate(world: Node3D) -> void:
         shrub_origins.append(p)
         shadow_shrubs.append(bushes[-1])
     var stone_factory = preload("res://stone_mesh.gd")
-    var rock: ArrayMesh = stone_factory.make(782)
+    var rock: ArrayMesh = stone_factory.make(782,false,true)
+    outcrop_triangles=mesh_triangles(rock)
     rock.surface_set_material(0,world.stone_material)
     for attempt in range(350):
         if outcrop_origins.size()>=MAX_OUTCROPS:
@@ -424,6 +464,7 @@ func populate(world: Node3D) -> void:
         stones.append(Transform3D(b,p-Vector3.UP*scale*0.16))
         outcrop_origins.append(p)
         shadow_rocks.append(stones[-1])
+    bark_atlas=make_bark()
     foliage_atlas = make_foliage_atlas()
     bare_atlas = make_foliage_atlas(true)
     shrub_atlas = make_foliage_atlas(false,true)
@@ -432,7 +473,7 @@ func populate(world: Node3D) -> void:
     place_tree_lod("Larch",trees_a)
     print("REBORN tree LOD: ",foliage_batches," batches, near=",foliage_near_instances,", far=",foliage_far_instances)
     place_batch("RiverShrubs",shrub_mesh(),bushes)
-    var alternate: ArrayMesh=stone_factory.make(783)
+    var alternate: ArrayMesh=stone_factory.make(783,false,true)
     alternate.surface_set_material(0,world.stone_material)
     var a: Array[Transform3D]=[]
     var b: Array[Transform3D]=[]

@@ -11,6 +11,7 @@ uniform sampler2D grass_detail : filter_linear_mipmap_anisotropic, repeat_enable
 uniform sampler2D road_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_surface_detail=false;
+uniform float detail_range=58.0;
 uniform bool has_photos = false;
 uniform bool paint_tracks = true;
 uniform sampler2D contact_shadow : filter_linear_mipmap, repeat_disable;
@@ -73,7 +74,8 @@ void fragment() {
         vec3 stone=texture(rock_photo,ground.yz*0.21).rgb*axis.x
                   +texture(rock_photo,ground.xz*0.38).rgb*axis.y
                   +texture(rock_photo,ground.xy*0.21).rgb*axis.z;
-        float strata=0.84+0.16*sin(ground.y*0.43+ground.x*0.06+ground.z*0.08+middle.r*2.0);
+        float layers=sin(ground.y*0.24+ground.x*0.067+ground.z*0.075+middle.r*3.2);
+        float strata=0.78+0.27*smoothstep(-0.65,0.7,layers)+0.11*sin(ground.y*0.51+ground.z*0.033);
         rock=mix(rock,stone*(0.83+0.35*broad)*strata,0.85);
     }
     // Slope and elevation vary the vegetation rather than repeating one grass tone.
@@ -84,7 +86,9 @@ void fragment() {
     meadow=mix(meadow,meadow*vec3(1.18,0.95,0.76),dry_patch*0.42);
     float veins=smoothstep(0.53,0.70,coarse.r*0.60+middle.b*0.40);
     float talus=smoothstep(12.0,50.0,ground.y)*smoothstep(0.08,0.32,1.0-normalize(up_normal).y)*veins;
-    float exposed=clamp(slope*0.94+altitude*smoothstep(0.52,0.82,broad)*0.33+talus*0.42,0.0,1.0);
+    float cliff=smoothstep(0.085,0.40,1.0-normalize(up_normal).y+(middle.r-0.5)*0.11)*smoothstep(16.0,75.0,ground.y);
+    float ridge_rock=smoothstep(92.0,238.0,ground.y)*smoothstep(0.34,0.65,coarse.r*0.58+middle.b*0.42);
+    float exposed=clamp(max(slope*0.94,cliff*0.93)+altitude*smoothstep(0.45,0.78,broad)*0.39+talus*0.48+ridge_rock*0.55,0.0,1.0);
     // Weathered dry patches break up the broad, uniformly green meadow.
     float bare_patch=smoothstep(0.55,0.79,coarse.b*0.62+middle.r*0.38);
     meadow=mix(meadow,soil*vec3(0.80,0.75,0.61),bare_patch*0.40*(1.0-exposed));
@@ -124,12 +128,13 @@ void fragment() {
         vec2 shadow_uv=(ground.xz+vec2(340.0,560.0))/vec2(680.0,1120.0);
         shade=texture(contact_shadow,shadow_uv).r;
     }
-    float detail_fade=paint_tracks?1.0-smoothstep(12.0,58.0,length(VERTEX)):0.0;
+    float detail_fade=(paint_tracks && detail_range>0.0)?1.0-smoothstep(detail_range*0.21,detail_range,length(VERTEX)):0.0;
     float surface_rough=0.94;
     float rain_soak=weather_wetness*mix(0.50,1.0,paint_tracks?verge:0.0);
     float snow_hold=clamp(normalize(up_normal).y,0.0,1.0);
     float snow_distribution=clamp(0.58+coarse.r*0.48+middle.r*0.14,0.0,1.0);
-    float snow_mask=snow_cover*snow_hold*snow_distribution;
+    float mountain_snow=smoothstep(255.0,435.0,ground.y)*smoothstep(0.56,0.88,normalize(up_normal).y)*(0.26+0.74*snow_cover)*snow_distribution;
+    float snow_mask=max(snow_cover*snow_hold*snow_distribution,mountain_snow);
     if (paint_tracks) {
         snow_mask*=1.0-track*verge*0.70;
     }

@@ -15,6 +15,7 @@ const GRASS_SHADER = preload("res://grass.gdshader")
 const STONE_SHADER = preload("res://stone.gdshader")
 const SolarShadows = preload("res://solar_shadows.gd")
 const StoneMesh = preload("res://stone_mesh.gd")
+const AlpineDetail = preload("res://alpine_detail.gd")
 const RiverDetail = preload("res://river_detail.gd")
 const TerrainDetail = preload("res://terrain_detail.gd")
 const Woodland = preload("res://woodland.gd")
@@ -36,10 +37,17 @@ var diffuse_textures: Dictionary = {}
 var material_detail_ready := false
 var material_detail_sources: Dictionary = {}
 var terrain_detail: Node3D
+var alpine_detail: Node3D
 var stone_material: ShaderMaterial
 var detail_noise := FastNoiseLite.new()
 var photo_ready := false
 var horizon_noise := FastNoiseLite.new()
+var mountain_noise := FastNoiseLite.new()
+var mountain_fine := FastNoiseLite.new()
+const GRAPHICS_NAMES := ["Low","Balanced","High"]
+var graphics_profile := 1
+# Near grass, far grass, near tree, far tree, pebble, stream, scree, density, normal range.
+const GRAPHICS_PRESETS := [[24.0,62.0,60.0,380.0,36.0,48.0,58.0,0.58,0.0],[38.0,100.0,110.0,760.0,56.0,78.0,92.0,1.0,58.0],[54.0,140.0,160.0,1100.0,80.0,108.0,128.0,1.0,82.0]]
 var terrain_material: ShaderMaterial
 var backdrop_triangles := 0
 var terrain_heights := PackedFloat32Array()
@@ -48,7 +56,7 @@ var grass_max_height := 0.0
 var grass_origins := PackedVector3Array()
 var grass_batches: Array[MultiMeshInstance3D] = []
 var grass_batch_origins: Array[PackedVector3Array] = []
-const MAX_GRASS := 30000
+const MAX_GRASS := 36000
 const GRASS_CELL := 28.0
 const GRASS_NEAR_END := 38.0
 const GRASS_FAR_END := 100.0
@@ -124,6 +132,12 @@ func _ready() -> void:
     horizon_noise.seed = 6128
     horizon_noise.frequency = 0.0019
     horizon_noise.fractal_octaves = 5
+    mountain_noise.seed=20017
+    mountain_noise.frequency=0.013
+    mountain_noise.fractal_octaves=4
+    mountain_fine.seed=20031
+    mountain_fine.frequency=0.037
+    mountain_fine.fractal_octaves=3
     load_source_data()
     build_light()
     build_terrain()
@@ -140,6 +154,10 @@ func _ready() -> void:
     terrain_detail.name="TerrainGravel"
     add_child(terrain_detail)
     terrain_detail.populate(self,stone_material)
+    alpine_detail=AlpineDetail.new()
+    alpine_detail.name="AlpineScree"
+    add_child(alpine_detail)
+    alpine_detail.populate(self,stone_material)
     woodland = Woodland.new()
     woodland.name = "Woodland"
     add_child(woodland)
@@ -159,6 +177,7 @@ func _ready() -> void:
     set_season(1,true)
     set_weather(0,true)
     refresh_projected_shadows(true)
+    set_graphics_profile(0 if "--low-graphics" in OS.get_cmdline_user_args() else (2 if "--high-graphics" in OS.get_cmdline_user_args() else 1))
     print("REBORN ready: ", NX * NZ * 2, " terrain triangles; ", grass_count, " grass clumps")
 
 func road_x(z: float) -> float:
@@ -220,6 +239,21 @@ func river_shore_x(z: float,side: float) -> float:
             high=mid
     return center+side*(low+high)*0.5
 
+# Bounded, layered watershed relief. No change inside existing road/river or edge corridors.
+func mountain_relief(x: float,z: float) -> float:
+    var rd:=absf(road_distance(x,z))
+    var river_dist:=absf(x-river_x(z))
+    var protect:=smoothstep(23.0,50.0,rd)*smoothstep(23.0,50.0,river_dist)
+    var seam: float=(1.0-smoothstep(HALF_X-50.0,HALF_X,absf(x)))*(1.0-smoothstep(HALF_Z-58.0,HALF_Z,absf(z)))
+    var foothill := smoothstep(65.0,220.0,absf(x+8.0+21.0*sin(z*0.007)))
+    if protect*seam*foothill<0.00001:
+        return 0.0
+    var warp := mountain_noise.get_noise_2d(x+64.0,z-112.0)*29.0
+    var spine := 1.0-absf(mountain_noise.get_noise_2d(x*0.78+warp,z*1.25))
+    var ravine := pow(1.0-absf(mountain_fine.get_noise_2d(x*0.88,z*0.67+warp+185.0)),6.0)
+    var strata:=sin(z*0.041+x*0.024+warp*0.09)*sin(x*0.037)
+    return protect*seam*foothill*(24.0*spine*spine-17.0*ravine+5.5*strata+3.4*mountain_fine.get_noise_2d(x,z)-10.0)
+
 func height_at(x: float, z: float) -> float:
     var center := river_x(z)
     var dist := absf(x-center)
@@ -248,6 +282,7 @@ func height_at(x: float, z: float) -> float:
     var relief := detail_noise.get_noise_2d(x,z)
     var ribs := sin(x*0.062+z*0.031+relief*2.7)*sin(z*0.049-x*0.034)
     ground += protected_blend*boundary_fade*(0.30*relief+side*(2.8*relief+1.7*ribs))
+    ground += mountain_relief(x,z)
     var road_level := water_y(z)+4.1+4.5*hills.get_noise_2d(road_x(z),z)+0.22*sin(z*0.049)
     var width := road_width(z)
     ground = lerpf(road_level+road_profile(x,z),ground,smoothstep(width,9.5,rd))
@@ -467,13 +502,17 @@ func load_source_data() -> void:
     print("REBORN data: photo=",photo_ready," packed surface=",material_detail_ready," provenance=",material_detail_sources.keys())
 
 func horizon_height(x: float,z: float) -> float:
-    # Authored fictional ridges: no geographic coordinates or elevation downloads.
+    # Multiple broad ridge systems with asymmetric serration and branching ravines.
     var broad := horizon_noise.get_noise_2d(x,z)
-    var spur := sin(x*0.0025+z*0.0031)*cos(z*0.004-x*0.0017)
-    var ridges := 1.0-absf(horizon_noise.get_noise_2d(x+891.0,z-731.0))
-    var pass_floor := 30.0+38.0*(0.5+0.5*broad)
-    var range_weight := smoothstep(90.0,700.0,absf(x+170.0*sin(z*0.0018)))
-    return pass_floor+range_weight*(110.0+135.0*broad+75.0*spur+120.0*ridges*ridges)
+    var displacement := horizon_noise.get_noise_2d(x+1987.0,z-1531.0)*165.0
+    var ridge := 1.0-absf(horizon_noise.get_noise_2d(x*1.38+displacement,z*1.14+z*0.05))
+    var ridge2 := 1.0-absf(horizon_noise.get_noise_2d(x*2.43-821.0,z*1.83+displacement+911.0))
+    var ravine := pow(1.0-absf(mountain_noise.get_noise_2d(x*0.25+displacement,z*0.28)),5.0)
+    var range_weight := smoothstep(95.0,690.0,absf(x+185.0*sin(z*0.0018)))
+    var macro := smoothstep(0.30,0.83,0.52+0.58*horizon_noise.get_noise_2d(x*0.58-700.0,z*0.58+600.0))
+    var pass_floor := 30.0+38.0*(0.5+0.5+broad)
+    var mass := 92.0+118.0*broad+105.0*macro+175.0*pow(ridge,3.1)+48.0*ridge2*ridge2-52.0*ravine
+    return pass_floor+range_weight*maxf(36.0,mass)
 
 func build_backdrop() -> void:
     # Four connected strips extend the fictional world without external elevation data.
@@ -583,13 +622,13 @@ func grass_tuft(far: bool) -> ArrayMesh:
         var angle := float(i)*TAU/count+0.31*sin(float(i)*7.2)
         var direction := Vector3(cos(angle),0,sin(angle))
         var cross := Vector3(-direction.z,0,direction.x)
-        var h := 0.13+0.024*float(i%8)
+        var h := 0.14+0.022*float(i%8)
         if far:
             h=0.19+0.035*float(i)
         var foot := direction*(0.023+0.008*float(i%3))
-        var tip := foot+direction*(0.055+0.013*float(i%6))+Vector3.UP*h
-        var mid := foot+direction*0.034+Vector3.UP*h*0.58
-        var width := 0.0085+0.003*float(i%3)
+        var tip := foot+direction*(0.085+0.018*float(i%6))+Vector3.UP*h
+        var mid := foot+direction*0.032+Vector3.UP*h*0.64
+        var width := 0.0055+0.0025*float(i%3)
         var left := foot-cross*width
         var right := foot+cross*width
         var ml := mid-cross*width*0.65
@@ -598,8 +637,8 @@ func grass_tuft(far: bool) -> ArrayMesh:
         if far:
             var ridge := mid
             points=[left,right,ridge,left,ridge,tip]
-        var tint_base := Color(0.31,0.37,0.18).lerp(Color(0.44,0.46,0.25),float(i%3)/2.0)
-        var tint_tip := Color(0.53,0.60,0.31).lerp(Color(0.65,0.63,0.35),float(i%3)/2.0)
+        var tint_base := Color(0.25,0.32,0.13).lerp(Color(0.46,0.43,0.22),float(i%3)/2.0)
+        var tint_tip := Color(0.54,0.65,0.32).lerp(Color(0.73,0.67,0.37),float(i%3)/2.0)
         for p in points:
             blade.set_normal((Vector3.UP*0.80+direction*0.20).normalized())
             blade.set_color(tint_base.lerp(tint_tip,clampf(p.y/h,0.0,1.0)))
@@ -632,6 +671,11 @@ func build_meadow() -> void:
         elif i<26500:
             z=rng.randf_range(-25.0,71.0)
             x=rng.randf_range(-128.0,-76.0)
+        if i>=30000:
+            z=rng.randf_range(-165.0,155.0)
+            x=side*rng.randf_range(80.0,168.0)
+            if surface_normal(x,z).y<0.65:
+                continue
         if absf(x-road_x(z))<2.25 or absf(x-river_x(z))<10.0:
             continue
         var h := surface_height(x,z)
@@ -845,6 +889,33 @@ func refresh_projected_shadows(force: bool=false) -> void:
         return
     projected_shadows.refresh(self,solar_direction,lerpf(1.0,0.24,smoothstep(0.24,0.75,snow_cover)),force)
 
+func set_graphics_profile(mode: int) -> void:
+    graphics_profile=clampi(mode,0,GRAPHICS_PRESETS.size()-1)
+    var preset: Array=GRAPHICS_PRESETS[graphics_profile]
+    var density:=float(preset[7])
+    for i in range(grass_batches.size()):
+        var near: MultiMeshInstance3D=grass_batches[i]
+        var far: MultiMeshInstance3D=grass_far_batches[i]
+        near.visibility_range_end=float(preset[0])
+        far.visibility_range_begin=float(preset[0])
+        far.visibility_range_end=float(preset[1])
+        var visible_count:=maxi(1,int(ceil(near.multimesh.instance_count*density)))
+        near.multimesh.visible_instance_count=visible_count
+        far.multimesh.visible_instance_count=visible_count
+    woodland.set_lod_ranges(float(preset[2]),float(preset[3]))
+    for node in terrain_detail.batches:
+        node.visibility_range_end=float(preset[4])
+    for node in river_detail.batches:
+        node.visibility_range_end=float(preset[5])
+    for node in alpine_detail.batches:
+        node.visibility_range_end=float(preset[6])
+        node.multimesh.visible_instance_count=maxi(1,int(ceil(node.multimesh.instance_count*density)))
+    terrain_material.set_shader_parameter("detail_range",float(preset[8]))
+    stone_material.set_shader_parameter("detail_range",float(preset[8])*0.69)
+    river_material.set_shader_parameter("fine_water",graphics_profile>0)
+    if is_instance_valid(clock_label):
+        set_world_hour(world_hour)
+
 func set_quality_shadows(enabled: bool) -> void:
     quality_shadows=enabled
     set_world_hour(world_hour)
@@ -924,6 +995,7 @@ func set_world_hour(hour: float) -> void:
     if is_instance_valid(clock_label):
         var mins := int(world_hour*60.0)%1440
         clock_label.text = "%02d:%02d  |  %s  |  %s%s  |  %s %.0f C  |  %s" % [mins/60,mins%60,"Time running" if clock_running else "Time paused","Snow" if weather_mode==2 and snow_fraction>0.5 else WEATHER_NAMES[weather_mode]," (auto)" if auto_weather else "",SEASON_NAMES[season_mode],season_state.w,"Quality shadows" if quality_shadows else "Projected shadows"]
+        clock_label.text += "  |  "+GRAPHICS_NAMES[graphics_profile]
 
 # Seasons are authored visual presets, not a meteorological or ice-physics model.
 func set_season(mode: int,instant: bool=false) -> void:
@@ -1009,7 +1081,7 @@ func build_camera() -> void:
     add_child(ui)
     var label := Label.new()
     label.position = Vector2(12,12)
-    label.text = "REBORN 1.9  |  River & Water Pro\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter  L: Shadow mode"
+    label.text = "REBORN 2.0  |  World Overhaul\nWASD: move   Arrows / RMB: look   Space: view height\n1: Dawn  2: Day  3: Sunset  4: Night  T: Pause time\n5: Clear  6: Cloudy  7: Rain  8: Fog  Y: Auto weather\nF1: Spring  F2: Summer  F3: Autumn  F4: Winter  L: Shadow mode\nF5: Low  F6: Balanced  F7: High"
     label.text += "\nFictional world | Poly Haven CC0 materials" if photo_ready else "\nFictional world | Procedural materials"
     label.visible = not ("--capture" in OS.get_cmdline_user_args())
     label.add_theme_color_override("font_shadow_color",Color(0,0,0,0.8))
@@ -1017,7 +1089,7 @@ func build_camera() -> void:
     label.add_theme_constant_override("shadow_offset_y",2)
     ui.add_child(label)
     clock_label = Label.new()
-    clock_label.position = Vector2(12,136)
+    clock_label.position = Vector2(12,158)
     clock_label.visible = label.visible
     clock_label.add_theme_color_override("font_shadow_color",Color.BLACK)
     ui.add_child(clock_label)
@@ -1043,6 +1115,8 @@ func _unhandled_input(event: InputEvent) -> void:
         elif event.keycode in [KEY_F1,KEY_F2,KEY_F3,KEY_F4]:
             set_season(int(event.keycode-KEY_F1))
             set_world_hour(world_hour)
+        elif event.keycode in [KEY_F5,KEY_F6,KEY_F7]:
+            set_graphics_profile(int(event.keycode-KEY_F5))
         elif event.keycode == KEY_Y:
             auto_weather = not auto_weather
             auto_weather_elapsed = 0.0

@@ -70,7 +70,7 @@ func action_rect(i: int) -> Rect2:
 
 func _signal_rect(i: int) -> Rect2:
     var v:=logical_size()
-    return Rect2(Vector2(v.x*0.5-246+i*43,v.y-63),Vector2(38,43))
+    return Rect2(Vector2(v.x*0.5+43+i*42,v.y-63),Vector2(38,43))
 
 func signal_rect(i: int) -> Rect2:
     return scaled_rect(_signal_rect(i))
@@ -437,9 +437,13 @@ func draw_pedal(key: String,held: bool) -> void:
             draw_line(Vector2(r.position.x+14,y),Vector2(r.end.x-14,y),tint(TEAL if held else WHITE,0.42),2.5,true)
         txt(key,Vector2(c.x,r.end.y-12),12,TEAL if held else WHITE)
 
-func draw_gauge() -> void:
+func gauge_center() -> Vector2:
     var v:=logical_size()
-    var c:=Vector2(v.x*0.5,v.y-94)
+    return Vector2(v.x*0.5-165,v.y-94)*scale_factor()
+
+func draw_gauge() -> void:
+    # Off-center instrument cluster keeps the vehicle silhouette and cabin gauges visible.
+    var c:=gauge_center()/scale_factor()
     const R:=72.0
     var speed: float=world.vehicle.speed_kph()
     var rpm: float=world.vehicle.powertrain.rpm if world.vehicle.engine_running else 0.0

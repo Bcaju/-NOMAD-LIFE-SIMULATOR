@@ -45,6 +45,12 @@ func run() -> void:
     for i in range(ui.ACTIONS.size()):
         var r: Rect2=ui.action_rect(i)
         check(bounds.encloses(r),"Toolbar button is inside viewport")
+    var gauge: Vector2=ui.gauge_center()
+    check(gauge.x<ui.size.x*0.5-100*ui.scale_factor(),"Instrument cluster stays off the vehicle centerline")
+    var gauge_bounds:=Rect2(gauge-Vector2.ONE*77*ui.scale_factor(),Vector2.ONE*154*ui.scale_factor())
+    for i in range(ui.SIGNALS.size()):
+        check(not gauge_bounds.intersects(ui.signal_rect(i)),"Signal controls clear the instrument cluster")
+        check(not ui.signal_rect(i).intersects(ui.pedal_rect("REV")),"Signal controls clear reverse pedal")
     # Independent controls and actual joystick behavior.
     var c: Vector2=ui.joystick_center()
     check(ui.route_touch(1,true,c+Vector2(-43,0)*ui.scale_factor()),"Pointer steers")

@@ -1,6 +1,12 @@
 extends "res://pro_vehicle.gd"
+const FleetVisual=preload("res://fleet_visual.gd")
 const EngineAudio=preload("res://engine_audio.gd")
 var engine_running:=true
+var vehicle_kind: String="trail"
+var base_mass:=1540.0
+var impact_cooldown:=0.0
+var prior_speed:=0.0
+var wear_elapsed:=0.0
 var engine_audio: Node3D
 var occupied:=true
 var mobile_controls:=Vector3.ZERO
@@ -43,7 +49,19 @@ func _physics_process(dt: float) -> void:
         var e: RefCounted=world.economy
         model.fuel_display.text="FUEL %.1f L"%(e.fuel_ml/1000.0)
         # Real extra cargo and fuel mass, based on roughly 0.84 kg/L diesel.
-        mass=1540.0+0.84*(e.fuel_ml/1000.0+e.cans20*20+e.cans40*40)+2.0*(e.cans20+e.cans40)
+        mass=base_mass+0.84*(e.fuel_ml/1000.0+e.cans20*20+e.cans40*40)+2.0*(e.cans20+e.cans40)
+        torque_factor=lerpf(0.45,1.0,float(e.fleet_condition[e.active_model])/100.0)
+        impact_cooldown=maxf(0.0,impact_cooldown-dt)
+        var v: float=speed_kph()
+        if impact_cooldown==0 and last_impact and prior_speed-v>9.0:
+            e.use_condition(clampi(roundi((prior_speed-v)*0.7),1,20))
+            impact_cooldown=1.0
+        prior_speed=v
+        if v>10.0:
+            wear_elapsed+=dt
+            if wear_elapsed>=60.0:
+                wear_elapsed=0
+                e.use_condition(1)
     model.animate_panels(dt)
     signal_phase=fposmod(signal_phase+dt,0.85)
     signal_lit=signal_mode!=0 and signal_phase<0.43
@@ -91,3 +109,51 @@ static func make_horn() -> AudioStreamWAV:
     sample.mix_rate=RATE
     sample.data=data
     return sample
+
+func configure_model(key: String) -> void:
+    if key==vehicle_kind: return
+    var old:=model
+    var p:=global_position
+    var yaw:=heading
+    vehicle_kind=key
+    var hatch:=key=="steppe"
+    var heavy:=key=="khangai"
+    base_mass=2070.0 if heavy else (1320.0 if hatch else 1540.0)
+    wheel_radius=0.45 if heavy else (0.33 if hatch else RADIUS)
+    suspension_rest=0.62 if heavy else (0.42 if hatch else REST)
+    suspension_min=0.21 if heavy else (0.16 if hatch else MIN_LENGTH)
+    spring_rate=33000.0 if heavy else (24000.0 if hatch else SPRING)
+    damping_rate=4400.0 if heavy else (3100.0 if hatch else DAMPER)
+    load_max=15500.0 if heavy else 12500.0
+    spawn_height=1.06 if heavy else (0.74 if hatch else 1.04)
+    drive_front_only=hatch
+    grip_factor=0.90 if hatch else 1.0
+    low_range=false
+    center_of_mass=Vector3(0,-0.12 if hatch else -0.02,0.05)
+    var track:=0.98 if heavy else (0.85 if hatch else 0.91)
+    var axle:=1.51 if heavy else (1.40 if hatch else 1.35)
+    mounts.assign([Vector3(-track,-0.10,-axle),Vector3(track,-0.10,-axle),Vector3(-track,-0.10,axle),Vector3(track,-0.10,axle)])
+    body_width=0.93 if heavy else (0.79 if hatch else 0.85)
+    body_length=2.29 if heavy else (2.13 if hatch else 2.05)
+    body_top=1.22 if heavy else (0.87 if hatch else 1.12)
+    body_bottom=-0.46 if not hatch else -0.49
+    mass=base_mass
+    powertrain.wheel_radius=wheel_radius
+    powertrain.compact_mode=hatch
+    rebuild_hull()
+    if key=="trail":
+        model=Visual.new()
+    else:
+        model=FleetVisual.new()
+        model.vehicle_kind=key
+    add_child(model)
+    model.build()
+    if is_instance_valid(world.activities):
+        world.activities.cargo.reparent(model.shell,false)
+    if is_instance_valid(world.camp):
+        world.camp.cargo_cans.reparent(model.shell,false)
+    remove_child(old)
+    old.queue_free()
+    place_at(p.x,p.z,yaw)
+    prior_speed=0.0
+    wear_elapsed=0.0

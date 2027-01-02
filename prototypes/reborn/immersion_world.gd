@@ -5,6 +5,8 @@ const MobileControls=preload("res://mobile_controls.gd")
 const NomadEconomy=preload("res://nomad_economy.gd")
 const NomadActivities=preload("res://nomad_activities.gd")
 const NomadCamp=preload("res://nomad_camp.gd")
+const AccountUI=preload("res://account_ui.gd")
+var account_ui: Control
 var camp: Node3D
 var economy: RefCounted
 var activities: Node3D
@@ -18,6 +20,7 @@ var message:=""
 var message_time:=0.0
 var notice: Label
 var touch_enabled:=false
+var needs_elapsed:=0.0
 
 func create_vehicle() -> Node3D:
     return ImmersionVehicle.new()
@@ -31,6 +34,7 @@ func _ready() -> void:
     economy=NomadEconomy.new()
     var persistent: bool=DisplayServer.get_name()!="headless" and not "--capture" in OS.get_cmdline_user_args()
     economy.initialize("user://nomad-profile.cfg" if persistent else "")
+    vehicle.configure_model(economy.active_model)
     apply_vehicle_edition()
     activities=NomadActivities.new()
     add_child(activities)
@@ -45,6 +49,9 @@ func _ready() -> void:
     touch_ui=MobileControls.new()
     layer.add_child(touch_ui)
     touch_ui.setup(self)
+    account_ui=AccountUI.new()
+    layer.add_child(account_ui)
+    account_ui.setup(self)
     notice=Label.new()
     notice.position=Vector2(12,114)
     notice.add_theme_font_size_override("font_size",18)
@@ -55,7 +62,7 @@ func _ready() -> void:
     set_touch(OS.has_feature("mobile") or "--touch-ui" in OS.get_cmdline_user_args())
 
 func apply_vehicle_edition() -> void:
-    if economy!=null:
+    if economy!=null and economy.active_model=="trail":
         vehicle.model.paint.albedo_color=Color(economy.CATALOG[economy.active].color)
 
 func select_vehicle_edition(key: String) -> bool:
@@ -66,9 +73,20 @@ func select_vehicle_edition(key: String) -> bool:
     apply_vehicle_edition()
     return true
 
+func select_fleet(key: String) -> bool:
+    if not seated or not park_ready() or activities.kind!="" or economy.cans20+economy.cans40>0:
+        economy.notice="Park, finish job and unload cans before switching"
+        return false
+    if not economy.activate_model(key): return false
+    vehicle.configure_model(key)
+    apply_vehicle_edition()
+    vehicle.engine_running=economy.fuel_ml>0
+    camera_initialized=false
+    return true
+
 func build_drive_ui() -> void:
     super.build_drive_ui()
-    compact_help.text="REBORN 2.8 / TRAIL PRO\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
+    compact_help.text="REBORN 2.9 / NOMAD FLEET\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
 
 func notify(text: String) -> void:
     message=text
@@ -185,6 +203,11 @@ func toggle_panel(key: String) -> bool:
     return true
 
 func nearest_panel() -> void:
+    if not seated and is_instance_valid(camp):
+        var local: Vector3=camp.ger.to_local(player.global_position)
+        if camp.ger_inside() or Vector2(local.x,local.z-camp.ger_radius).length()<2.5:
+            if camp.ger_entry(): notify("Ger door")
+            return
     if seated:
         toggle_panel("driver")
         return
@@ -240,7 +263,9 @@ func touch_action(key: String) -> void:
                 walk_pitch=0
                 camera_initialized=false
         "H": vehicle.lights_on=not vehicle.lights_on
-        "Q": vehicle.low_range=not vehicle.low_range
+        "Q":
+            if not vehicle.drive_front_only: vehicle.low_range=not vehicle.low_range
+            else: notify("Front-wheel drive — no low range")
         "R": reset_immersion()
         "LEFT": vehicle.toggle_signal(-1)
         "RIGHT": vehicle.toggle_signal(1)
@@ -259,6 +284,7 @@ func touch_look(relative: Vector2) -> void:
         look_pitch=clampf(look_pitch-relative.y*0.004,-0.34,0.48)
 
 func _unhandled_input(event: InputEvent) -> void:
+    if is_instance_valid(account_ui) and account_ui.visible: return
     if event is InputEventKey and event.pressed and not event.echo:
         if event.keycode in PANEL_KEYS:
             toggle_panel(PANEL_KEYS[event.keycode])
@@ -303,6 +329,14 @@ func _physics_process(_dt: float) -> void:
                 vehicle.engine_running=false
                 vehicle.powertrain.reset()
                 notify("Out of fuel — return to camp to refill")
+        needs_elapsed+=_dt
+        if needs_elapsed>=60.0:
+            needs_elapsed=0.0
+            economy.hunger=maxi(0,economy.hunger-2)
+            economy.rest_level=maxi(0,economy.rest_level-1)
+            if not seated and not camp.ger_inside():
+                economy.warmth=maxi(0,economy.warmth-(3 if season_mode==3 else 1))
+            economy.fuel_dirty=true
         economy.checkpoint(_dt)
 
 func update_drive_camera(dt: float) -> void:
@@ -326,6 +360,16 @@ func update_drive_camera(dt: float) -> void:
         else:
             super.update_drive_camera(dt)
         return
+    if is_instance_valid(camp) and camp.ger_inside():
+        player.avatar.hide()
+        var eye: Vector3=player.global_position+Vector3.UP*1.58
+        var f:=Vector3(-sin(walk_yaw),walk_pitch,-cos(walk_yaw)).normalized()
+        camera.position=eye
+        camera.look_at(eye+f,Vector3.UP)
+        camera.fov=82
+        camera_initialized=false
+        return
+    player.avatar.show()
     var target: Vector3=player.global_position+Vector3.UP*1.2
     var f:=Vector3(-sin(walk_yaw),0,-cos(walk_yaw))
     var desired:=target-f*4.2+Vector3.UP*(1.45+walk_pitch*4.0)

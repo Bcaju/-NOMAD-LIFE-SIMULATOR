@@ -46,6 +46,8 @@ func update_drive_camera(dt: float) -> void:
     var f: Vector3=vehicle.forward()
     if camera_mode!=0:
         var model_space:=Vector3(0,0.95,-0.90) if camera_mode==1 else Vector3(-0.43,0.81,0.34)
+        if "vehicle_kind" in vehicle and vehicle.vehicle_kind=="steppe": model_space=Vector3(0,0.61,-0.94) if camera_mode==1 else Vector3(-0.40,0.53,0.35)
+        elif "vehicle_kind" in vehicle and vehicle.vehicle_kind=="khangai": model_space=Vector3(0,1.02,-1.0) if camera_mode==1 else Vector3(-0.46,0.88,0.38)
         camera.position=p+b*model_space
         var local_dir:=Vector3(0,-0.21 if camera_mode==2 else -0.025,-1).rotated(Vector3.RIGHT,look_pitch).rotated(Vector3.UP,look_yaw)
         camera.look_at(camera.position+b*local_dir,b.y)

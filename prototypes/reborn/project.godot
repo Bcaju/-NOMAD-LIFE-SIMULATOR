@@ -3,7 +3,7 @@ config_version=5
 [application]
 config/name="NOMAD LIFE SIMULATOR — REBORN"
 run/main_scene="res://immersion.tscn"
-config/version="2.8.0-preview"
+config/version="2.9.0-preview"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 
 [display]
@@ -25,3 +25,6 @@ environment/defaults/default_clear_color=Color(0.50, 0.65, 0.76, 1)
 
 [physics]
 3d/physics_engine="Jolt Physics"
+
+[reborn]
+identity_enabled=false

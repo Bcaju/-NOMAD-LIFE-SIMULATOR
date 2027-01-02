@@ -452,7 +452,7 @@ func route_drag(index: int,p: Vector2,relative: Vector2) -> bool:
     return true
 
 func _input(event: InputEvent) -> void:
-    if not visible or not is_instance_valid(world): return
+    if not visible or not is_instance_valid(world) or (is_instance_valid(world.account_ui) and world.account_ui.visible): return
     var inverse:=get_global_transform_with_canvas().affine_inverse()
     if event is InputEventScreenTouch:
         if route_touch(event.index,event.pressed,inverse*event.position): get_viewport().set_input_as_handled()
@@ -598,7 +598,7 @@ func draw_status() -> void:
     var v:=logical_size()
     var r:=Rect2(Vector2(v.x*0.5-126,15),Vector2(252,42))
     plate(r,12,false,true)
-    var label: String="TRAIL PRO  ·  "+("4L" if world.vehicle.low_range else "4H") if world.seated else "ON FOOT  ·  %.1f m"%world.player.global_position.distance_to(world.vehicle.global_position)
+    var label: String=String(world.economy.FLEET[world.economy.active_model].name).to_upper()+"  ·  "+("FWD" if world.vehicle.drive_front_only else ("4L" if world.vehicle.low_range else "4H")) if world.seated else "ON FOOT  ·  %.1f m"%world.player.global_position.distance_to(world.vehicle.global_position)
     txt(label,r.get_center()-Vector2(0,3),15,WHITE)
     var minutes:=int(world.world_hour*60.0)%1440
     var weather: String=world.WEATHER_NAMES[world.weather_mode]
@@ -940,9 +940,9 @@ func draw_phone() -> void:
         txt("Teal: camp  /  Amber: sum center",r.position+Vector2(376,421),11,SOFT,false)
     elif phone_page=="vehicle":
         var car: RigidBody3D=world.vehicle
-        txt("TRAIL PRO  /  "+String(world.economy.CATALOG[world.economy.active].name).to_upper(),r.position+Vector2(139,82),23,TEAL,false)
+        txt(String(world.economy.FLEET[world.economy.active_model].name).to_upper(),r.position+Vector2(139,82),23,TEAL,false)
         txt("LIVE VEHICLE DATA  /  FUEL %.2f L of 60 L"%(world.economy.fuel_ml/1000.0),r.position+Vector2(139,104),12,SOFT,false)
-        var values: Array[String]=["%d km/h"%roundi(car.speed_kph()),"%d rpm"%roundi(car.powertrain.rpm if car.engine_running else 0.0),"RUNNING" if car.engine_running else "OFF","4L" if car.low_range else "4H","ON" if car.lights_on else "OFF","CLOSED" if car.model.panels_closed() else "OPEN"]
+        var values: Array[String]=["%d km/h"%roundi(car.speed_kph()),"%d rpm"%roundi(car.powertrain.rpm if car.engine_running else 0.0),"RUNNING" if car.engine_running else "OFF","FWD" if car.drive_front_only else ("4L" if car.low_range else "4H"),"ON" if car.lights_on else "OFF","CLOSED" if car.model.panels_closed() else "OPEN"]
         var titles: Array[String]=["Speed","Engine speed","Ignition","Drive range","Headlights","Body panels"]
         for i in range(6):
             var b:=Rect2(r.position+Vector2(139+(i%2)*278,120+floori(float(i)/2.0)*68),Vector2(260 if i%2==0 else 282,59))

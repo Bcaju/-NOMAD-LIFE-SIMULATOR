@@ -8,6 +8,7 @@ import os
 import secrets
 import google_login
 import pairing
+import reborn_auth
 import teams
 from storage import SCHEMA, open_store
 import time
@@ -15,6 +16,7 @@ from websockets.asyncio.server import serve
 
 db = open_store()
 db.executescript(SCHEMA)
+db.executescript(reborn_auth.SCHEMA)
 rooms = {}
 coops = {}
 vehicle_offers = {}
@@ -141,6 +143,10 @@ async def session(ws):
         raw = await asyncio.wait_for(ws.recv(), 10)
         hello = json.loads(raw)
         if not isinstance(hello, dict):
+            return
+        if "reborn_auth" in hello:
+            await reborn_auth.handle(ws,hello,db)
+            await asyncio.wait_for(ws.wait_closed(),5)
             return
         if "google_proof" in hello:
             subject = pairing.consume(hello["google_proof"])
@@ -438,3 +444,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+

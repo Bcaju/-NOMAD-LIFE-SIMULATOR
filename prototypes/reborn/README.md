@@ -1,4 +1,4 @@
-# NOMAD LIFE SIMULATOR — REBORN 2.3
+# NOMAD LIFE SIMULATOR — REBORN 2.4
 
 An independent Godot drivable environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
@@ -11,7 +11,7 @@ Run with Godot 4.5.1 or newer:
     godot --path prototypes/reborn
     godot --headless --path prototypes/reborn --script res://tests/check_world.gd -- --require-assets
 
-The default scene is the 2.3 Trail Pro 4×4 immersion prototype (see controls below). In survey mode, WASD moves the camera, arrows/right mouse button look, and Space switches viewpoint height. Escape releases mouse. The authored 680 x 1120 m valley is surrounded by a 4.8 km fictional mountain backdrop. Both inner and outer terrain use consistent edge vertex counts. The backdrop is a visual extension only, not a playable map expansion. The screenshot CI captures overview and ground-level images.
+The default scene is the 2.4 Trail Pro 4×4 realism prototype (see controls below). In survey mode, WASD moves the camera, arrows/right mouse button look, and Space switches viewpoint height. Escape releases mouse. The authored 680 x 1120 m valley is surrounded by a 4.8 km fictional mountain backdrop. Both inner and outer terrain use consistent edge vertex counts. The backdrop is a visual extension only, not a playable map expansion. The screenshot CI captures overview and ground-level images.
 
 Credits: Poly Haven CC0 https://polyhaven.com. No real-world reconstruction or APK. Evaluate actual Godot visuals and measure Chromebook/Android performance before release.
 ## 0.4 detail pass
@@ -94,3 +94,9 @@ Default `pro.tscn` adds an independent original unbranded utility 4×4 and retai
 - J/K/U/I operate driver/passenger/rear left/rear right doors, O hood, B cargo; F nearest panel on foot. C chase/hood/cabin views, H lights, Q 4H/4L and R reset. M enables/disables touch overlay; Android/mobile automatically enables it, or use `-- --touch-ui`. Independent touch pointers support steering and gas/reverse/brake together; free-area drag looks around while walking or in cabin. Focus loss releases input.
 - Run `godot --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_immersion.gd`. Capture workflow renders eight real viewport views. Existing pro.tscn and drive.tscn stay available.
 - Limitations: original fictional Trail Pro, not a licensed real car model; procedural engine audio, visual hinge geometry (no separate door physics bodies), basic stylized traveler; no Android APK, physical handset input/latency or FPS benchmark yet.
+
+## 2.4 Vehicle realism and articulated traveler
+- Original fictional Trail Pro: rounded body cross-sections, bevel meshes with analytic normals, continuous arched fender trim, layered paint/clearcoat, molded wheel detail with angled tread, rear glass and cargo frame that follow their respective hinges. Shared bounded 128x128 procedural normal microtexture on trim, tires and upholstery; no third-party vehicle meshes.
+- Detailed optically segmented front/rear lights, grille, pressed bonnet shoulders, exterior pockets and rear demisters; additional engine bay components. Cabin includes rounded fabric seats, contrast stitching, seat inserts, belt buckles, controls, dashboard vents, radio face, glovebox, pedals and door trim attached to hinges. Added visual controls are decorative, not separate functional electronics.
+- Original humanoid with rounded head, cap, vest/jacket, backpack, boots and elbow/knee gait; physical capsule locomotion retained. Actual roof/door/body collision remains the existing convex main hull; six animated panels are visual, not individual physical bodies.
+- Tests: `tests/check_realism.gd` checks analytic normals, dimensions, part attachments, materials, triangle budgets and articulated movement. `tests/check_immersion.gd` and physical Pro checks retained. Runtime screenshots are captured inside Godot Compatibility with software rendering. Real-time device FPS, hardware Android touch, APK, realistic recordings and licensed real-world car assets are not yet provided. Close visual development uses more geometry than 2.3.

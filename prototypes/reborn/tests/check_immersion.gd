@@ -101,7 +101,10 @@ func run() -> void:
     car.engine_running=false
     car.engine_audio.update_engine(0.1,0,0,false,false)
     await process_frame
+    OS.delay_msec(150)
+    await process_frame
     world.queue_free()
     await process_frame
+    OS.delay_msec(100)
     await process_frame
     quit(0 if failures==0 else 1)

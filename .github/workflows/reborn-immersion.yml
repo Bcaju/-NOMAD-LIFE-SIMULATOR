@@ -1,4 +1,4 @@
-name: REBORN Vehicle Immersion Preview
+name: REBORN Vehicle Realism Preview
 on:
   pull_request:
     paths:
@@ -10,7 +10,7 @@ permissions:
 jobs:
   vehicle:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,29 +30,36 @@ jobs:
           /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_immersion.gd 2>&1 | tee /tmp/reborn-immersion-tests.log
           grep -F "REBORN Immersion checks: PASS" /tmp/reborn-immersion-tests.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-immersion-tests.log
-      - name: Render eight actual engine views
-        env:
-          LIBGL_ALWAYS_SOFTWARE: "1"
-          XDG_DATA_HOME: /tmp/reborn-immersion-data
+      - name: Verify geometry, attached parts and articulated gait
         run: |
           set -o pipefail
-          timeout 420 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script res://tests/capture_immersion.gd -- --capture 2>&1 | tee /tmp/reborn-immersion-render.log
-          grep -F "REBORN Immersion captures: PASS" /tmp/reborn-immersion-render.log
-          ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-immersion-render.log
+          /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_realism.gd 2>&1 | tee /tmp/reborn-realism-tests.log
+          grep -F "REBORN Realism checks: PASS" /tmp/reborn-realism-tests.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-realism-tests.log
+      - name: Render eight actual 2.4 engine views
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          XDG_DATA_HOME: /tmp/reborn-realism-data
+        run: |
+          set -o pipefail
+          timeout 540 xvfb-run -a /tmp/godot/Godot_v4.5.1-stable_linux.x86_64 --path prototypes/reborn --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script res://tests/capture_realism.gd -- --capture 2>&1 | tee /tmp/reborn-realism-render.log
+          grep -F "REBORN Realism captures: PASS" /tmp/reborn-realism-render.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-realism-render.log
       - name: Collect actual output
         if: always()
         run: |
-          mkdir -p /tmp/reborn-immersion-preview
-          for view in exterior doors hood cargo traveler walk cockpit mobile; do
-            find /tmp/reborn-immersion-data -name "reborn-immersion-$view.png" -exec cp {} /tmp/reborn-immersion-preview/ \;
-            test -s "/tmp/reborn-immersion-preview/reborn-immersion-$view.png"
+          mkdir -p /tmp/reborn-realism-preview
+          for view in exterior rear interior hood traveler walk cockpit mobile; do
+            find /tmp/reborn-realism-data -name "reborn-realism-$view.png" -exec cp {} /tmp/reborn-realism-preview/ \;
+            test -s "/tmp/reborn-realism-preview/reborn-realism-$view.png"
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: REBORN-immersion-actual-preview
+          name: REBORN-realism-actual-preview
           path: |
-            /tmp/reborn-immersion-preview/
+            /tmp/reborn-realism-preview/
             /tmp/reborn-immersion-tests.log
-            /tmp/reborn-immersion-render.log
+            /tmp/reborn-realism-tests.log
+            /tmp/reborn-realism-render.log
           if-no-files-found: error

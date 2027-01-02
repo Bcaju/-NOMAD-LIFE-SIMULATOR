@@ -1,5 +1,6 @@
 extends Node3D
 const Handset=preload("res://handset_3d.gd")
+const Mirror=preload("res://phone_screen.gd")
 const PHOTO_DIR: String="user://nomad-photos"
 const MAX_PHOTOS:=12
 var world: Node3D
@@ -19,6 +20,12 @@ var photo_directory: String=PHOTO_DIR
 var satellite_mode: String="auto"
 var cable: Node3D
 var photo_view: SubViewport
+var screen_view: SubViewport
+var screen_mirror: Control
+var screen_elapsed:=0.0
+var last_screen_page: String=""
+var last_screen_skin: int=-1
+
 
 func setup(owner: Node3D) -> void:
     world=owner
@@ -36,6 +43,18 @@ func setup(owner: Node3D) -> void:
     wrist.hide()
     # Camera-held prop is in its own visual layer, excluded from camera photos.
     world.camera.cull_mask|=Handset.HELD_LAYER
+    if DisplayServer.get_name()!="headless":
+        screen_view=SubViewport.new()
+        screen_view.name="PocketLiveScreen"
+        screen_view.size=Vector2i(296,500)
+        screen_view.disable_3d=true
+        screen_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+        add_child(screen_view)
+        screen_mirror=Mirror.new()
+        screen_view.add_child(screen_mirror)
+        screen_mirror.setup_mirror(world,world.touch_ui)
+        handheld.set_screen_texture(screen_view.get_texture())
+        wrist.set_screen_texture(screen_view.get_texture())
     scan_photos()
     update_coverage()
 
@@ -122,11 +141,23 @@ func tick(dt: float,opened: bool) -> void:
             wrist.build(skin,false)
     handheld.progress=move_toward(handheld.progress,1.0 if opened else 0.0,dt*3.5)
     var t:=smoothstep(0.0,1.0,handheld.progress)
-    var use_wrist: bool=not world.seated and not world.camp.ger_inside() and world.touch_ui.phone_page!="style"
+    var focus: bool=world.touch_ui.phone_3d_mode
+    var use_wrist: bool=not focus and not world.seated and not world.camp.ger_inside() and world.touch_ui.phone_page!="style"
     handheld.visible=t>0.002 and not use_wrist
     wrist.visible=t>0.002 and use_wrist
-    handheld.position=Vector3(.25,lerpf(-.34,-.065,t),-.355)
-    handheld.rotation=Vector3(lerpf(-.40,.10,t),lerp_angle(0.0,PI if world.touch_ui.phone_page=="style" else -.14,t),-.13*t)
+    handheld.position=Vector3(.008,lerpf(-.28,.018,t),-.208) if focus else Vector3(.25,lerpf(-.34,-.065,t),-.355)
+    var flip: bool=not focus and world.touch_ui.phone_page=="style"
+    handheld.rotation=Vector3(lerpf(-.40,.035 if focus else .10,t),lerp_angle(0.0,PI if flip else (-.035 if focus else -.14),t),(-.018 if focus else -.13)*t)
+    if is_instance_valid(screen_view) and opened:
+        screen_elapsed+=dt
+        var page: String=world.touch_ui.phone_page
+        var skin: int=world.touch_ui.phone_device.skin
+        if screen_elapsed>=.16 or last_screen_page!=page or last_screen_skin!=skin:
+            screen_elapsed=0.0
+            last_screen_page=page
+            last_screen_skin=skin
+            screen_mirror.update_mirror()
+            screen_view.render_target_update_mode=SubViewport.UPDATE_ONCE
     wrist.scale=Vector3.ONE
     wrist.rotation.x=lerpf(-.30,-.90,t)
     world.player.phone_pose=t if use_wrist else 0.0
@@ -201,3 +232,24 @@ func delete_photo() -> void:
     if DirAccess.remove_absolute(ProjectSettings.globalize_path(photo_directory.path_join(name2)))==OK:
         photo_message="Photo deleted"
         scan_photos()
+
+func screen_hit(pixel: Vector2) -> Vector2:
+    if not handheld.visible or handheld.progress<.82 or not world.touch_ui.phone_3d_mode:
+        return Vector2(-1,-1)
+    var surface: Node3D=handheld.frame
+    var camera: Camera3D=world.camera
+    var origin:=surface.to_local(camera.project_ray_origin(pixel))
+    var direction:=surface.global_basis.inverse()*camera.project_ray_normal(pixel)
+    if direction.z>=-.001: return Vector2(-1,-1)
+    var along: float=(Handset.SCREEN_Z-origin.z)/direction.z
+    if along<0: return Vector2(-1,-1)
+    var hit:=origin+direction*along
+    var uv:=Vector2(hit.x/Handset.SCREEN_SIZE.x+.5,.5-hit.y/Handset.SCREEN_SIZE.y)
+    if not Rect2(Vector2.ZERO,Vector2.ONE).has_point(uv): return Vector2(-1,-1)
+    return world.touch_ui.phone_panel().position+Vector2(12,12)+uv*Vector2(296,500)
+
+# Test helper and rendering diagnostics: map a real app control to the physical screen.
+func screen_pixel(logical: Vector2) -> Vector2:
+    var uv: Vector2=(logical-world.touch_ui.phone_panel().position-Vector2(12,12))/Vector2(296,500)
+    var local:=Vector3((uv.x-.5)*Handset.SCREEN_SIZE.x,(.5-uv.y)*Handset.SCREEN_SIZE.y,Handset.SCREEN_Z)
+    return world.camera.unproject_position(handheld.frame.to_global(local))

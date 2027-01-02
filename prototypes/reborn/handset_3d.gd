@@ -11,6 +11,12 @@ var theme_index:=-1
 var pieces: Array[MeshInstance3D]=[]
 var progress:=0.0
 var screen_on:=true
+const SCREEN_SIZE:=Vector2(.069,.150)
+const SCREEN_Z:=.0074
+var live_display: MeshInstance3D
+var static_icons: Array[Node3D]=[]
+var live_screen:=false
+var active_texture: Texture2D
 
 func mat(col: Color,roughness: float=.65,metal: float=0.0,lit: bool=false) -> StandardMaterial3D:
     var m:=StandardMaterial3D.new()
@@ -63,6 +69,7 @@ func build(skin: int,overlay: bool,with_hand: bool=false) -> void:
         remove_child(child)
         child.queue_free()
     pieces.clear()
+    static_icons.clear()
     theme_index=skin
     frame=Node3D.new()
     frame.name="HandsetFrame"
@@ -74,9 +81,29 @@ func build(skin: int,overlay: bool,with_hand: bool=false) -> void:
     shell=rect(frame,Vector3.ZERO,Vector3(.077,.160,.010),radius,metal,overlay)
     rect(frame,Vector3(0,0,.005),Vector3(.073,.156,.002),.001,dark,overlay)
     screen_material=mat(Color("#202e43"),.35,0,true)
-    rect(frame,Vector3(0,0,.0062),Vector3(.069,.150,.0014),.0006,screen_material,overlay)
+    var quad:=QuadMesh.new()
+    quad.size=SCREEN_SIZE
+    live_display=mesh(frame,quad,Vector3(0,0,SCREEN_Z),screen_material,overlay)
+    live_display.name="LivePocketDisplay"
     # Camera dot, earpiece, buttons, port.
-    rect(frame,Vector3(0,.070,.007),Vector3(.010,.003,.001),.0004,dark,overlay)
+    var lens_dot:=SphereMesh.new()
+    lens_dot.radius=.0028
+    lens_dot.height=.0056
+    lens_dot.radial_segments=16
+    lens_dot.rings=8
+    var dot:=mesh(frame,lens_dot,Vector3(0,.069,.0077),dark,overlay)
+    dot.scale.z=.24
+    # Hardware micro-detail LOD: only on the close-up held device.
+    if overlay:
+        for j in range(7):
+            rect(frame,Vector3(-.012+j*.004,.077,.0058),Vector3(.0018,.0009,.0014),.0004,dark,overlay)
+        # Brushed edges, antenna seam, speaker perforations and chamfered buttons.
+        for seam_y in [-.054,.049]:
+            for sign2 in [-1.0,1.0]:
+                rect(frame,Vector3(sign2*.0382,seam_y,0),Vector3(.0009,.0012,.0096),.00035,dark,overlay)
+        for j in range(5):
+            rect(frame,Vector3(.012+j*.0035,-.0805,0),Vector3(.0016,.0007,.003),.00030,dark,overlay)
+            rect(frame,Vector3(-.012-j*.0035,-.0805,0),Vector3(.0016,.0007,.003),.00030,dark,overlay)
     rect(frame,Vector3(.039,.025,0),Vector3(.002,.023,.004),.0008,metal,overlay)
     rect(frame,Vector3(-.039,.040,0),Vector3(.002,.026,.004),.0008,metal,overlay)
     rect(frame,Vector3(0,-.080,0),Vector3(.010,.0014,.004),.0005,dark,overlay)
@@ -110,27 +137,59 @@ func build(skin: int,overlay: bool,with_hand: bool=false) -> void:
     screen_text.no_depth_test=false
     if overlay: screen_text.layers=HELD_LAYER
     frame.add_child(screen_text)
+    static_icons.append(screen_text)
     for row in range(3):
         for col_idx in range(3):
             var color: Color=[Color("#417768"),Color("#5679a0"),Color("#936652")][(row+col_idx)%3]
-            rect(frame,Vector3((col_idx-1)*.018,.009-row*.021,.0076),Vector3(.014,.014,.001),.00045,mat(color,.5,0,true),overlay)
-    rect(frame,Vector3(0,-.072,.0074),Vector3(.023,.0015,.0007),.0003,mat(Color("#c5ccd7"),.6,0,true),overlay)
+            static_icons.append(rect(frame,Vector3((col_idx-1)*.018,.009-row*.021,.008),Vector3(.014,.014,.001),.00045,mat(color,.5,0,true),overlay))
+    static_icons.append(rect(frame,Vector3(0,-.072,.008),Vector3(.023,.0015,.0007),.0003,mat(Color("#c5ccd7"),.6,0,true),overlay))
     if with_hand:
-        # Stylized palm, knuckles and jacket sleeve in front-of-camera pose.
-        var skin_mat:=mat(Color("#b88b6e"),.8)
-        var cuff:=mat(Color("#536d59"),.9)
-        var palm:=rect(self,Vector3(.021,-.067,-.018),Vector3(.062,.090,.034),.015,skin_mat,overlay)
+        # Rounded palm, knuckles, articulated fingers and jacket cuff.
+        var skin_mat:=mat(Color("#bc957b"),.82)
+        var nail:=mat(Color("#d7b6a2"),.70)
+        var cuff:=mat(Color("#536d59"),.91)
+        var palm:=ellipsoid(self,Vector3(.023,-.067,-.021),Vector3(.066,.095,.041),skin_mat,overlay)
         palm.rotation.z=-.18
-        for i in range(3):
-            var finger:=rect(self,Vector3(.039,.012-i*.018,-.003),Vector3(.021,.013,.022),.005,skin_mat,overlay)
-            finger.rotation.y=-.42
-        var thumb:=rect(self,Vector3(-.030,-.033,.009),Vector3(.017,.045,.019),.006,skin_mat,overlay)
-        thumb.rotation.z=.50
-        var sleeve:=rect(self,Vector3(.045,-.148,-.025),Vector3(.071,.135,.049),.019,cuff,overlay)
-        sleeve.rotation.z=.22
+        for i in range(4):
+            var y:=.023-i*.019
+            var len2:=.025 if i<3 else .020
+            var finger:=ellipsoid(self,Vector3(.040,y,-.010),Vector3(len2,.015,.028),skin_mat,overlay)
+            finger.rotation.y=-.58
+            var tip:=ellipsoid(self,Vector3(.040,y,.006),Vector3(.012,.014,.015),skin_mat,overlay)
+            tip.rotation.y=-.34
+            ellipsoid(self,Vector3(.042,y,.013),Vector3(.008,.008,.002),nail,overlay)
+        var thumb:=ellipsoid(self,Vector3(-.039,-.041,.009),Vector3(.019,.044,.022),skin_mat,overlay)
+        thumb.rotation.z=.48
+        var thumb_tip:=ellipsoid(self,Vector3(-.044,-.023,.015),Vector3(.015,.020,.020),skin_mat,overlay)
+        thumb_tip.rotation.z=.48
+        ellipsoid(self,Vector3(-.046,-.021,.024),Vector3(.008,.011,.003),nail,overlay)
+        var sleeve:=rect(self,Vector3(.046,-.151,-.028),Vector3(.069,.135,.052),.024,cuff,overlay)
+        sleeve.rotation.z=.20
+        var band:=rect(self,Vector3(.029,-.101,-.024),Vector3(.066,.022,.056),.010,mat(Color("#3d5348"),.92),overlay)
+        band.rotation.z=.20
+    if active_texture!=null: set_screen_texture(active_texture)
+
+func ellipsoid(parent: Node3D,p: Vector3,size: Vector3,m: Material,overlay: bool) -> MeshInstance3D:
+    var sphere:=SphereMesh.new()
+    sphere.radius=.5
+    sphere.height=1
+    sphere.radial_segments=18
+    sphere.rings=10
+    var n:=mesh(parent,sphere,p,m,overlay)
+    n.scale=size
+    return n
+
+func set_screen_texture(texture: Texture2D) -> void:
+    active_texture=texture
+    live_screen=texture!=null
+    screen_material.albedo_texture=texture
+    screen_material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR
+    screen_material.albedo_color=Color.WHITE if live_screen else Color("#202e43")
+    for n in static_icons: n.visible=not live_screen
 
 func update_display(level: int,network: String) -> void:
     if not is_instance_valid(screen_text): return
     screen_text.text="NOMAD\n%d%% · %s"%[level,network]
-    screen_material.albedo_color=Color("#202e43") if level>0 else Color("#06090e")
-    screen_text.visible=level>0
+    if not live_screen:
+        screen_material.albedo_color=Color("#202e43") if level>0 else Color("#06090e")
+        screen_text.visible=level>0

@@ -21,6 +21,7 @@ func setup(owner_world: Node3D) -> void:
     super.setup(owner_world)
     improved_suspension=true
     model.add_field_trim("trail")
+    model.add_visual_fidelity("trail")
     engine_audio=EngineAudio.new()
     engine_audio.name="RPMEngineSFX"
     engine_audio.position=Vector3(0,0.2,-1.35)
@@ -65,6 +66,7 @@ func _physics_process(dt: float) -> void:
                 wear_elapsed=0
                 e.use_condition(1)
     model.animate_panels(dt)
+    model.update_field_finish(dt,speed_kph(),str(surface.get("label","")),world.ground_wetness,world.snow_cover)
     signal_phase=fposmod(signal_phase+dt,0.85)
     signal_lit=signal_mode!=0 and signal_phase<0.43
     model.update_indicators(signal_lit and signal_mode in [-1,2],signal_lit and signal_mode in [1,2])
@@ -152,6 +154,7 @@ func configure_model(key: String) -> void:
     add_child(model)
     model.build()
     model.add_field_trim(key)
+    model.add_visual_fidelity(key)
     antiroll_stiffness=2900.0 if heavy else (1800.0 if hatch else 2200.0)
     if is_instance_valid(world.activities):
         world.activities.cargo.reparent(model.shell,false)

@@ -28,6 +28,8 @@ var editor_pointer: int=-999
 var drag_offset:=Vector2.ZERO
 var editor_message: String=""
 var phone_page: String="home"
+var phone_3d_mode:=false
+var direct_phone_pointer: int=-999
 var phone_pointer: int=-999
 var phone_drag_total:=0.0
 var phone_start:=Vector2.ZERO
@@ -294,6 +296,7 @@ func release_all() -> void:
     wheel_last_angle=0.0
     editor_pointer=-999
     phone_pointer=-999
+    direct_phone_pointer=-999
     queue_redraw()
 
 func set_steering_mode(mode: int) -> void:
@@ -304,11 +307,14 @@ func set_steering_mode(mode: int) -> void:
 func show_menu(which: String) -> void:
     release_all()
     menu=which
+    if which!="phone": phone_3d_mode=false
     queue_redraw()
 
 func close_menu() -> void:
     if menu=="editor": finish_editor(false)
-    else: show_menu("")
+    else:
+        phone_3d_mode=false
+        show_menu("")
 
 func _handle_action(key: String) -> void:
     match key:
@@ -359,8 +365,12 @@ func _handle_modal(p: Vector2) -> void:
 func route_touch(index: int,pressed: bool,p: Vector2) -> bool:
     if not visible:
         return false
+    var raw:=p
     p/=scale_factor()
     if not pressed:
+        if direct_phone_pointer==index:
+            p=world.field_phone.screen_hit(raw)
+            direct_phone_pointer=-999
         if not owners.has(index):
             return false
         var key: String=owners[index]
@@ -382,6 +392,15 @@ func route_touch(index: int,pressed: bool,p: Vector2) -> bool:
         queue_redraw()
         return true
     if menu=="phone":
+        if phone_mode_rect().has_point(p):
+            release_all()
+            phone_3d_mode=not phone_3d_mode
+            queue_redraw()
+            return true
+        if phone_3d_mode:
+            p=world.field_phone.screen_hit(raw)
+            if p.x<0: return true
+            direct_phone_pointer=index
         phone_press(index,p)
         queue_redraw()
         return true
@@ -435,7 +454,12 @@ func route_touch(index: int,pressed: bool,p: Vector2) -> bool:
 
 func route_drag(index: int,p: Vector2,relative: Vector2) -> bool:
     if not owners.has(index): return false
-    p/=scale_factor()
+    if direct_phone_pointer==index:
+        p=world.field_phone.screen_hit(p)
+        if p.x<0:
+            phone_drag_total=999
+            return true
+    else: p/=scale_factor()
     if owners[index]=="edit" and menu=="editor":
         editor_place(selected,p+drag_offset,layout.element_scale(selected))
     elif owners[index]=="map_pan" and menu=="phone":
@@ -803,6 +827,9 @@ func draw_editor() -> void:
         txt(key,b.get_center()+Vector2(0,4),12,TEAL if key=="SAVE" else WHITE)
     strong_overlay=false
 
+func phone_mode_rect() -> Rect2:
+    return Rect2(Vector2(logical_size().x-111,121),Vector2(100,35))
+
 func phone_panel() -> Rect2:
     return phone_device.panel()
 
@@ -825,6 +852,7 @@ func open_phone(page: String="home") -> void:
     release_all()
     if phone_map.texture==null: phone_map.build(world)
     phone_page=page
+    phone_3d_mode=false
     if is_instance_valid(world.field_phone) and world.economy.phone_charge<=0: phone_page="power"
     menu="phone"
     queue_redraw()
@@ -895,8 +923,11 @@ func phone_press(index: int,p: Vector2) -> void:
 
 func draw_phone() -> void:
     strong_overlay=true
-    draw_rect(Rect2(Vector2.ZERO,logical_size()),Color(0.018,0.032,0.041,0.25))
-    phone_device.draw()
+    draw_rect(Rect2(Vector2.ZERO,logical_size()),Color(0.018,0.032,0.041,0.08 if phone_3d_mode else 0.25))
+    if not phone_3d_mode: phone_device.draw()
+    var b:=phone_mode_rect()
+    plate(b,9,phone_3d_mode,true)
+    txt("2D VIEW" if phone_3d_mode else "3D TOUCH",b.get_center()+Vector2(0,4),13,TEAL if phone_3d_mode else WHITE)
     strong_overlay=false
 
 func clip_line(a: Vector2,b: Vector2,r: Rect2) -> PackedVector2Array:

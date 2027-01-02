@@ -10,6 +10,7 @@ var steer_wheel: Node3D
 var speed_needle: Node3D
 var rpm_needle: Node3D
 var gear_display: Label3D
+var steering_badge: Label3D
 var speed_display: Label3D
 var fuel_display: Label3D
 var lamps: Array[SpotLight3D]=[]
@@ -121,6 +122,7 @@ func part(parent: Node3D,label: String,mesh: Mesh,m: Material,p: Vector3=Vector3
     instance.material_override=m
     instance.position=p
     parent.add_child(instance)
+    if fidelity_recording: fidelity_parts.append(instance)
     return instance
 
 func box(parent: Node3D,label: String,p: Vector3,size: Vector3,m: Material) -> MeshInstance3D:
@@ -582,7 +584,7 @@ func build_cabin() -> void:
         var spoke:=rounded(steer_wheel,"Steering spoke",Vector3(cos(a)*0.09,sin(a)*0.09,0),Vector3(0.14,0.034,0.027),dark)
         spoke.rotation.z=a
     var pad:=rounded(steer_wheel,"Horn pad",Vector3(0,-0.008,0.021),Vector3(0.15,0.114,0.045),dash,0.022)
-    label(steer_wheel,"TRAIL",Vector3(0,-0.008,0.049),15,0.00125,Color("#c4c9bc"))
+    steering_badge=label(steer_wheel,"TRAIL",Vector3(0,-0.008,0.049),15,0.00125,Color("#c4c9bc"))
     pad.rotation.z=0.0
     rounded(shell,"Rear view mirror",Vector3(0,1.97,-0.42),Vector3(0.27,0.08,0.035),dark)
 
@@ -730,6 +732,7 @@ func update_pose(positions: Array[Vector3],roll: Array[float],steer: float,rpm: 
     speed_needle.rotation.z=deg_to_rad(225.0-270.0*clampf(speed/120.0,0,1))
     rpm_needle.rotation.z=deg_to_rad(225.0-270.0*clampf(rpm/5000.0,0,1))
     gear_display.text=gear
+    if is_instance_valid(telemetry): telemetry.text="%s  %02d km/h\n%04d rpm"%[gear,roundi(speed),roundi(rpm)]
     speed_display.text="%02d km/h"%roundi(speed)
     for light in lamps:
         light.visible=lit
@@ -771,3 +774,139 @@ func add_field_trim(kind: String) -> void:
             beam(shell,"Field roof gutter",Vector3(side*.85,2.10,-.41),Vector3(side*.85,2.10,1.69),.027,.031,seal)
     for x in [-.62,.62]:
         rounded(shell,"Rear bumper reflector",Vector3(x,.72,2.25),Vector3(.16,.058,.027),lens_red,.010)
+
+# 3.2 original high-detail finishing pass. Added only by the immersion fleet.
+var telemetry: Label3D
+var dust_mat: StandardMaterial3D
+var dust_parts: Array[MeshInstance3D]=[]
+var dirt_amount:=0.0
+var detail_kind: String="trail"
+var fidelity_recording:=false
+var fidelity_parts: Array[MeshInstance3D]=[]
+
+func add_visual_fidelity(kind: String) -> void:
+    detail_kind=kind
+    if is_instance_valid(steering_badge): steering_badge.text="STEPPE" if kind=="steppe" else ("KHANGAI" if kind=="khangai" else "TRAIL")
+    fidelity_recording=true
+    var leather:=mat(Color("#222b2d") if kind!="khangai" else Color("#40382e"),.74)
+    grain_material(leather,.28,28.0)
+    var satin:=mat(Color("#89978d") if kind=="trail" else Color("#8a919a"),.33,.38)
+    var console_mat:=mat(Color("#17282e"),.34,.15)
+    var display_mat:=mat(Color("#0d242a"),.23,.07)
+    display_mat.emission_enabled=true
+    display_mat.emission=Color("#11292b")
+    display_mat.emission_energy_multiplier=.55
+    # Real data readout; existing main gauge and control logic remain unchanged.
+    rounded(shell,"Telemetry bezel",Vector3(.295,1.335,-.225),Vector3(.294,.165,.045),leather,.020)
+    rounded(shell,"Telemetry glass",Vector3(.295,1.335,-.196),Vector3(.259,.126,.010),display_mat,.006)
+    telemetry=label(shell,"D1  00 km/h\n0800 rpm",Vector3(.295,1.335,-.188),19,.00165,Color("#b1efde"))
+    telemetry.name="LiveTelemetry"
+    telemetry.no_depth_test=false
+    for x in [.14,.30,.46]:
+        cyl(shell,"Climate selector bezel",Vector3(x,1.23,-.222),.038,.032,satin,2)
+        cyl(shell,"Climate selector",Vector3(x,1.23,-.201),.028,.018,leather,2)
+        box(shell,"Climate dial mark",Vector3(x,1.25,-.188),Vector3(.005,.010,.008),lens_white)
+    for x in [-.10,-.04,.02,.08]:
+        rounded(shell,"Console tactile switch",Vector3(x,1.19,-.20),Vector3(.048,.028,.020),console_mat,.004)
+    # A gently curved brow and contrasting thin dashboard band.
+    var brow:=loft(shell,"Contoured dash upper brow",[[-.48,.80,1.43,1.49,.021],[-.32,.81,1.39,1.47,.022],[-.25,.78,1.37,1.43,.017]],leather)
+    brow.name="DashBrow"
+    # Keep clear of instrument dials and windshield.
+    rounded(shell,"Passenger satin dash accent",Vector3(.56,1.435,-.258),Vector3(.40,.035,.025),satin,.008)
+    for x in [-.41,.41]:
+        box(shell,"Molded floor mat base",Vector3(x,1.065,-.30),Vector3(.46,.018,.52),rubber)
+        for z in [-.51,-.43,-.35,-.27,-.19,-.11]:
+            box(shell,"Floor mat tread",Vector3(x,1.081,z),Vector3(.34,.014,.031),seal)
+    # Steering wheel stitching and multifunction buttons rotate with the hub.
+    for i in range(24):
+        var a:=float(i)*TAU/24.0
+        var stitch:=box(steer_wheel,"Steering stitch",Vector3(.166*cos(a),.166*sin(a),.024),Vector3(.013,.003,.004),thread)
+        stitch.rotation.z=a+PI*.5
+    for side in [-1.0,1.0]:
+        rounded(steer_wheel,"Spoke switch plate",Vector3(side*.078,.016,.026),Vector3(.061,.045,.014),leather,.006)
+        for i in range(2):
+            rounded(steer_wheel,"Steering function key",Vector3(side*.078,.005+i*.019,.036),Vector3(.037,.012,.007),satin,.003)
+        var front: Node3D=panels["driver" if side<0 else "passenger"]
+        var rear: Node3D=panels["rear_left" if side<0 else "rear_right"]
+        for pair in [[front,-.13],[rear,.99]]:
+            var z: float=pair[1]
+            var hinge_node: Node3D=pair[0]
+            bind_panel(rounded(shell,"Door storage pocket",Vector3(side*.696,1.087,z),Vector3(.073,.13,.55),leather,.019),hinge_node)
+            bind_panel(rounded(shell,"Window switch bezel",Vector3(side*.688,1.392,z-.12),Vector3(.084,.022,.17),satin,.008),hinge_node)
+            for i in range(2):
+                bind_panel(rounded(shell,"Window switch cap",Vector3(side*.688,1.407,z-.16+i*.068),Vector3(.053,.016,.037),console_mat,.003),hinge_node)
+            bind_panel(rounded(shell,"Door sill protector",Vector3(side*.905,.895,z),Vector3(.042,.025,.63),satin,.005),hinge_node)
+        # Material detail under the wheel arches and original rear mudflaps.
+        rounded(shell,"Rear flexible mudflap",Vector3(side*.93,.49,1.77),Vector3(.20,.32,.047),rubber,.008)
+        if kind!="steppe":
+            rounded(shell,"Front flexible mudflap",Vector3(side*.93,.49,-.92),Vector3(.20,.29,.048),rubber,.008)
+        for z in [-.16,.98]:
+            # A hinge-attached, subtle grime strip is updated from driving conditions.
+            if dust_mat==null:
+                dust_mat=mat(Color("#71674e"),.95,0)
+                grain_material(dust_mat,.35,18.0)
+                dust_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+                dust_mat.albedo_color.a=0.0
+            var strip:=rounded(shell,"Lower door patina",Vector3(side*.929,.965,z),Vector3(.015,.085,.66),dust_mat,.005)
+            bind_panel(strip,front if z<.5 else rear)
+            dust_parts.append(strip)
+    # Original trim matching each silhouette.
+    if kind=="trail":
+        rounded(shell,"Trail lower intake",Vector3(0,.792,-2.245),Vector3(.68,.105,.055),leather,.012)
+        for i in range(8):
+            box(shell,"Trail intake vane",Vector3(-.30+i*.085,.794,-2.279),Vector3(.020,.068,.010),satin)
+    elif kind=="khangai":
+        rounded(shell,"Tour bumper intake",Vector3(0,.76,-2.30),Vector3(.65,.10,.044),leather,.008)
+        for i in range(3):
+            box(shell,"Tour horizontal vane",Vector3(0,.729+i*.031,-2.33),Vector3(.60,.011,.010),satin)
+    else:
+        rounded(shell,"Compact grille accent",Vector3(0,1.04,-2.22),Vector3(.97,.024,.019),satin,.005)
+    if kind!="steppe":
+        var tow:=rounded(shell,"Rear tow receiver",Vector3(0,.56,2.25),Vector3(.16,.13,.16),leather,.015)
+        tow.name="TowReceiver"
+        rounded(shell,"Tow receiver socket",Vector3(0,.56,2.34),Vector3(.085,.075,.025),seal,.006)
+    # Interior rear shelf/headliner in each model's original proportions.
+    if kind!="steppe":
+        var headliner:=mat(Color("#a59d87") if kind=="khangai" else Color("#8b9188"),.93)
+        grain_material(headliner,.18,15)
+        rounded(shell,"Molded headliner",Vector3(0,2.014,.72),Vector3(1.42,.038,2.12),headliner,.018)
+    fidelity_recording=false
+    batch_fidelity()
+
+# Merge only newly added static finish meshes by identical material and parent.
+# Door and steering groups keep original hinge/steering transforms, not baked world coordinates.
+func batch_fidelity() -> void:
+    var groups: Dictionary={}
+    for n in fidelity_parts:
+        if not is_instance_valid(n) or n in dust_parts or n.mesh==null: continue
+        var parent: Node3D=n.get_parent()
+        var key:=str(parent.get_instance_id())+":"+str(n.material_override.get_instance_id())
+        if not groups.has(key): groups[key]=[]
+        groups[key].append(n)
+    for group in groups.values():
+        if group.size()<2: continue
+        var first: MeshInstance3D=group[0]
+        var parent: Node3D=first.get_parent()
+        var material: Material=first.material_override
+        var st:=SurfaceTool.new()
+        st.begin(Mesh.PRIMITIVE_TRIANGLES)
+        for n in group:
+            for i in range(n.mesh.get_surface_count()):
+                st.append_from(n.mesh,i,n.transform)
+        var merged:=st.commit()
+        if merged==null: continue
+        part(parent,"Batched fidelity trim",merged,material)
+        for n in group:
+            parent.remove_child(n)
+            n.queue_free()
+    fidelity_parts.clear()
+
+func update_field_finish(dt: float,speed: float,surface_label: String,wet: float,snow: float) -> void:
+    if dust_mat==null: return
+    var off_road: bool=not "asphalt" in surface_label.to_lower()
+    var moving:=clampf(speed/40.0,0,1)
+    dirt_amount=clampf(dirt_amount+dt*moving*(.018 if off_road else .002)-dt*wet*.010,0,1)
+    var tint:=Color("#927b51").lerp(Color("#594f3e"),wet)
+    tint=tint.lerp(Color("#c1c8c9"),snow*.65)
+    tint.a=dirt_amount*.56
+    dust_mat.albedo_color=tint

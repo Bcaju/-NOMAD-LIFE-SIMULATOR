@@ -4,6 +4,8 @@ const WalkPlayer=preload("res://walk_player.gd")
 const MobileControls=preload("res://mobile_controls.gd")
 const NomadEconomy=preload("res://nomad_economy.gd")
 const NomadActivities=preload("res://nomad_activities.gd")
+const NomadCamp=preload("res://nomad_camp.gd")
+var camp: Node3D
 var economy: RefCounted
 var activities: Node3D
 const PANEL_KEYS: Dictionary={KEY_J:"driver",KEY_K:"passenger",KEY_U:"rear_left",KEY_I:"rear_right",KEY_O:"hood",KEY_B:"cargo"}
@@ -33,6 +35,10 @@ func _ready() -> void:
     activities=NomadActivities.new()
     add_child(activities)
     activities.setup(self,economy)
+    camp=NomadCamp.new()
+    add_child(camp)
+    camp.setup(self)
+    if economy.fuel_ml==0: vehicle.engine_running=false
     var layer:=CanvasLayer.new()
     layer.layer=4
     add_child(layer)
@@ -62,7 +68,7 @@ func select_vehicle_edition(key: String) -> bool:
 
 func build_drive_ui() -> void:
     super.build_drive_ui()
-    compact_help.text="REBORN 2.7 / TRAIL PRO\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
+    compact_help.text="REBORN 2.8 / TRAIL PRO\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
 
 func notify(text: String) -> void:
     message=text
@@ -200,7 +206,7 @@ func reset_immersion() -> void:
     player.set_active(false)
     vehicle.occupied=true
     vehicle.control_enabled=true
-    vehicle.engine_running=true
+    vehicle.engine_running=economy.fuel_ml>0
     vehicle.signal_mode=0
     vehicle.mobile_controls=Vector3.ZERO
     seated=true
@@ -290,6 +296,14 @@ func _physics_process(_dt: float) -> void:
     vehicle.mobile_controls=touch_ui.drive_vector() if touch_enabled and seated else Vector3.ZERO
     player.touch_motion=touch_ui.walk_vector() if touch_enabled and not seated else Vector2.ZERO
     if is_instance_valid(activities): activities.tick(_dt)
+    if economy!=null:
+        if vehicle.engine_running:
+            economy.burn(_dt,vehicle.controls().x,vehicle.powertrain.rpm,vehicle.low_range)
+            if economy.fuel_ml<=0:
+                vehicle.engine_running=false
+                vehicle.powertrain.reset()
+                notify("Out of fuel — return to camp to refill")
+        economy.checkpoint(_dt)
 
 func update_drive_camera(dt: float) -> void:
     if seated or not is_instance_valid(player):
@@ -340,3 +354,7 @@ func _process(delta: float) -> void:
     message_time=maxf(0.0,message_time-delta)
     notice.text=message if message_time>0 else ""
     if touch_enabled: touch_ui.queue_redraw()
+
+func _notification(what: int) -> void:
+    if economy!=null and what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_PAUSED]:
+        economy.persist()

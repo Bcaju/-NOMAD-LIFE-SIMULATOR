@@ -11,6 +11,7 @@ var speed_needle: Node3D
 var rpm_needle: Node3D
 var gear_display: Label3D
 var speed_display: Label3D
+var fuel_display: Label3D
 var lamps: Array[SpotLight3D]=[]
 var paint: StandardMaterial3D
 var dark: StandardMaterial3D
@@ -558,6 +559,8 @@ func build_cabin() -> void:
     box(shell,"Display cluster",Vector3(0.04,1.40,-0.29),Vector3(0.24,0.14,0.04),dark)
     gear_display=label(shell,"D1",Vector3(0.04,1.435,-0.262),28,0.0022,Color("#a5e1c7"))
     speed_display=label(shell,"00 km/h",Vector3(0.04,1.38,-0.262),18,0.00165,Color("#b9d1c6"))
+    rounded(shell,"Fuel readout housing",Vector3(0.04,1.27,-0.29),Vector3(0.24,0.068,0.042),dark,0.009)
+    fuel_display=label(shell,"FUEL 25.0 L",Vector3(0.04,1.27,-0.26),17,0.0015,Color("#a5e1c7"))
     for i in range(5):
         box(shell,"Dash air vent",Vector3(0.42,1.39+0.014*i,-0.30),Vector3(0.23,0.007,0.023),chrome)
     # Steering column and ring; wheel rotation is driven by the actual steering angle.

@@ -39,7 +39,7 @@ func _ready() -> void:
 
 func build_drive_ui() -> void:
     super.build_drive_ui()
-    compact_help.text="REBORN 2.4 / TRAIL PRO\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
+    compact_help.text="REBORN 2.5 / TRAIL PRO\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
 
 func notify(text: String) -> void:
     message=text
@@ -47,7 +47,7 @@ func notify(text: String) -> void:
 
 func set_touch(enable: bool) -> void:
     touch_enabled=enable
-    touch_ui.release_all()
+    touch_ui.close_menu()
     touch_ui.visible=enable
     vehicle.mobile_controls=Vector3.ZERO
     player.touch_motion=Vector2.ZERO
@@ -57,6 +57,8 @@ func set_touch(enable: bool) -> void:
     panel.offset_right=315
     panel.offset_top=12 if enable else -122
     panel.offset_bottom=118 if enable else -12
+    panel.visible=not enable
+    notice.visible=not enable
     compact_help.visible=not enable and camera_mode!=2
     compact_help.get_parent().visible=not enable and camera_mode!=2
     notice.position.y=135 if enable else 114
@@ -96,6 +98,8 @@ func try_exit() -> bool:
     seated=false
     drive_mode=true
     camera_mode=0
+    look_yaw=0.0
+    look_pitch=0.0
     camera_initialized=false
     right_look=false
     Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -131,6 +135,8 @@ func try_enter() -> bool:
     touch_ui.release_all()
     drive_mode=true
     camera_mode=0
+    look_yaw=0.0
+    look_pitch=0.0
     camera_initialized=false
     right_look=false
     Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -172,12 +178,15 @@ func reset_immersion() -> void:
     vehicle.occupied=true
     vehicle.control_enabled=true
     vehicle.engine_running=true
+    vehicle.signal_mode=0
     vehicle.mobile_controls=Vector3.ZERO
     seated=true
     camera_mode=0
+    look_yaw=0.0
+    look_pitch=0.0
     drive_mode=true
     camera_initialized=false
-    touch_ui.release_all()
+    touch_ui.close_menu()
     notify("Vehicle reset")
 
 func touch_action(key: String) -> void:
@@ -204,6 +213,10 @@ func touch_action(key: String) -> void:
         "H": vehicle.lights_on=not vehicle.lights_on
         "Q": vehicle.low_range=not vehicle.low_range
         "R": reset_immersion()
+        "LEFT": vehicle.toggle_signal(-1)
+        "RIGHT": vehicle.toggle_signal(1)
+        "HAZARD": vehicle.toggle_signal(2)
+        "HORN": vehicle.horn()
 
 func touch_look(relative: Vector2) -> void:
     if not seated:
@@ -212,6 +225,9 @@ func touch_look(relative: Vector2) -> void:
     elif camera_mode==2:
         look_yaw=clampf(look_yaw-relative.x*0.004,-1.0,1.0)
         look_pitch=clampf(look_pitch-relative.y*0.004,-0.49,0.32)
+    elif camera_mode==0:
+        look_yaw=wrapf(look_yaw-relative.x*0.006,-PI,PI)
+        look_pitch=clampf(look_pitch-relative.y*0.004,-0.34,0.48)
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventKey and event.pressed and not event.echo:
@@ -220,6 +236,12 @@ func _unhandled_input(event: InputEvent) -> void:
             return
         if event.keycode==KEY_M:
             set_touch(not touch_enabled)
+            return
+        if event.keycode in [KEY_Z,KEY_X,KEY_T,KEY_N]:
+            touch_action({KEY_Z:"LEFT",KEY_X:"RIGHT",KEY_T:"HAZARD",KEY_N:"HORN"}[event.keycode])
+            return
+        if event.keycode==KEY_ESCAPE and touch_enabled and touch_ui.menu!="":
+            touch_ui.close_menu()
             return
         if event.keycode in [KEY_E,KEY_G,KEY_F,KEY_R]:
             touch_action(OS.get_keycode_string(event.keycode))
@@ -247,7 +269,24 @@ func _physics_process(_dt: float) -> void:
 
 func update_drive_camera(dt: float) -> void:
     if seated or not is_instance_valid(player):
-        super.update_drive_camera(dt)
+        # Original chase orbit, with the same ground and obstacle clipping.
+        if camera_mode==0 and (touch_enabled or absf(look_yaw)>0.002 or absf(look_pitch)>0.002):
+            var target: Vector3=vehicle.global_position+Vector3.UP*0.43
+            var heading: Vector3=vehicle.forward().rotated(Vector3.UP,look_yaw)
+            var distance: float=5.3 if touch_enabled else 6.55
+            var elevation: float=1.75 if touch_enabled else 2.0
+            var desired:=target-heading*distance+Vector3.UP*(elevation+look_pitch*4.0)
+            var q:=PhysicsRayQueryParameters3D.create(target,desired,3)
+            var h:=get_world_3d().direct_space_state.intersect_ray(q)
+            if not h.is_empty(): desired=h.position+(target-h.position).normalized()*0.40
+            desired.y=maxf(desired.y,surface_height(desired.x,desired.z)+0.55)
+            camera.position=camera.position.lerp(desired,1.0-exp(-dt*8.0)) if camera_initialized else desired
+            camera.position.y=maxf(camera.position.y,surface_height(camera.position.x,camera.position.z)+0.55)
+            camera.look_at(target+vehicle.forward()*(1.15 if touch_enabled else 0.7),Vector3.UP)
+            camera.fov=68.0 if touch_enabled else 76.0
+            camera_initialized=true
+        else:
+            super.update_drive_camera(dt)
         return
     var target: Vector3=player.global_position+Vector3.UP*1.2
     var f:=Vector3(-sin(walk_yaw),0,-cos(walk_yaw))

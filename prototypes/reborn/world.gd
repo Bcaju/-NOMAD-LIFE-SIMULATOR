@@ -466,16 +466,16 @@ func cached_texture(role: String, suffix: String, cache: Dictionary) -> ImageTex
     var path := "res://generated/"+role+suffix
     var image: Image
     # Exported projects store imported images in their PCK, not as raw files.
-    if ResourceLoader.exists(path, "Texture2D"):
+    if FileAccess.file_exists(path):
+        image=Image.new()
+        if image.load(ProjectSettings.globalize_path(path))!=OK or image.is_empty():
+            image=null
+    if (image==null or image.is_empty()) and ResourceLoader.exists(path, "Texture2D"):
         var imported := ResourceLoader.load(path, "Texture2D") as Texture2D
         if imported != null:
             image=imported.get_image()
     if image==null or image.is_empty():
-        if not FileAccess.file_exists(path):
-            return null
-        image=Image.new()
-        if image.load(path)!=OK or image.is_empty():
-            return null
+        return null
     if image.is_compressed() and image.decompress()!=OK:
         return null
     if not image.has_mipmaps():

@@ -39,7 +39,7 @@ func _ready() -> void:
 
 func build_drive_ui() -> void:
     super.build_drive_ui()
-    compact_help.text="REBORN 2.5 / TRAIL PRO\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
+    compact_help.text="REBORN 2.6 / TRAIL PRO\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
 
 func notify(text: String) -> void:
     message=text

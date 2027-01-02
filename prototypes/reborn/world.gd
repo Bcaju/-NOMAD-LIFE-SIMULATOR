@@ -177,7 +177,7 @@ func _ready() -> void:
     set_season(1,true)
     set_weather(0,true)
     refresh_projected_shadows(true)
-    set_graphics_profile(0 if "--low-graphics" in OS.get_cmdline_user_args() else (2 if "--high-graphics" in OS.get_cmdline_user_args() else 1))
+    set_graphics_profile(0 if "--low-graphics" in OS.get_cmdline_user_args() else (2 if "--high-graphics" in OS.get_cmdline_user_args() else (0 if OS.has_feature("mobile") else 1)))
     print("REBORN ready: ", NX * NZ * 2, " terrain triangles; ", grass_count, " grass clumps")
 
 func road_x(z: float) -> float:
@@ -463,13 +463,23 @@ func build_terrain() -> void:
 func cached_texture(role: String, suffix: String, cache: Dictionary) -> ImageTexture:
     if cache.has(role):
         return cache[role] as ImageTexture
-    var path := ProjectSettings.globalize_path("res://generated/"+role+suffix)
-    if not FileAccess.file_exists(path):
+    var path := "res://generated/"+role+suffix
+    var image: Image
+    # Exported projects store imported images in their PCK, not as raw files.
+    if ResourceLoader.exists(path, "Texture2D"):
+        var imported := ResourceLoader.load(path, "Texture2D") as Texture2D
+        if imported != null:
+            image=imported.get_image()
+    if image==null or image.is_empty():
+        if not FileAccess.file_exists(path):
+            return null
+        image=Image.new()
+        if image.load(path)!=OK or image.is_empty():
+            return null
+    if image.is_compressed() and image.decompress()!=OK:
         return null
-    var image := Image.new()
-    if image.load(path)!=OK or image.is_empty():
-        return null
-    image.generate_mipmaps()
+    if not image.has_mipmaps():
+        image.generate_mipmaps()
     var texture := ImageTexture.create_from_image(image)
     cache[role]=texture
     return texture

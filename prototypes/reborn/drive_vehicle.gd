@@ -131,6 +131,6 @@ func simulate(dt: float,throttle: float,steer: float,brake: bool) -> void:
     wheel_roll=fposmod(wheel_roll-displacement.dot(f)/WHEEL_RADIUS,TAU)
     steer_visual=lerpf(steer_visual,steer*0.43,minf(dt*9.0,1.0))
     var normal_local: Vector3 = Basis(Vector3.UP,-heading)*world.surface_normal(global_position.x,global_position.z,0.9)
-    model.pose(normal_local,wheel_roll,steer_visual,dt)
+    model.pose(normal_local,wheel_roll,steer_visual,dt,world,is_on_floor())
     if global_position.y < -30.0:
         world.respawn_vehicle()

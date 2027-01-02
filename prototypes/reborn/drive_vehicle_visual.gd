@@ -3,6 +3,7 @@ extends Node3D
 var shell: Node3D
 var wheels: Array[Node3D]=[]
 var hubs: Array[Node3D]=[]
+var wheel_rest: Array[Vector3]=[]
 var paint: StandardMaterial3D
 var trim: StandardMaterial3D
 var glass: StandardMaterial3D
@@ -99,6 +100,7 @@ func build() -> void:
             pivot.position=Vector3(side*0.94,0.44,z)
             shell.add_child(pivot)
             wheels.append(pivot)
+            wheel_rest.append(pivot.position)
             var hub:=Node3D.new()
             pivot.add_child(hub)
             hubs.append(hub)
@@ -116,13 +118,28 @@ func build() -> void:
 
 func reset_pose() -> void:
     shell.basis=Basis.IDENTITY
+    shell.position.y=0.0
     for i in range(wheels.size()):
+        wheels[i].position=wheel_rest[i]
         wheels[i].rotation.y=0.0
         hubs[i].rotation.x=0.0
 
-func pose(normal: Vector3,roll: float,steer: float,dt: float) -> void:
+func pose(normal: Vector3,roll: float,steer: float,dt: float,world: Node3D,grounded: bool) -> void:
     var target:=Basis(Quaternion(Vector3.UP,Vector3.UP.lerp(normal,0.85).normalized()))
     shell.basis=shell.basis.orthonormalized().slerp(target,minf(dt*7.0,1.0))
+    # Adjust only visible axle travel; the collision hull remains unchanged.
+    var mean:=0.0
     for i in range(wheels.size()):
+        var p:=shell.to_global(wheel_rest[i])
+        var offset:=0.0
+        if grounded:
+            offset=world.surface_height(p.x,p.z)+0.43-p.y
+        mean+=offset/float(wheels.size())
+    var body_adjust:=clampf(mean,-0.38,0.20) if grounded else -shell.position.y
+    shell.position.y=lerpf(shell.position.y,clampf(shell.position.y+body_adjust,-0.45,0.20),minf(dt*8.0,1.0))
+    for i in range(wheels.size()):
+        var p:=shell.to_global(wheel_rest[i])
+        var adjust:=clampf(world.surface_height(p.x,p.z)+0.43-p.y,-0.24,0.24) if grounded else 0.0
+        wheels[i].position.y=lerpf(wheels[i].position.y,wheel_rest[i].y+adjust,minf(dt*10.0,1.0))
         wheels[i].rotation.y=steer if i<2 else 0.0
         hubs[i].rotation.x=roll

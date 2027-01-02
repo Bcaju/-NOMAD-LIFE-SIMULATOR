@@ -1,6 +1,7 @@
 extends "res://world.gd"
 const DriveCollision = preload("res://drive_collision.gd")
 const DriveVehicle = preload("res://drive_vehicle.gd")
+const DriveContact = preload("res://drive_contact.gd")
 var physics_world: Node3D
 var vehicle: CharacterBody3D
 var drive_mode := true
@@ -8,6 +9,8 @@ var hood_view := false
 var drive_ui: CanvasLayer
 var drive_status: Label
 var camera_initialized := false
+var contact_patch: MeshInstance3D
+var contact_elapsed := 0.0
 
 func _ready() -> void:
     super._ready()
@@ -19,6 +22,9 @@ func _ready() -> void:
     vehicle.setup(self)
     add_child(vehicle)
     respawn_vehicle()
+    contact_patch=DriveContact.new()
+    add_child(contact_patch)
+    contact_patch.update_patch(self,vehicle)
     # Keep old environment-only scene and its existing camera controls available.
     clock_label.get_parent().get_child(0).hide()
     clock_label.hide()
@@ -98,7 +104,7 @@ func update_drive_camera(dt: float) -> void:
     var p: Vector3=vehicle.global_position
     if hood_view:
         var orientation: Basis=vehicle.global_basis*vehicle.model.shell.basis
-        var desired: Vector3=p+orientation*Vector3(0,2.15,-0.52)
+        var desired: Vector3=p+orientation*Vector3(0,1.92,-0.86)
         camera.position=desired
         camera.look_at(desired-orientation.z*20.0+orientation.y*0.1,Vector3.UP)
         camera_initialized=false
@@ -131,6 +137,10 @@ func _process(delta: float) -> void:
             rain_field.follow(camera.global_position)
     else:
         super._process(delta)
+    contact_elapsed+=delta
+    if contact_elapsed>=0.05:
+        contact_elapsed=0.0
+        contact_patch.update_patch(self,vehicle)
     var s: Dictionary=vehicle.surface
     drive_status.text=("%02d km/h  |  %s  |  %s\n%s  ·  Grip %.0f%%  ·  %s\n%s" % [
         roundi(vehicle.speed_kph()),"4L" if vehicle.low_range else "4H",

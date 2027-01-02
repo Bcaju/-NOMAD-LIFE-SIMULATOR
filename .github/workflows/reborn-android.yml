@@ -1,7 +1,7 @@
-name: REBORN Android Preview APK
+name: REBORN 2.6 Android Preview APK
 on:
   push:
-    branches: ["reborn/android-2.5"]
+    branches: ["reborn/world-2.6"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -74,25 +74,28 @@ jobs:
           "$GODOT" --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_mobile_hud.gd 2>&1 | tee /tmp/reborn-test.log
           grep -F "REBORN Mobile HUD checks: PASS" /tmp/reborn-test.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-test.log
+          "$GODOT" --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_hud_editor.gd 2>&1 | tee /tmp/reborn-editor-test.log
+          grep -F "REBORN HUD editor & GPS checks: PASS" /tmp/reborn-editor-test.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-editor-test.log
       - name: Export signed Android APK
         shell: bash
         run: |
           set -eo pipefail
           mkdir -p "$RUNNER_TEMP/reborn-android"
-          APK="$RUNNER_TEMP/reborn-android/NOMAD-LIFE-REBORN-2.5-Android.apk"
+          APK="$RUNNER_TEMP/reborn-android/NOMAD-LIFE-REBORN-2.6-Android.apk"
           "$GODOT" --headless --path prototypes/reborn --export-debug "Android Preview" "$APK" 2>&1 | tee /tmp/reborn-export.log
           test -s "$APK"
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:" /tmp/reborn-export.log
           "$APK_TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$APK_TOOLS/aapt" dump badging "$APK" | tee /tmp/reborn-badging.log
-          grep -F "name='mn.nomadlife.reborn.preview'" /tmp/reborn-badging.log
+          grep -F "name='mn.nomadlife.reborn.preview.v26'" /tmp/reborn-badging.log
           grep -F "arm64-v8a" /tmp/reborn-badging.log
           unzip -tq "$APK"
           unzip -l "$APK" | grep -E "assets/|lib/arm64-v8a/"
           sha256sum "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: NOMAD-LIFE-REBORN-2.5-Android
+          name: NOMAD-LIFE-REBORN-2.6-Android
           path: ${{ runner.temp }}/reborn-android/*.apk
           if-no-files-found: error
           retention-days: 30

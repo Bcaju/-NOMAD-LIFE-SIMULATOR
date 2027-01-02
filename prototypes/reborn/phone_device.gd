@@ -444,7 +444,7 @@ func device_back(rect: Rect2,kind: int) -> void:
         for i in range(3): lens(island.position+Vector2(20,19+i*37),14,col)
         ui.draw_circle(rect.position+Vector2(65,25),4,Color("#eee6c5"))
         box(Rect2(rect.position+Vector2(60,43),Vector2(9,20)),col.darkened(.6),4)
-    ui.txt("N",rect.get_center()+Vector2(0,18),30,col.lightened(.34))
+    ui.txt("N",rect.get_center()+Vector2(0,55),24,col.lightened(.34))
 
 func devices() -> void:
     header("Choose device","Two original handset styles")

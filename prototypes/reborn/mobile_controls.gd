@@ -16,6 +16,8 @@ var strong_overlay:=false
 const Layout=preload("res://hud_layout.gd")
 const PhoneMap=preload("res://phone_map.gd")
 const PhoneEconomyUI=preload("res://phone_economy_ui.gd")
+const PhoneDevice=preload("res://phone_device.gd")
+var phone_device=PhoneDevice.new()
 var phone_apps=PhoneEconomyUI.new()
 var layout=Layout.new()
 var phone_map=PhoneMap.new()
@@ -45,6 +47,7 @@ const DARK:=Color("#102126")
 func setup(owner_world: Node3D) -> void:
     world=owner_world
     phone_apps.setup(self,world)
+    phone_device.setup(self,world)
     mouse_filter=Control.MOUSE_FILTER_IGNORE
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     resized.connect(queue_redraw)
@@ -154,6 +157,7 @@ func preference_save() -> bool:
     cf.set_value("hud","map",show_map)
     cf.set_value("hud","graphics",world.graphics_profile)
     cf.set_value("layout","elements",layout.items)
+    cf.set_value("phone","skin",phone_device.skin)
     return cf.save(settings_path)==OK
 
 func load_preferences() -> bool:
@@ -168,6 +172,8 @@ func load_preferences() -> bool:
     if (opacity is float or opacity is int) and is_finite(float(opacity)): hud_opacity=clampf(float(opacity),0.48,1.0)
     if map_value is bool: show_map=map_value
     if graphics is int: world.set_graphics_profile(clampi(graphics,0,2))
+    var raw_skin: Variant=cf.get_value("phone","skin",0)
+    if raw_skin is int: phone_device.skin=clampi(raw_skin,0,1)
     layout.restore(cf.get_value("layout","elements",{}),element_keys())
     if size.x>=960*scale_factor() and size.y>=540*scale_factor() and not layout_valid(): layout.items.clear()
     style_cache.clear()
@@ -798,27 +804,15 @@ func draw_editor() -> void:
     strong_overlay=false
 
 func phone_panel() -> Rect2:
-    return Rect2(logical_size()*0.5-Vector2(360,227),Vector2(720,454))
+    return phone_device.panel()
 
 func phone_area() -> Rect2:
-    var r:=phone_panel()
-    return Rect2(r.position+Vector2(139,57),Vector2(218,359))
+    return phone_device.map_rect()
 
 const PHONE_TABS: Array[String]=["HOME","MAP","VEHICLE","BANK","MARKET","WORK","PROFILE","CAMP"]
 
 func phone_button(key: String) -> Rect2:
-    var r:=phone_panel()
-    if key in PHONE_TABS:
-        return Rect2(r.position+Vector2(14,61+PHONE_TABS.find(key)*42),Vector2(112,37))
-    match key:
-        "CLOSE": return Rect2(r.position+Vector2(14,406),Vector2(112,35))
-        "ZOOM-": return Rect2(r.position+Vector2(376,191),Vector2(72,40))
-        "ZOOM+": return Rect2(r.position+Vector2(456,191),Vector2(72,40))
-        "CENTER": return Rect2(r.position+Vector2(536,191),Vector2(163,40))
-        "CLEAR": return Rect2(r.position+Vector2(376,242),Vector2(323,40))
-        "BODY": return Rect2(r.position+Vector2(139,344),Vector2(260,42))
-        "SETTINGS": return Rect2(r.position+Vector2(417,344),Vector2(282,42))
-    return phone_apps.btn(key)
+    return phone_device.button_rect(key)
 
 func player_location() -> Vector2:
     var p: Vector3=world.vehicle.global_position if world.seated else world.player.global_position
@@ -842,6 +836,21 @@ func phone_press(index: int,p: Vector2) -> void:
         if phone_button(key).has_point(p):
             phone_page=key.to_lower()
             return
+    if phone_page=="style":
+        if phone_button("STYLE_WINE").has_point(p):
+            phone_device.skin=0
+            preference_save()
+        elif phone_button("STYLE_SLATE").has_point(p):
+            phone_device.skin=1
+            preference_save()
+        return
+    if phone_page=="home":
+        if phone_button("APP_STYLE").has_point(p):
+            phone_page="style"
+            return
+        if phone_button("APP_SERVICE").has_point(p):
+            phone_page="service"
+            return
     if phone_page=="vehicle":
         if phone_button("BODY").has_point(p): show_menu("vehicle")
         elif phone_button("SETTINGS").has_point(p): show_menu("settings")
@@ -859,100 +868,10 @@ func phone_press(index: int,p: Vector2) -> void:
         phone_start=p
         phone_drag_total=0.0
 
-func phone_chip(key: String,label: String,active: bool=false) -> void:
-    var b:=phone_button(key)
-    plate(b,9,active,true)
-    txt(label,b.get_center()+Vector2(0,4),13,TEAL if active else WHITE)
-
 func draw_phone() -> void:
     strong_overlay=true
-    draw_rect(Rect2(Vector2.ZERO,logical_size()),Color(0.018,0.032,0.041,0.63))
-    var r:=phone_panel()
-    var panel:=StyleBoxFlat.new()
-    panel.bg_color=Color("#101f24")
-    panel.set_corner_radius_all(24)
-    panel.set_border_width_all(2)
-    panel.border_color=Color("#47615f")
-    draw_style_box(panel,r)
-    txt("NOMAD",r.position+Vector2(19,31),22,TEAL,false)
-    txt("FIELD OS",r.position+Vector2(138,30),14,WHITE,false)
-    var minutes:=int(world.world_hour*60.0)%1440
-    txt("OFFLINE   /   %02d:%02d"%[minutes/60,minutes%60],r.end-Vector2(108,426),11,SOFT)
-    draw_line(r.position+Vector2(14,48),r.position+Vector2(706,48),Color("#32474b"),1)
-    var nav_titles: Array[String]=["HOME","MAPS","VEHICLE","BANK","GARAGE","CONTRACTS","PROFILE","CAMP"]
-    for i in range(PHONE_TABS.size()):
-        phone_chip(PHONE_TABS[i],nav_titles[i],phone_page==PHONE_TABS[i].to_lower())
-    phone_chip("CLOSE","CLOSE")
-    if phone_page=="map":
-        var map:=phone_area()
-        if phone_map.texture!=null:
-            draw_texture_rect_region(phone_map.texture,map,phone_map.source_rect(),Color.WHITE)
-        draw_rect(map,Color("#70847e"),false,1.5)
-        for i in range(2):
-            var poi: Vector2=world.camp.home if i==0 else world.camp.sum_center
-            var dot:=phone_map.to_screen(poi,map)
-            if map.grow(-9).has_point(dot):
-                draw_circle(dot,6,Color("#101f24"))
-                draw_circle(dot,4,TEAL if i==0 else AMBER)
-        var my:=phone_map.to_screen(player_location(),map)
-        if map.grow(-8).has_point(my):
-            var heading: float=world.vehicle.heading if world.seated else world.walk_yaw
-            var f:=Vector2(-sin(heading),-cos(heading))
-            var side:=Vector2(-f.y,f.x)
-            draw_circle(my,11,Color("#101f24"))
-            draw_colored_polygon(PackedVector2Array([my+f*9,my-f*6+side*6,my-f*3,my-f*6-side*6]),TEAL)
-        var route:=phone_map.road_route(world,player_location())
-        if phone_map.has_waypoint:
-            for i in range(1,route.size()):
-                var a:=phone_map.to_screen(route[i-1],map)
-                var b:=phone_map.to_screen(route[i],map)
-                var clipped:=clip_line(a,b,map.grow(-2))
-                if clipped.size()==2 and clipped[0].distance_to(clipped[1])>0.4:
-                    if i==1 or i==route.size()-1: draw_dashed_line(clipped[0],clipped[1],AMBER,1.7,4.0,true)
-                    else: draw_line(clipped[0],clipped[1],AMBER,2.1,true)
-            var target:=phone_map.to_screen(phone_map.waypoint,map)
-            if map.grow(-7).has_point(target):
-                draw_circle(target,8,Color("#101f24"))
-                draw_arc(target,6,0,TAU,24,AMBER,2.2,true)
-                draw_circle(target,2,AMBER)
-        draw_rect(Rect2(map.position+Vector2(5,5),Vector2(25,24)),Color("#152729"))
-        txt("N",map.position+Vector2(17,22),13,WHITE)
-        var info:=r.position+Vector2(376,75)
-        txt("VALLEY NAVIGATION",info,18,WHITE,false)
-        txt("Your location",info+Vector2(0,28),12,SOFT,false)
-        txt("E %.0f m  /  N %.0f m"%[player_location().x,-player_location().y],info+Vector2(0,48),15,TEAL,false)
-        if phone_map.has_waypoint:
-            txt("ROAD EST.   %.0f m"%phone_map.route_length(route),info+Vector2(0,78),19,AMBER,false)
-            txt("Direct %.0f m  /  E %.0f  N %.0f"%[waypoint_distance(),phone_map.waypoint.x,-phone_map.waypoint.y],info+Vector2(0,98),12,SOFT,false)
-        else:
-            txt("No waypoint selected",info+Vector2(0,78),16,WHITE,false)
-            txt("Tap the map to mark a destination.",info+Vector2(0,98),12,SOFT,false)
-        phone_chip("ZOOM-","–")
-        phone_chip("ZOOM+","+")
-        phone_chip("CENTER","MY LOCATION")
-        phone_chip("CLEAR","CLEAR WAYPOINT",phone_map.has_waypoint)
-        txt("%.2fx  /  Drag to pan"%phone_map.zoom,info+Vector2(0,234),12,SOFT,false)
-        for i in range(3):
-            var colors: Array[Color]=[Color("#d8c69b"),Color("#429ab9"),Color("#a09672")]
-            var words: Array[String]=["Dirt road","River","Higher ground"]
-            draw_rect(Rect2(info+Vector2(0,251+24*i),Vector2(21,8)),colors[i])
-            txt(words[i],info+Vector2(30,260+24*i),12,SOFT,false)
-        txt("Teal: camp  /  Amber: sum center",r.position+Vector2(376,421),11,SOFT,false)
-    elif phone_page=="vehicle":
-        var car: RigidBody3D=world.vehicle
-        txt(String(world.economy.FLEET[world.economy.active_model].name).to_upper(),r.position+Vector2(139,82),23,TEAL,false)
-        txt("LIVE VEHICLE DATA  /  FUEL %.2f L of 60 L"%(world.economy.fuel_ml/1000.0),r.position+Vector2(139,104),12,SOFT,false)
-        var values: Array[String]=["%d km/h"%roundi(car.speed_kph()),"%d rpm"%roundi(car.powertrain.rpm if car.engine_running else 0.0),"RUNNING" if car.engine_running else "OFF","FWD" if car.drive_front_only else ("4L" if car.low_range else "4H"),"ON" if car.lights_on else "OFF","CLOSED" if car.model.panels_closed() else "OPEN"]
-        var titles: Array[String]=["Speed","Engine speed","Ignition","Drive range","Headlights","Body panels"]
-        for i in range(6):
-            var b:=Rect2(r.position+Vector2(139+(i%2)*278,120+floori(float(i)/2.0)*68),Vector2(260 if i%2==0 else 282,59))
-            plate(b,9,false,true)
-            txt(titles[i],b.position+Vector2(12,19),12,SOFT,false)
-            txt(values[i],b.position+Vector2(12,44),19,WHITE,false)
-        phone_chip("BODY","BODY CONTROLS")
-        phone_chip("SETTINGS","HUD SETTINGS")
-    else:
-        phone_apps.draw(phone_page)
+    draw_rect(Rect2(Vector2.ZERO,logical_size()),Color(0.018,0.032,0.041,0.25))
+    phone_device.draw()
     strong_overlay=false
 
 func clip_line(a: Vector2,b: Vector2,r: Rect2) -> PackedVector2Array:

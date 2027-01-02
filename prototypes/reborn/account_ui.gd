@@ -25,34 +25,37 @@ func setup(owner: Node3D) -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     mouse_filter=Control.MOUSE_FILTER_STOP
     var shade:=ColorRect.new()
-    shade.color=Color(0.012,0.025,0.033,0.86)
+    shade.color=Color(0.012,0.025,0.033,0.22)
     add_child(shade)
     shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var center:=CenterContainer.new()
     add_child(center)
     center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var panel:=PanelContainer.new()
-    panel.custom_minimum_size=Vector2(470,350)
+    panel.custom_minimum_size=Vector2(270,350)
     var bg:=StyleBoxFlat.new()
-    bg.bg_color=Color("#10252b")
-    bg.border_color=Color("#70e2c2")
+    bg.bg_color=Color("#172532")
+    bg.border_color=Color("#577585")
     bg.set_border_width_all(1)
     bg.set_corner_radius_all(16)
-    bg.content_margin_left=22
-    bg.content_margin_right=22
+    bg.content_margin_left=14
+    bg.content_margin_right=14
     bg.content_margin_top=18
     bg.content_margin_bottom=18
     panel.add_theme_stylebox_override("panel",bg)
     center.add_child(panel)
     var col:=VBoxContainer.new()
-    col.add_theme_constant_override("separation",12)
+    col.add_theme_constant_override("separation",8)
     panel.add_child(col)
     heading=Label.new()
-    heading.add_theme_font_size_override("font_size",23)
+    heading.add_theme_font_size_override("font_size",18)
     col.add_child(heading)
     var description:=Label.new()
     description.text="Online identity is separate from local game money."
     description.modulate=Color("#b9cecb")
+    description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    description.custom_minimum_size.x=238
+    description.add_theme_font_size_override("font_size",13)
     col.add_child(description)
     phone=LineEdit.new()
     phone.placeholder_text="+97612345678"
@@ -67,19 +70,23 @@ func setup(owner: Node3D) -> void:
     col.add_child(code)
     status=Label.new()
     status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-    status.custom_minimum_size=Vector2(420,72)
+    status.custom_minimum_size=Vector2(238,66)
+    status.add_theme_font_size_override("font_size",13)
     col.add_child(status)
     primary=Button.new()
-    primary.custom_minimum_size.y=42
+    primary.custom_minimum_size.y=40
+    primary.add_theme_font_size_override("font_size",13)
     primary.pressed.connect(primary_action)
     col.add_child(primary)
     secondary=Button.new()
-    secondary.custom_minimum_size.y=40
+    secondary.custom_minimum_size.y=38
+    secondary.add_theme_font_size_override("font_size",13)
     secondary.pressed.connect(check_google)
     col.add_child(secondary)
     var cancel:=Button.new()
     cancel.text="BACK TO LOCAL PROFILE"
-    cancel.custom_minimum_size.y=40
+    cancel.custom_minimum_size.y=38
+    cancel.add_theme_font_size_override("font_size",13)
     cancel.pressed.connect(close_dialog)
     col.add_child(cancel)
     hide()

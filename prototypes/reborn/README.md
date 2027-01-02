@@ -137,3 +137,16 @@ Default `pro.tscn` adds an independent original unbranded utility 4×4 and retai
 - Ger has a doorway, segmented wall collisions, rugs, furnishings, stove, beds, table and roof rafters. Enter on foot by door/GER LIFE action; real indoor first-person view. Eating and tea change persisted needs/supplies, resting advances the world clock six hours. Needs are gameplay values, not health advice.
 - Sum services sell food and tea at fictional prices and repair current vehicle condition at workshop. Actual damage approximation from contact-related speed loss and drive time, not a detailed deformation model. Condition reduces torque; repair restores it. No NPC cashier or mechanical disassembly.
 - Google and phone sign-in preview screens are intentionally disabled by default. The separate server-side REBORN identity namespace uses existing browser Google pairing and optional Twilio Verify for +976 SMS; mock-provider tests only. No account linking, persistent online sessions, or cloud economy yet. See server/DEPLOY.md. No production server changes or APK made.
+
+## REBORN 3.0 — NOMAD Pocket
+
+A centered portrait phone replaces the wide Field OS panel. The original Aura
+(wine metal) and Ridge (slate alloy) housings feature distinct corners, side
+buttons, camera glass, rear device previews, original home wallpapers and a
+saved free style preference. Tap Device on the launcher to switch; this does
+not buy, charge, or change the game economy. Physical case preview is custom
+2D canvas artwork, not an interactable 3D held phone. No phone OS or branded
+hardware assets are copied. All app actions still dispatch to the original
+simulation: maps, vehicle, bank, garage, contracts, profile, camp and supplies.
+The offline map's aspect ratio now matches the world. Identity remains an
+opt-in undeployed preview and existing economy stays offline.

@@ -150,3 +150,13 @@ hardware assets are copied. All app actions still dispatch to the original
 simulation: maps, vehicle, bank, garage, contracts, profile, camp and supplies.
 The offline map's aspect ratio now matches the world. Identity remains an
 opt-in undeployed preview and existing economy stays offline.
+
+### 3.1 Field immersion preview
+
+- Two original animated 3D handset shells, a wrist/hand pose, and the existing functional portrait touch UI (the physical mesh is not itself a touchscreen).
+- Simulated charge, vehicle USB when running, family-ger power, terrain/distance cellular signal, purchasable virtual vehicle/home satellite terminals. No real network, location tracking, paid satellite service or online account is enabled by these features.
+- In-game camera saves a rendered 640×360 scene to local PNG files; the local gallery supports browsing and deletion, with a 12-photo limit. Graphics renderer required.
+- The fictional sum gains four collidable building exteriors, asphalt and dirt lanes, a cellular tower, two neighboring decorative gers, eight moving ambient sheep, and a solar panel.
+- Original procedural vehicle body/cabin trim, individual Ackermann steering, bounded bump stops and anti-roll force, and surface-specific gameplay grip and drag. This is not a licensed real-car model or a measured real-world suspension.
+- Older profile files migrate to full phone charge and no purchased satellite terminal. Existing feature suites remain independent.
+- Run `godot --headless --path . --fixed-fps 60 --script res://tests/check_field_immersion.gd`. The visual capture script needs an actual renderer and uses isolated test data.

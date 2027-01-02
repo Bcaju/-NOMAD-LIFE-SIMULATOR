@@ -6,6 +6,10 @@ const NomadEconomy=preload("res://nomad_economy.gd")
 const NomadActivities=preload("res://nomad_activities.gd")
 const NomadCamp=preload("res://nomad_camp.gd")
 const AccountUI=preload("res://account_ui.gd")
+const Settlement=preload("res://nomad_settlement.gd")
+const FieldPhone=preload("res://field_phone.gd")
+var settlement: Node3D
+var field_phone: Node3D
 var account_ui: Control
 var camp: Node3D
 var economy: RefCounted
@@ -42,6 +46,11 @@ func _ready() -> void:
     camp=NomadCamp.new()
     add_child(camp)
     camp.setup(self)
+    settlement=Settlement.new()
+    settlement.name="ExpandedSum"
+    add_child(settlement)
+    settlement.setup(self)
+    terrain_material.set_shader_parameter("settlement_roads",true)
     if economy.fuel_ml==0: vehicle.engine_running=false
     var layer:=CanvasLayer.new()
     layer.layer=4
@@ -49,6 +58,10 @@ func _ready() -> void:
     touch_ui=MobileControls.new()
     layer.add_child(touch_ui)
     touch_ui.setup(self)
+    field_phone=FieldPhone.new()
+    field_phone.name="PocketFieldSystems"
+    add_child(field_phone)
+    field_phone.setup(self)
     account_ui=AccountUI.new()
     layer.add_child(account_ui)
     account_ui.setup(self)
@@ -86,7 +99,7 @@ func select_fleet(key: String) -> bool:
 
 func build_drive_ui() -> void:
     super.build_drive_ui()
-    compact_help.text="REBORN 2.9 / NOMAD FLEET\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
+    compact_help.text="REBORN 3.1 / FIELD IMMERSION\nWASD Move/drive · E Exit/enter · G Ignition\nJ/K/U/I Doors · O Hood · B Cargo · F Nearest\nC View · H Lights · Q 4L · M Touch · R Reset"
 
 func notify(text: String) -> void:
     message=text
@@ -109,6 +122,14 @@ func set_touch(enable: bool) -> void:
     compact_help.visible=not enable and camera_mode!=2
     compact_help.get_parent().visible=not enable and camera_mode!=2
     notice.position.y=135 if enable else 114
+
+func paved_strength(x: float,z: float) -> float:
+    var segment:=smoothstep(-249.0,-235.0,z)*(1.0-smoothstep(-143.0,-129.0,z))
+    return segment*(1.0-smoothstep(1.98,2.18,absf(road_distance(x,z))))
+
+func town_access(x: float,z: float) -> bool:
+    var cx:=road_x(-185.0)
+    return x>=cx-1.0 and x<=cx+33.0 and (absf(z+185.0)<2.6 or absf(z+175.0)<2.0)
 
 func park_ready() -> bool:
     return vehicle.speed_kph()<1.3 and vehicle.global_basis.y.y>0.65
@@ -322,6 +343,8 @@ func _physics_process(_dt: float) -> void:
     vehicle.mobile_controls=touch_ui.drive_vector() if touch_enabled and seated else Vector3.ZERO
     player.touch_motion=touch_ui.walk_vector() if touch_enabled and not seated else Vector2.ZERO
     if is_instance_valid(activities): activities.tick(_dt)
+    if is_instance_valid(settlement): settlement.tick(_dt)
+    if is_instance_valid(field_phone): field_phone.tick(_dt,touch_ui.menu=="phone")
     if economy!=null:
         if vehicle.engine_running:
             economy.burn(_dt,vehicle.controls().x,vehicle.powertrain.rpm,vehicle.low_range)

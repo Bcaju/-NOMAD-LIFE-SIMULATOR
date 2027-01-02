@@ -42,6 +42,12 @@ var home_ml:=0
 var fuel_fraction:=0.0
 var checkpoint_elapsed:=0.0
 var fuel_dirty:=false
+# Basis-point battery, virtual satellite hardware. No real service or payment.
+var phone_charge:=10000
+var satellite_car:=false
+var satellite_home:=false
+const SAT_CAR_PRICE:=1800
+const SAT_HOME_PRICE:=2400
 
 func initialize(path: String="") -> void:
     save_path=path
@@ -53,7 +59,7 @@ func initialize(path: String="") -> void:
         persist()
 
 func snapshot() -> Dictionary:
-    return {"wallet":wallet,"savings":savings,"callsign":callsign,"profile_id":profile_id,"owned":owned.duplicate(),"active":active,"deliveries":deliveries,"herd_contracts":herd_contracts,"ledger":ledger.duplicate(true),"fuel_ml":fuel_ml,"cans20":cans20,"cans40":cans40,"home_ml":home_ml,"fleet_owned":fleet_owned.duplicate(),"active_model":active_model,"fleet_tanks":fleet_tanks.duplicate(),"fleet_condition":fleet_condition.duplicate(),"food":food,"tea":tea,"rest_level":rest_level,"hunger":hunger,"warmth":warmth}
+    return {"wallet":wallet,"savings":savings,"callsign":callsign,"profile_id":profile_id,"owned":owned.duplicate(),"active":active,"deliveries":deliveries,"herd_contracts":herd_contracts,"ledger":ledger.duplicate(true),"fuel_ml":fuel_ml,"cans20":cans20,"cans40":cans40,"home_ml":home_ml,"fleet_owned":fleet_owned.duplicate(),"active_model":active_model,"fleet_tanks":fleet_tanks.duplicate(),"fleet_condition":fleet_condition.duplicate(),"food":food,"tea":tea,"rest_level":rest_level,"hunger":hunger,"warmth":warmth,"phone_charge":phone_charge,"satellite_car":satellite_car,"satellite_home":satellite_home}
 
 func restore(data: Dictionary) -> void:
     wallet=int(data.wallet)
@@ -78,9 +84,14 @@ func restore(data: Dictionary) -> void:
     rest_level=int(data.rest_level)
     hunger=int(data.hunger)
     warmth=int(data.warmth)
+    phone_charge=int(data.phone_charge)
+    satellite_car=bool(data.satellite_car)
+    satellite_home=bool(data.satellite_home)
 
 func valid_data(raw: Variant) -> bool:
     if not raw is Dictionary: return false
+    if not raw.get("phone_charge") is int or raw.phone_charge<0 or raw.phone_charge>10000: return false
+    if not raw.get("satellite_car") is bool or not raw.get("satellite_home") is bool: return false
     if not raw.get("fleet_owned") is Array or not raw.get("active_model") is String or not raw.get("fleet_tanks") is Dictionary or not raw.get("fleet_condition") is Dictionary: return false
     if not "trail" in raw.fleet_owned or not raw.active_model in raw.fleet_owned or raw.fleet_owned.size()>3: return false
     var checked_models: Array[String]=[]
@@ -127,6 +138,9 @@ func load_state() -> bool:
         raw["home_ml"]=0
     if raw is Dictionary and not raw.has("fleet_owned"):
         for k in ["fleet_owned","active_model","fleet_tanks","fleet_condition","food","tea","rest_level","hunger","warmth"]:
+            if not raw.has(k): raw[k]=snapshot()[k]
+    if raw is Dictionary:
+        for k in ["phone_charge","satellite_car","satellite_home"]:
             if not raw.has(k): raw[k]=snapshot()[k]
     if not valid_data(raw):
         save_ok=false
@@ -381,3 +395,19 @@ func home_action(key: String) -> bool:
             hunger=maxi(0,hunger-10)
         _: return false
     return commit(before,"Camp action completed")
+
+
+func buy_satellite(at_home: bool) -> bool:
+    if satellite_home if at_home else satellite_car:
+        notice="Terminal already purchased"
+        return false
+    var price:=SAT_HOME_PRICE if at_home else SAT_CAR_PRICE
+    if wallet<price:
+        notice="Insufficient virtual funds"
+        return false
+    var before:=snapshot()
+    wallet-=price
+    if at_home: satellite_home=true
+    else: satellite_car=true
+    record("Home satellite" if at_home else "Car satellite",-price)
+    return commit(before,"Satellite terminal installed")

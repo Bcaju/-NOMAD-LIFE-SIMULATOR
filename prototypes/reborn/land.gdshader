@@ -14,6 +14,7 @@ uniform bool has_surface_detail=false;
 uniform float detail_range=58.0;
 uniform bool has_photos = false;
 uniform bool paint_tracks = true;
+uniform bool settlement_roads = false;
 uniform sampler2D contact_shadow : filter_linear_mipmap, repeat_disable;
 uniform bool has_contact_shadow = false;
 uniform float weather_wetness=0.0;
@@ -136,6 +137,22 @@ void fragment() {
         // Rainwater staining and small irregular rut pools are purely visual.
         float basin=smoothstep(0.50,0.76,coarse.b*0.50+middle.r*0.50);
         puddle=rut_core*verge*basin*smoothstep(0.48,0.90,weather_wetness)*(1.0-snow_cover);
+    }
+    if (settlement_roads && paint_tracks) {
+        float span=smoothstep(-249.0,-235.0,ground.z)*(1.0-smoothstep(-143.0,-129.0,ground.z));
+        float paved=span*(1.0-smoothstep(1.98,2.18,d));
+        vec3 asphalt=mix(vec3(0.23,0.25,0.26),vec3(0.36,0.37,0.37),fine.r);
+        float markings=1.0-smoothstep(0.045,0.095,d);
+        markings*=step(0.48,fract((ground.z+250.0)/8.0));
+        float edges=(1.0-smoothstep(0.045,0.09,abs(d-1.82)));
+        asphalt=mix(asphalt,vec3(0.78,0.76,0.57),max(markings,edges)*0.87);
+        base=mix(base,asphalt,paved);
+        soil_weight=mix(soil_weight,1.0,paved);
+        puddle*=1.0-paved;
+        float cx=27.0+16.0*sin(-185.0*0.012)+6.0*sin(-185.0*0.027);
+        float access=(1.0-smoothstep(1.95,2.60,min(abs(ground.z+185.0),abs(ground.z+175.0))))*smoothstep(cx-1.0,cx+1.0,ground.x)*(1.0-smoothstep(cx+31.0,cx+33.0,ground.x));
+        base=mix(base,soil*vec3(0.87,0.86,0.80),access*(1.0-paved));
+        soil_weight=mix(soil_weight,1.0,access);
     }
     float micro=0.81+0.28*fine.r+0.12*fine.g;
     float shade=1.0;

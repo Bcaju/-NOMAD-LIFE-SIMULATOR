@@ -19,6 +19,8 @@ var horn_count:=0
 
 func setup(owner_world: Node3D) -> void:
     super.setup(owner_world)
+    improved_suspension=true
+    model.add_field_trim("trail")
     engine_audio=EngineAudio.new()
     engine_audio.name="RPMEngineSFX"
     engine_audio.position=Vector3(0,0.2,-1.35)
@@ -71,6 +73,7 @@ func _physics_process(dt: float) -> void:
     engine_audio.update_engine(dt,powertrain.rpm,command.x,engine_running,cabin)
     if not engine_running:
         model.update_pose(local_wheel,wheel_roll,steer_angle,0.0,speed_kph(),"P",lights_on,true)
+        for i in range(2): model.wheels[i].rotation.y=wheel_steer[i]
 
 func toggle_engine() -> bool:
     if not occupied or speed_kph()>1.3:
@@ -148,6 +151,8 @@ func configure_model(key: String) -> void:
         model.vehicle_kind=key
     add_child(model)
     model.build()
+    model.add_field_trim(key)
+    antiroll_stiffness=2900.0 if heavy else (1800.0 if hatch else 2200.0)
     if is_instance_valid(world.activities):
         world.activities.cargo.reparent(model.shell,false)
     if is_instance_valid(world.camp):

@@ -28,7 +28,7 @@ jobs:
           chmod +x /tmp/godot/Godot_v4.5.1-stable_linux.x86_64
           echo "GODOT=/tmp/godot/Godot_v4.5.1-stable_linux.x86_64" >> "$GITHUB_ENV"
           mkdir -p "$HOME/.local/share/godot/export_templates/4.5.1.stable"
-          unzip -q /tmp/templates.tpz -d /tmp/godot-template-pack 'templates/android_debug.apk' 'templates/version.txt'
+          unzip -q /tmp/templates.tpz -d /tmp/godot-template-pack 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt'
           cp /tmp/godot-template-pack/templates/* "$HOME/.local/share/godot/export_templates/4.5.1.stable/"
       - name: Configure SDK and temporary debug signing
         shell: bash

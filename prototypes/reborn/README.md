@@ -1,4 +1,4 @@
-# NOMAD LIFE SIMULATOR — REBORN 2.1
+# NOMAD LIFE SIMULATOR — REBORN 2.2
 
 An independent Godot drivable environment prototype, set in a fictional world inspired by Mongolia's landscape. No real town, exact geographic coordinates, external elevation dataset or mapped road network is required. The previous project and its history remain unchanged.
 
@@ -11,7 +11,7 @@ Run with Godot 4.5.1 or newer:
     godot --path prototypes/reborn
     godot --headless --path prototypes/reborn --script res://tests/check_world.gd -- --require-assets
 
-The default scene is a 4×4 driving prototype (see 2.1 controls below). In survey mode, WASD moves the camera, arrows/right mouse button look, and Space switches viewpoint height. Escape releases mouse. The authored 680 x 1120 m valley is surrounded by a 4.8 km fictional mountain backdrop. Both inner and outer terrain use consistent edge vertex counts. The backdrop is a visual extension only, not a playable map expansion. The screenshot CI captures overview and ground-level images.
+The default scene is the 2.2 Trail Pro 4×4 driving prototype (see 2.2 controls below). In survey mode, WASD moves the camera, arrows/right mouse button look, and Space switches viewpoint height. Escape releases mouse. The authored 680 x 1120 m valley is surrounded by a 4.8 km fictional mountain backdrop. Both inner and outer terrain use consistent edge vertex counts. The backdrop is a visual extension only, not a playable map expansion. The screenshot CI captures overview and ground-level images.
 
 Credits: Poly Haven CC0 https://polyhaven.com. No real-world reconstruction or APK. Evaluate actual Godot visuals and measure Chromebook/Android performance before release.
 ## 0.4 detail pass
@@ -76,3 +76,13 @@ An original unbranded Trail 4×4 prototype uses a Godot CharacterBody3D with gra
 - The chase camera is shortened by terrain/obstacle raycasts. The hood view is not a cabin. A terrain-conforming moving contact shadow grounds the vehicle under the default projected-lighting path.
 - `godot --headless --path prototypes/reborn --fixed-fps 60 --script res://tests/check_drive.gd` checks mesh/collision agreement, tree/outcrop colliders, throttle, braking, reverse, steering, weather grip, a genuine uphill route, barrier stop, wading and respawn. The existing visual/world regression suite is retained. `capture_drive.gd` captures eight actual rendered viewport views in the drive CI.
 - Desktop keyboard only in this milestone; mobile touch UI, real device FPS, Android export and actual branded vehicles remain future work. No merge or APK.
+
+
+## 2.2 Vehicle Realism — Trail Pro
+Default `pro.tscn` adds an independent original unbranded utility 4×4 and retains `drive.tscn` (2.1 CharacterBody3D fallback) and `world.tscn` (survey). Existing terrain, tree/rock collision, materials and time/weather/season systems remain.
+
+* 1,540 kg rigid chassis with a convex collision hull, continuous collision detection and four independently sampled ray suspension units. Each has 0.59 m free length, bounded 0.21 m minimum, spring and damper forces; per-wheel forces and tire slip act at the actual mount/contact positions. Wheel meshes follow actual suspension travel. Terrain normal, rain, snow and water affect the force-limited contact patches. This is a custom ray-suspension model, not a multibody axle/unsprung tire contact simulation or experimental vehicle dynamics validation.
+* Representative torque curve, torque-converter-like idle RPM floor, five forward ratios, reverse, final drive, 2.12x low range, shift delay, automatic up/downshift and rev/speed governor. It is not an exact engine, transmission or measured fuel/torque model.
+* New original chamfered/tapered exterior panels, wheel arches, treads, wheels, transparent glazing, roof rails, actual modeled cabin, seats, dashboard and steering wheel. Physical speed/RPM and gear inform 3D gauges, steering animation and HUD. Coil/shock visuals follow measured ray travel. Two spotlights and a bounded terrain shader beam approximate headlight illumination on Compatibility devices (no occlusion shadows). Switch chase/hood/cockpit with C; hold right mouse to look inside, H toggles headlamps, Q toggles 4H/4L, R resets; existing environment controls remain. W/S drive/reverse, A/D steer and Space brake.
+* `tests/check_pro.gd` checks load support and independent suspension, real propulsion, auto shift, reverse/brake, steering, grip/weather, continuous moderate uphill test, barrier impact, water drag, reset, cockpit/gauge state and lighting. Previous regression workflows are retained. Eight actual viewport captures in REBORN Vehicle Pro Preview.
+* Desktop keyboard prototype; no Android touch, APK, measured device FPS, real engine audio or final damage system. Very steep or discontinuous terrain can still defeat the simplified ray suspension. No merge.

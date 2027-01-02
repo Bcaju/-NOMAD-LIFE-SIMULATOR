@@ -15,10 +15,10 @@ func _ready() -> void:
     ink.vertex_color_use_as_albedo=true
     ink.cull_mode=BaseMaterial3D.CULL_DISABLED
 
-func update_patch(world: Node3D,car: CharacterBody3D) -> void:
+func update_patch(world: Node3D,car: Node3D) -> void:
     var p:=car.global_position
     var ground: float=world.surface_height(p.x,p.z)
-    var alpha:=0.52*(1.0-smoothstep(0.25,1.0,maxf(p.y-ground,0.0)))
+    var alpha:=0.52*(1.0-smoothstep(0.25,1.0,maxf(p.y-ground-float(car.get_meta("origin_ground_offset",0.0)),0.0)))
     geometry.clear_surfaces()
     if alpha<0.01:
         return

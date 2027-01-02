@@ -19,6 +19,21 @@ uniform bool has_contact_shadow = false;
 uniform float weather_wetness=0.0;
 uniform float season_dryness=0.0;
 uniform float snow_cover=0.0;
+// Optional Trail Pro headlamp projection. Defaults off for the original world scenes.
+uniform bool trail_lamps_enabled = false;
+uniform vec3 trail_lamp_a = vec3(0.0);
+uniform vec3 trail_lamp_b = vec3(0.0);
+uniform vec3 trail_lamp_dir = vec3(0.0,0.0,-1.0);
+float trail_beam(vec3 p, vec3 origin, vec3 direction, vec3 n) {
+    vec3 offset=p-origin;
+    float dist=length(offset);
+    vec3 ray=offset/max(dist,0.001);
+    float cone=smoothstep(0.89,0.97,dot(ray,direction));
+    float incidence=max(0.0,dot(n,-ray));
+    float reach=1.0-smoothstep(26.0,44.0,dist);
+    return cone*reach*max(0.10,incidence)*7.0/(1.0+dist*dist*0.009);
+}
+
 varying vec3 ground;
 varying vec3 up_normal;
 void vertex() {
@@ -179,6 +194,11 @@ void fragment() {
     // Indirect sky fill remains cool in projected shadows, rather than pure black.
     vec3 light_filter=mix(vec3(1.0),vec3(0.51,0.65,0.78),clamp(canopy+cloud*0.8,0.0,0.92));
     ALBEDO=mix(soaked,snowy,snow_mask)*shade*light_filter;
+    if (trail_lamps_enabled && paint_tracks) {
+        vec3 n=normalize(up_normal);
+        float beam=trail_beam(ground,trail_lamp_a,trail_lamp_dir,n)+trail_beam(ground,trail_lamp_b,trail_lamp_dir,n);
+        EMISSION=ALBEDO*vec3(1.00,0.89,0.68)*clamp(beam,0.0,2.4);
+    }
     float shore_wet=0.0;
     if (paint_tracks) {
         shore_wet=(1.0-smoothstep(0.035,0.52,elevation_above_water))*(1.0-smoothstep(11.5,16.0,bank_distance));

@@ -3,7 +3,7 @@ const DriveCollision = preload("res://drive_collision.gd")
 const DriveVehicle = preload("res://drive_vehicle.gd")
 const DriveContact = preload("res://drive_contact.gd")
 var physics_world: Node3D
-var vehicle: CharacterBody3D
+var vehicle: Node3D
 var drive_mode := true
 var hood_view := false
 var drive_ui: CanvasLayer
@@ -18,7 +18,7 @@ func _ready() -> void:
     physics_world.name="DriveCollision"
     add_child(physics_world)
     physics_world.populate(self)
-    vehicle=DriveVehicle.new()
+    vehicle=create_vehicle()
     vehicle.setup(self)
     add_child(vehicle)
     respawn_vehicle()
@@ -31,6 +31,9 @@ func _ready() -> void:
     build_drive_ui()
     update_drive_camera(1.0)
     print("REBORN drive ready: ",physics_world.tree_count," tree colliders; ",physics_world.rock_count," outcrop colliders")
+
+func create_vehicle() -> Node3D:
+    return DriveVehicle.new()
 
 func respawn_vehicle() -> void:
     var z:=95.0
